@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.0.3';
+  const VERSION = '1.0.4';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -44,10 +44,15 @@
   const M = { open: false, title: '', steps: [], step: 0, total: 0, done: 0, saved: 0, expected: 0, before: 0, startedAt: 0, ind: false,
     method: '', warn: [], rate: 0, remainMs: 0, estMs: 0, note: '', final: null, timer: null, cuts: 0, kinds: [0, 0, 0] };
   let LOGFILE = null;
+  const LOG_MAX = 3000; // panelde tutulan en fazla satir (tamami log.txt'de)
   function log(m) {
     m = I18N.tx(String(m));
     if (M.open && /^⚠/.test(m)) { M.warn.push(m); if (M.warn.length > 20) M.warn.shift(); }
-    const l = $('log'); l.textContent += m + '\n'; l.scrollTop = l.scrollHeight;
+    // satir satir eklenir (textContent += her seferinde tum logu yeniden cizer); cok uzarsa eskiler atilir
+    const l = $('log');
+    l.appendChild(document.createTextNode(m + '\n'));
+    if (l.childNodes.length > LOG_MAX) { while (l.childNodes.length > LOG_MAX * 0.8) l.removeChild(l.firstChild); }
+    l.scrollTop = l.scrollHeight;
     const tt = $('toast'); tt.textContent = m.length > 170 ? m.slice(0, 170) + '…' : m; tt.className = /^⚠/.test(m) ? 'warn' : '';
     if (LOGFILE) { try { fs.appendFile(LOGFILE, `[${new Date().toISOString().slice(11, 19)}] ${m}\n`, () => {}); } catch (e) {} }
   }
@@ -129,9 +134,13 @@
     }
     return 'ffmpeg';
   }
+  let outDirCache = null;
   function outDir() {
+    // cok sik cagriliyor (onbellek, rapor, log): klasor bir kez olusturulur, silinirse yeniden
+    if (outDirCache && fs.existsSync(outDirCache)) return outDirCache;
     let dir = path.join(os.homedir(), 'Documents', 'ColiezAutoCut');
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { dir = os.tmpdir(); }
+    outDirCache = dir;
     return dir;
   }
   function stamp() {
@@ -791,6 +800,8 @@
         job.doneCount += n;
         job.savedDone += chunk.reduce((a, [s, e]) => a + (e - s), 0);
         job.locked = Math.max(job.locked, parseInt(parts[2] || '0', 10) || 0);
+        // Premiere "tamam" dedi ama hic klip silinmediyse kesim yerine dusmemis demektir (zaman kaymasi?)
+        if ((parseInt(parts[1], 10) || 0) === 0) job.noop = (job.noop || 0) + n;
         fails = 0;
         job.consecBad = [];
         const dt = Date.now() - ts;
@@ -870,8 +881,9 @@
     try {
       const rows = ['tur;baslangic_sn;bitis_sn;sure_sn;baslangic_zaman;guven_yuzde;durum'];
       let nS = 0, nF = 0, nB = 0, tS = 0, tF = 0, tB = 0;
+      const droppedSet = new Set(job.dropped);
       job.allCuts.forEach((c, i) => {
-        const [a, b] = c, k = job.kinds ? job.kinds[i] : 0, dropped = job.dropped.includes(c);
+        const [a, b] = c, k = job.kinds ? job.kinds[i] : 0, dropped = droppedSet.has(c);
         rows.push([['sessizlik', 'dolgu', 'nefes'][k] || 'sessizlik', a.toFixed(3), b.toFixed(3), (b - a).toFixed(3), fmtT(a), k ? Math.round(job.confs[i] * 100) : '', dropped ? 'atlandi' : 'uygulandi'].join(';'));
         if (!dropped) { if (k === 1) { nF++; tF += b - a; } else if (k === 2) { nB++; tB += b - a; } else { nS++; tS += b - a; } }
       });
@@ -985,7 +997,7 @@
         h.push(mLine('Geçen süre', fmt(el / 1000)));
         h.push(`<div class="mpath">Panelde "Devam et" ile kaldığı yerden sürer, yeniden analiz gerekmez.</div>`);
       } else {
-        h.push(`<div class="mwarn">${f.msg || 'İşlem tamamlanamadı.'}</div>`);
+        h.push(`<div class="mwarn">${String(f.msg || 'İşlem tamamlanamadı.').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`);
       }
     }
     const warns = M.warn.filter((w) => !(f && f.msg && w.replace(/^⚠\s*/, '').startsWith(f.msg.slice(0, 25))));
@@ -1178,13 +1190,14 @@
       job.expectedEnd = endAfter;
       log(`${job.doneCount}/${job.allCuts.length} kesim yapıldı, ~${job.savedDone.toFixed(1)} sn ${job.ripple ? 'kısaldı' : 'boşluk bırakıldı'}${job.dropped.length ? `, ${job.dropped.length} atlandı` : ''}.`);
       if (job.locked) log(`⚠ ${job.locked} kilitli track atlandı, senkron bozulmuş olabilir.`);
+      if (job.noop) log(`⚠ ${job.noop} kesimde Premiere hiçbir klibi silmedi. Timeline'ı kontrol et; sorun sürerse "Kesme yöntemi"ni "Yeni sequence (hızlı)" yap.`);
       let perCut = 0;
       if (job.activeMs && job.doneCount >= 20) {
         perCut = job.activeMs / job.doneCount / 1000;
         saveSpeed(perCut);
         log(`ℹ Ortalama ${perCut.toFixed(2)} sn/kesim (Premiere'de yerinde kesme).` + (perCut > 0.7 ? ` Bu hızda 1000 kesim ≈ ${fmt(perCut * 1000)}. Çok kesimde "Yeni sequence (hızlı)" yöntemi daha hızlıdır.` : ''));
       }
-      if (endBefore >= 0 && endAfter >= 0 && job.savedDone > 0 && job.ripple && job.doneCount === job.allCuts.length && endBefore - endAfter < job.savedDone * 0.9 && job.savedDone === job.allCuts.reduce((a, [x, y]) => a + (y - x), 0)) {
+      if (endBefore >= 0 && endAfter >= 0 && job.savedDone > 0 && job.ripple && job.doneCount === job.allCuts.length && endBefore - endAfter < job.savedDone * 0.9 && !job.dropped.length) {
         log('⚠ Sequence beklenenden az kısaldı. Track\'lerde Sync Lock açık mı kontrol et.');
       }
 
@@ -1197,7 +1210,8 @@
       if (job.fatal) { outcome = { type: 'fail', msg: 'Aktif sequence değişti, işlem durduruldu. Doğru sequence\'i açıp tekrar analiz et.' }; return; }
 
       finished = true;
-      await postSteps(job.seqId, job, job.allCuts.filter((c) => !job.dropped.includes(c)));
+      const droppedSet = new Set(job.dropped);
+      await postSteps(job.seqId, job, job.allCuts.filter((c) => !droppedSet.has(c)));
       mStepTo('Rapor');
       const stats = writeReport(job);
       log('✔ Bitti.');
@@ -1375,7 +1389,7 @@
       // whisper.cpp yedek motor: -ml 1 ile her SRT satiri bir kelime
       show(`${label}: ${T('model yükleniyor')} (${o.model})...`);
       const prefix = path.join(tmp, 's');
-      const threads = Math.max(2, Math.min(8, os.cpus().length - 1));
+      const threads = Math.max(2, Math.min(8, Math.ceil(os.cpus().length / 2))); // fiziksel cekirdek: HT yavaslatiyor
       const r2 = await runProc(eng.exe, ['-m', modelPath(o.model), '-f', wav, '-l', o.lang, '-osrt', '-of', prefix,
         '-ml', '1', '-sow', '-pp', '-t', String(threads)], {
         spawn: { cwd: path.dirname(eng.exe) },

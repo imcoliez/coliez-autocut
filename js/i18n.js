@@ -235,6 +235,7 @@
     ['{}/{} kesim yapıldı, ~{} sn boşluk bırakıldı, {} atlandı.', '{}/{} cuts done, ~{} s left as gaps, {} skipped.'],
     ['{}/{} kesim yapıldı, ~{} sn boşluk bırakıldı.', '{}/{} cuts done, ~{} s left as gaps.'],
     ['⚠ {} kilitli track atlandı, senkron bozulmuş olabilir.', '⚠ {} locked tracks skipped; sync may be off.'],
+    ['⚠ {} kesimde Premiere hiçbir klibi silmedi. Timeline\'ı kontrol et; sorun sürerse "Kesme yöntemi"ni "Yeni sequence (hızlı)" yap.', '⚠ Premiere removed no clips for {} cuts. Check the timeline; if it keeps happening, set "Cut method" to "New sequence (fast)".'],
     [' Bu hızda 1000 kesim ≈ {}. Çok kesimde "Yeni sequence (hızlı)" yöntemi daha hızlıdır.', ' At this speed 1000 cuts ≈ {}. For many cuts the "New sequence (fast)" method is faster.'],
     ['⚠ Sequence beklenenden az kısaldı. Track\'lerde Sync Lock açık mı kontrol et.', '⚠ The sequence got shorter by less than expected. Check that Sync Lock is on for the tracks.'],
     ['⏸ {} kesim kaldı. "Devam et" ile sürdürebilirsin (yeniden analiz gerekmez).', '⏸ {} cuts left. Press "Resume" to continue (no re-analysis needed).'],

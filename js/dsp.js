@@ -124,7 +124,7 @@
 
   function makeFeatState() {
     return {
-      R: new Float32Array(NL2), xw: new Float32Array(FRF), P: new Float64Array(NFFT / 2), B: new Float32Array(NB),
+      R: new Float32Array(NL2), xw: new Float32Array(FRF), xf: new Float64Array(FRF), P: new Float64Array(NFFT / 2), B: new Float32Array(NB),
       lag: 0, v: 0
     };
   }
@@ -133,9 +133,9 @@
   function processFeat(x, o, st) {
     st.lag = 0; st.v = 0;
     // genis bant enerjileri (FFT, Hann pencereli): yumusak spektral sekil; sessiz karelerde de lazim (gurultu tabani)
-    const xw = st.xw, P = st.P, B = st.B;
+    const xw = st.xw, P = st.P, B = st.B, xf = st.xf;
     let r0 = 0;
-    for (let n = 0; n < FRF; n++) { const v = x[o + n]; xw[n] = v * HANN[n]; if (n < SUMLEN) r0 += v * v; }
+    for (let n = 0; n < FRF; n++) { const v = x[o + n]; xf[n] = v; xw[n] = v * HANN[n]; if (n < SUMLEN) r0 += v * v; }
     powerSpectrum(xw, P);
     for (let b = 0; b < NB; b++) {
       let e = 0;
@@ -144,11 +144,15 @@
     }
     if (r0 < SUMLEN * 6400) return; // rms < 80: sessiz kare, perde aranmaz
     const R = st.R;
+    // tamsayi carpimlarin toplami 2^53'un altinda: sira degisse de sonuc birebir ayni (4'lu acilim hiz icin)
     for (let j = 0; j < NL2; j++) {
       const l = LMIN + 2 * j;
-      let s = 0;
-      for (let i = 0; i < SUMLEN; i++) s += x[o + i] * x[o + i + l];
-      R[j] = s / r0;
+      let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+      for (let i = 0; i < SUMLEN; i += 4) {
+        s0 += xf[i] * xf[i + l]; s1 += xf[i + 1] * xf[i + 1 + l];
+        s2 += xf[i + 2] * xf[i + 2 + l]; s3 += xf[i + 3] * xf[i + 3 + l];
+      }
+      R[j] = (s0 + s1 + s2 + s3) / r0;
     }
     // perde: ilk sifir gecisinden sonraki en kucuk gecikmeli yerel tepe (oktav hatasini onler)
     let k = 0; while (k < NL2 && R[k] > 0) k++;

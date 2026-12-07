@@ -5,12 +5,50 @@ function esc(s) {
 
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 
-function tc(sec, fps) {
+// df: sequence drop-frame zaman kodu gosteriyorsa (29.97 / 59.94 DF) true. QE razor zaman kodunu
+// sequence'in gosterim bicimiyle okur; DF'de duz sayim her dakika 2 (59.94'te 4) kare kayar (test edildi).
+function tc(sec, fps, df) {
   var nf = Math.round(fps);
   var f = Math.round(sec * fps);
+  var sep = ":";
+  if (df && (nf === 30 || nf === 60)) {
+    var D = nf === 30 ? 2 : 4, per10 = nf * 600 - 9 * D, perMin = nf * 60 - D;
+    var d = Math.floor(f / per10), m = f % per10;
+    f += 9 * D * d + (m > D ? D * Math.floor((m - D) / perMin) : 0);
+    sep = ";";
+  }
   var ff = f % nf;
   var t = Math.floor(f / nf);
-  return pad2(Math.floor(t / 3600)) + ":" + pad2(Math.floor(t / 60) % 60) + ":" + pad2(t % 60) + ":" + pad2(ff);
+  return pad2(Math.floor(t / 3600)) + ":" + pad2(Math.floor(t / 60) % 60) + ":" + pad2(t % 60) + sep + pad2(ff);
+}
+
+// QE razor zaman kodunu sequence'in gosterim biciminde okur (baslangic zaman kodundan bagimsiz, 0'dan; test edildi).
+// Gosterim "kare" / "feet+kare" / ses ornegi ise razor hicbir sey kesmiyor (test edildi): kesim sirasinda
+// gecici olarak zaman koduna alinir, sonra geri konur. Donus: {df, restore()}
+var TC_FORMATS = { 100: 1, 101: 1, 102: 1, 103: 1, 104: 1, 105: 1, 106: 1, 107: 1, 108: 1, 110: 1, 113: 1 };
+function tcFormatFor(fps) {
+  var nf = Math.round(fps), ntsc = Math.abs(fps - nf * 1000 / 1001) < 0.01;
+  if (nf === 24) return ntsc ? 110 : 100;
+  if (nf === 25) return 101;
+  if (nf === 30) return ntsc ? 103 : 104;
+  if (nf === 48) return 113;
+  if (nf === 50) return 105;
+  if (nf === 60) return ntsc ? 107 : 108;
+  return ntsc ? 103 : 104;
+}
+function razorCtx(seq, fps) {
+  var ctx = { df: false, restore: function () {} };
+  try {
+    var st = seq.getSettings(), fmt = Number(st.videoDisplayFormat);
+    if (!TC_FORMATS[fmt]) {
+      st.videoDisplayFormat = tcFormatFor(fps);
+      seq.setSettings(st);
+      ctx.restore = function () { try { var s2 = seq.getSettings(); s2.videoDisplayFormat = fmt; seq.setSettings(s2); } catch (e2) {} };
+    } else {
+      ctx.df = (fmt === 102 || fmt === 106);
+    }
+  } catch (e1) {}
+  return ctx;
 }
 
 function getSeqEnd() {
@@ -144,6 +182,7 @@ function applyChunk(plan) {
     var vt = seq.videoTracks, at = seq.audioTracks;
     var ripple = (plan.ripple !== false);
     var i, t, p, k, locked = 0, removed = 0;
+    var rc = razorCtx(seq, fps);
 
     for (t = 0; t < vt.numTracks; t++) { if (isLocked(vt[t])) locked++; }
     for (t = 0; t < at.numTracks; t++) { if (isLocked(at[t])) locked++; }
@@ -151,7 +190,7 @@ function applyChunk(plan) {
     // 1) kesim noktalarinda, sadece o noktada klip olan track'lerde razor
     for (i = 0; i < cuts.length; i++) {
       for (p = 0; p < 2; p++) {
-        var pt = cuts[i][p], code = tc(pt, fps);
+        var pt = cuts[i][p], code = tc(pt, fps, rc.df);
         for (t = 0; t < vt.numTracks; t++) {
           if (!isLocked(vt[t]) && needsRazor(vt[t], pt, eps)) {
             try { qs.getVideoTrackAt(t).razor(code); } catch (e1) {}
@@ -164,6 +203,7 @@ function applyChunk(plan) {
         }
       }
     }
+    rc.restore();
 
     // 2) sondan basa sessiz parcalari sil; son silinen ripple yapar
     for (i = cuts.length - 1; i >= 0; i--) {
@@ -177,6 +217,7 @@ function applyChunk(plan) {
     }
     return "OK|" + removed + "|" + locked;
   } catch (e) {
+    try { if (rc) rc.restore(); } catch (e3) {}
     return "ERR|" + e.toString();
   }
 }
@@ -397,7 +438,9 @@ function muteByKeys(clip, a, b, fade) {
 function muteByRazor(seq, ti, a, b, fps) {
   app.enableQE();
   var qt = qe.project.getActiveSequence().getAudioTrackAt(ti);
-  qt.razor(tc(a, fps)); qt.razor(tc(b, fps));
+  var rc = razorCtx(seq, fps);
+  try { qt.razor(tc(a, fps, rc.df)); qt.razor(tc(b, fps, rc.df)); }
+  finally { rc.restore(); }
   var cl = seq.audioTracks[ti].clips, i, done = false, tol = 1.5 / fps;
   for (i = 0; i < cl.numItems; i++) {
     var c = cl[i];
