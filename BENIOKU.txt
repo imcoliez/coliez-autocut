@@ -1,4 +1,4 @@
-Coliez AutoCut 1.0.0 - Adobe Premiere Pro eklentisi
+Coliez AutoCut - Adobe Premiere Pro eklentisi
 ====================================================
 
 KURULUM (her Windows bilgisayarda aynı)
@@ -20,7 +20,7 @@ Kur.bat'ı tekrar çalıştır; kaldığı yerden devam eder.
 Panelde Ayarlar > "Sistem testi" neyin eksik olduğunu gösterir.
 
 
-Coliez AutoCut 1.0.0 - Adobe Premiere Pro extension
+Coliez AutoCut - Adobe Premiere Pro extension
 ====================================================
 
 SETUP: unzip, double-click Kur.bat inside the ColiezAutoCut folder, then open Premiere:

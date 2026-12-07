@@ -31,7 +31,9 @@ function ConvertTo-Ver([string]$V) {
 function Set-Bad([string]$Ver) {
   $f = Join-Path $RT 'bad.json'
   $b = @{}
-  try { (Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $b[$_.Name] = @($_.Value) } } catch { }
+  if (Test-Path $f) {
+    try { (Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $b[$_.Name] = @($_.Value) } } catch { }
+  }
   $list = @($b['ext']) + @($Ver) | Where-Object { $_ } | Select-Object -Unique
   $b['ext'] = @($list)
   [IO.File]::WriteAllText($f, ($b | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
@@ -63,6 +65,7 @@ if ($Rollback) {
 Say '• Coliez AutoCut güncellemesi kontrol ediliyor...' '• Checking for a Coliez AutoCut update...'
 $tmp = Join-Path $RT 'ext-tmp'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+function Done([int]$Code) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; exit $Code }
 $latest = ''
 $vj = Join-Path $tmp 'version.json'
 Remove-Item $vj -Force -ErrorAction SilentlyContinue
@@ -75,24 +78,26 @@ if (-not $latest) {
 }
 if ($latest -notmatch '^\d+(\.\d+){1,3}$') {
   Say '  Güncelleme sunucusuna ulaşılamadı, şimdiki sürüm kullanılmaya devam ediyor.' '  Could not reach the update server; keeping the current version.'
-  Write-Host "EXTCURRENT $cur"; exit 0
+  Write-Host "EXTCURRENT $cur"; Done 0
 }
-if ($CheckOnly) { Write-Host "LATEST $latest"; exit 0 }
+if ($CheckOnly) { Write-Host "LATEST $latest"; Done 0 }
 if ((ConvertTo-Ver $latest) -le (ConvertTo-Ver $cur)) {
-  Say "  ✔ güncel ($cur)" "  ✔ up to date ($cur)"; Write-Host "EXTCURRENT $cur"; exit 0
+  Say "  ✔ güncel ($cur)" "  ✔ up to date ($cur)"; Write-Host "EXTCURRENT $cur"; Done 0
 }
 $bad = @()
-try { $bad = @((Get-Content (Join-Path $RT 'bad.json') -Raw -Encoding UTF8 | ConvertFrom-Json).ext) } catch { }
+if (Test-Path (Join-Path $RT 'bad.json')) {
+  try { $bad = @((Get-Content (Join-Path $RT 'bad.json') -Raw -Encoding UTF8 | ConvertFrom-Json).ext) } catch { }
+}
 if ($bad -contains $latest) {
   Say "  $latest sürümü bu bilgisayarda sorun çıkarmıştı, atlandı." "  Version $latest had problems on this PC and is skipped."
-  Write-Host "EXTCURRENT $cur"; exit 0
+  Write-Host "EXTCURRENT $cur"; Done 0
 }
 
 Say "  Yeni sürüm: $cur → $latest, indiriliyor..." "  New version: $cur → $latest, downloading..."
 $zip = Join-Path $tmp 'update.zip'
 $new = Join-Path $tmp 'new'
 if (-not (Get-Url @("https://github.com/$Repo/releases/download/v$latest/ColiezAutoCut-update.zip", "$Base/ColiezAutoCut-update.zip") $zip)) {
-  Say '  ⚠ İndirilemedi, şimdiki sürüm kullanılmaya devam ediyor.' '  ⚠ Download failed; keeping the current version.'; exit 1
+  Say '  ⚠ İndirilemedi, şimdiki sürüm kullanılmaya devam ediyor.' '  ⚠ Download failed; keeping the current version.'; Done 1
 }
 try {
   Expand-Zip $zip $new

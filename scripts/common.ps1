@@ -87,6 +87,7 @@ function Write-Ptr([string]$Name, [string]$Value) {
 
 # Panel bir sürümde sorun görüp eskisine döndüyse o sürümü bad.json'a yazar; o sürüm bir daha kurulmaz.
 function Get-Bad([string]$Kind) {
+  if (-not (Test-Path (Join-Path $RT 'bad.json'))) { return @() }
   try {
     $b = Get-Content (Join-Path $RT 'bad.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     return @($b.$Kind | Where-Object { $_ })
