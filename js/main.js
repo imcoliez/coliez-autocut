@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.0.2';
+  const VERSION = '1.0.3';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -618,7 +618,10 @@
     updateCards();
     const pct = plan.total > 0 ? (100 * plan.saved) / plan.total : 0;
     const fOn = plan.allCuts.reduce((n, _, i) => n + (plan.kinds[i] === 1 && isOn(i) ? 1 : 0), 0);
-    const fillTxt = (plan.fillCount ? ` (${plan.fillCount} dolgu bulundu${$('fillreview').checked ? `, ${fOn} onaylı` : ''}` : ' (') + (plan.breathCount ? `${plan.fillCount ? ', ' : ''}${plan.breathCount} nefes adayı` : '') + ((plan.fillCount || plan.breathCount) ? ')' : '');
+    const extras = [];
+    if (plan.fillCount) extras.push(`${plan.fillCount} dolgu bulundu${$('fillreview').checked ? `, ${fOn} onaylı` : ''}`);
+    if (plan.breathCount) extras.push(`${plan.breathCount} nefes adayı`);
+    const fillTxt = extras.length ? ` (${extras.join(', ')})` : '';
     const skipTxt = !$('fillreview').checked && plan.allCuts.length !== plan.cuts.length ? `, ${plan.allCuts.length - plan.cuts.length} atlandı` : '';
     const many = plan.cuts.length > 400 ? ' · çok kesim: "Yeni sequence (hızlı)" önerilir' : '';
     $('info').textContent = plan.cuts.length

@@ -18,8 +18,8 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
-SKIP_DIRS = {".git", "tests", "tools", "dist", "whisper", "__pycache__"}
-SKIP_FILES = {".debug", ".gitignore", "CLAUDE.md"}
+SKIP_DIRS = {".git", "tests", "tools", "dist", "docs", "whisper", "__pycache__"}
+SKIP_FILES = {".debug", ".gitignore", "CLAUDE.md", "README.md"}
 
 
 def read(rel):

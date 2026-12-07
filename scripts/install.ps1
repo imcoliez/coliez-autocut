@@ -36,7 +36,7 @@ if ($src -ine $dst) {
   Say "• Eklenti kopyalanıyor: $dst" "• Copying the extension: $dst"
   New-Item -ItemType Directory -Force -Path $dst | Out-Null
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  & robocopy.exe $src $dst /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XF .debug Kur.bat *.zip .gitignore /XD tests .git dist tools | Out-Null
+  & robocopy.exe $src $dst /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XF .debug Kur.bat *.zip .gitignore /XD tests .git dist tools docs | Out-Null
   $rc = $LASTEXITCODE
   $ErrorActionPreference = $old
   if ($rc -ge 8) { throw "Kopyalama hatası (robocopy $rc). Premiere'yi kapatıp tekrar dene." }
