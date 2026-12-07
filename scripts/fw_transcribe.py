@@ -70,10 +70,10 @@ def physical_cores():
         return logical
 
 
-def make_model(name):
+def make_model(name, workers=1):
     from faster_whisper import WhisperModel, download_model
 
-    threads = max(2, physical_cores())
+    threads = max(1, physical_cores() // workers) if workers > 1 else max(2, physical_cores())
     try:
         src = download_model(name, local_files_only=True)  # once yerel kopya: her calismada internete gitmesin
     except Exception:
@@ -83,7 +83,7 @@ def make_model(name):
             print("model indirilemedi:", e, file=sys.stderr, flush=True)
             src = name
     src = ascii_path(src)
-    return WhisperModel(src, device="cpu", compute_type="int8", cpu_threads=threads)
+    return WhisperModel(src, device="cpu", compute_type="int8", cpu_threads=threads, num_workers=workers)
 
 
 def words_of(seg, off=0.0):
@@ -98,38 +98,89 @@ def lang_arg(lang):
     return None if lang == "auto" else lang
 
 
-def run_full(audio, model_name, lang):
-    model = make_model(model_name)
-    segments, _ = model.transcribe(
-        audio,
-        language=lang_arg(lang),
-        beam_size=5,
-        word_timestamps=True,
-        condition_on_previous_text=False,  # uzun kayitta tekrar dongusunu onler
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 300},
-    )
-    out = []
-    for seg in segments:
-        out.append({"s": round(seg.start, 3), "e": round(seg.end, 3), "t": seg.text.strip(), "words": words_of(seg)})
-        print(f"P {seg.end:.2f}", flush=True)
-    return out
+PAR_MIN_SEC = 150   # bundan kisa seste bolmeye degmez
+PAR_GAP = 1.0       # sadece en az bu kadar uzun sessizliklerin ortasindan bolunur (kelime bolunmez)
+
+
+def split_points(speech, total, parts):
+    # Sesi ~esit parcalara, hedefe en yakin uzun sessizligin ortasindan boler
+    gaps = [(speech[i][1] + speech[i + 1][0]) / 2 for i in range(len(speech) - 1)
+            if speech[i + 1][0] - speech[i][1] >= PAR_GAP]
+    if speech:
+        gaps = [g for g in gaps if g > 1.0 and g < total - 1.0]
+    cuts = []
+    for k in range(1, parts):
+        target = total * k / parts
+        best = min(gaps, key=lambda g: abs(g - target), default=None)
+        if best is not None and (not cuts or best > cuts[-1] + 10):
+            cuts.append(best)
+    return [0.0] + cuts + [total]
+
+
+def run_full(audio, model_name, lang, speech):
+    # Pencereler zaten birbirinden bagimsiz (condition_on_previous_text=False): ses uzun sessizliklerden
+    # bolunup parcalar paralel taninir. 6 cekirdekte 3 parca x 2 cekirdek ~%19 daha hizli (test edildi).
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+
+    total = len(audio) / SR
+    parts = 3 if total >= PAR_MIN_SEC and physical_cores() >= 4 else 1
+    bounds = split_points(speech, total, parts) if parts > 1 else [0.0, total]
+    parts = len(bounds) - 1
+    model = make_model(model_name, parts)
+    done = [0.0] * parts
+    lock = threading.Lock()
+
+    def one(k):
+        lo, hi = bounds[k], bounds[k + 1]
+        segments, _ = model.transcribe(
+            audio[int(lo * SR):int(hi * SR)],
+            language=lang_arg(lang),
+            beam_size=5,
+            word_timestamps=True,
+            condition_on_previous_text=False,  # uzun kayitta tekrar dongusunu onler
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 300},
+        )
+        res = []
+        for seg in segments:
+            res.append({"s": round(seg.start + lo, 3), "e": round(seg.end + lo, 3), "t": seg.text.strip(),
+                        "words": words_of(seg, lo)})
+            with lock:
+                done[k] = seg.end
+                print(f"P {sum(done):.2f}", flush=True)  # islenen toplam saniye
+        return res
+
+    with ThreadPoolExecutor(max_workers=parts) as ex:
+        results = list(ex.map(one, range(parts)))
+    return sorted((s for r in results for s in r), key=lambda s: s["s"])
 
 
 def run_refine(items, model_name, lang):
-    # Her pencere ayri, kisa baglamla yeniden dinlenir: kelime zamani cok daha isabetli olur
-    model = make_model(model_name)
-    res = []
-    for i, it in enumerate(items):
+    # Her pencere ayri, kisa baglamla yeniden dinlenir: kelime zamani cok daha isabetli olur.
+    # Pencereler birbirinden bagimsiz: 3'ten fazlaysa paralel taninir.
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+
+    workers = 3 if len(items) >= 3 and physical_cores() >= 4 else 1
+    model = make_model(model_name, workers)
+    lock = threading.Lock()
+    count = [0]
+
+    def one(it):
         audio = load_wav(it["wav"])
         segments, _ = model.transcribe(
             audio, language=lang_arg(lang), beam_size=5, word_timestamps=True,
             condition_on_previous_text=False, vad_filter=False,
         )
         ws = [w for seg in segments for w in words_of(seg, it["lo"])]
-        res.append({"lo": it["lo"], "words": ws})
-        print(f"P {i + 1}", flush=True)
-    return res
+        with lock:
+            count[0] += 1
+            print(f"P {count[0]}", flush=True)
+        return {"lo": it["lo"], "words": ws}
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return list(ex.map(one, items))  # sira korunur
 
 
 def main():
@@ -142,7 +193,7 @@ def main():
         result = {"speech": speech_segments(audio)}
         print("V", flush=True)
         if mode == "full":
-            result["segs"] = run_full(audio, sys.argv[4], sys.argv[5])
+            result["segs"] = run_full(audio, sys.argv[4], sys.argv[5], result["speech"])
     with open(sys.argv[3], "w", encoding="utf-8") as fh:
         json.dump(result, fh, ensure_ascii=False)
     print("DONE", flush=True)
