@@ -20,5 +20,5 @@ Kullanıcı Türkçe ve samimi konuşur ("aga"); işlerin baştan sona yapılmas
 1. Sürümü 3 yerde artır: `CSXS/manifest.xml` (ExtensionBundleVersion + Extension Version), `js/main.js` (`const VERSION`), `index.html` (`<small>vX</small>`).
 2. Testleri çalıştır, commit (conventional: `feat:` / `fix:`), `git push`.
 3. `python -I tools/release.py` → `dist/` (ColiezAutoCut.zip, ColiezAutoCut-update.zip, version.json).
-4. `gh release create vX.Y.Z dist/ColiezAutoCut.zip dist/ColiezAutoCut-update.zip dist/version.json --title "Coliez AutoCut X.Y.Z" --notes "..."`
+4. `gh release create vX.Y.Z dist/ColiezAutoCut.zip dist/ColiezAutoCut-update.zip dist/version.json dist/SHA256SUMS.txt --title "Coliez AutoCut X.Y.Z" --notes "..."`
 Commit kimliği: `imcoliez <347347034+imcoliez@users.noreply.github.com>` (gerçek e-posta asla).
