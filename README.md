@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <b>🎬 <a href="docs/media/demo.mp4">Önce / sonra demo videosunu izle</a></b> (sesli, 1 dk)<br>
+  <b>🎬 <a href="https://github.com/imcoliez/coliez-autocut/raw/main/docs/media/demo.mp4">Önce / sonra demo videosunu izle</a></b> (sesli, 1 dk · 11 MB, tıklayınca iner)<br>
   <sub>Aynı 1 dakikalık oyun kaydı: önce ham hali, sonra tek tuşla kesilmiş, küfrü ördekle sansürlenmiş ve altyazısı eklenmiş hali. "Önce" bölümünde ham ses olduğu için küfür duyulur.</sub>
 </p>
 
@@ -368,7 +368,7 @@ Sorun devam ederse [Issues](https://github.com/imcoliez/coliez-autocut/issues) s
 
 **Coliez AutoCut** is a free, MIT-licensed Adobe Premiere Pro extension that removes silences and filler sounds ("um / uh") **without cutting into words**, creates word-highlighted subtitles, and bleeps profanity with a duck sound. Everything runs locally inside Premiere.
 
-🎬 **[Watch the before / after demo](docs/media/demo.mp4)** (with sound, 1 min). It shows a raw 1-minute gameplay clip, then the same clip after one click: silences cut, profanity bleeped, highlighted subtitles added. Cutting the 10 silences took 14 seconds instead of about 2 minutes by hand.
+🎬 **[Watch the before / after demo](https://github.com/imcoliez/coliez-autocut/raw/main/docs/media/demo.mp4)** (with sound, 1 min, 11 MB download). It shows a raw 1-minute gameplay clip, then the same clip after one click: silences cut, profanity bleeped, highlighted subtitles added. Cutting the 10 silences took 14 seconds instead of about 2 minutes by hand.
 
 ### Why?
 Editing talking-head videos by hand means listening to everything, cutting every pause and filler, then typing and timing subtitles. For a 20-minute video that's easily 1–2 hours. AutoCut does it in minutes and you just review the result.
