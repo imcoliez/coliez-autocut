@@ -104,10 +104,21 @@
   .msep{height:8px}
   .mpath{margin-top:6px;color:var(--info);font-size:11px;word-break:break-all}
   .mbtns{display:flex;gap:6px;margin-top:10px}.mbtns button{margin-top:0}
+
+  /* sade gorunum: ayrintilar katlanir bolumlerde */
+  .iconbtn{flex:none;width:22px;height:22px;margin:0;padding:0;border-radius:50%;background:var(--hover);color:var(--fg);font-size:13px;font-weight:400;line-height:22px}
+  .iconbtn.spin{animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  details[open]>summary{margin-bottom:4px}
+  details>summary{padding:2px 0}
+  details .group{margin-top:6px}
+  .tiny{flex:none;width:auto;margin:0;padding:3px 8px;font-size:11px;font-weight:500}
+  .stat{font-size:11px;color:var(--muted);margin-top:6px;min-height:15px}
+  .stat.ok{color:var(--ok)}.stat.warn{color:var(--warn)}
 </style>
 </head>
 <body>
-  <h1>Coliez AutoCut <small>v1.0.1</small><span id="badge_ff" class="badge">ffmpeg…</span></h1>
+  <h1>Coliez AutoCut <small>v1.0.2</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -144,27 +155,25 @@
       <button class="pre" data-p="hareketli" title="Çok sert jump-cut. Shorts, Reels, TikTok">Hareketli</button>
       <button class="pre" data-p="ozel" title="Kendi kaydettiğin ayar">Özel</button>
     </div>
-    <button id="savepre" class="link">Mevcut ayarı "Özel"e kaydet</button>
 
-    <label class="chk"><input id="auto" type="checkbox" checked> Otomatik eşik <small>(kaydırırsan manuel olur)</small></label>
-    <label>Eşik: <b id="dbval">-40 dB</b> <small>yüksek = daha çok keser</small></label>
-    <input id="db" type="range" min="-80" max="-10" step="1" value="-40">
-    <div class="grid2">
-      <div><label>Min. sessizlik (sn)</label><input id="mind" type="number" value="0.5" step="0.05" min="0.05"></div>
-      <div><label>Kenar payı (sn)</label><input id="pad" type="number" value="0.1" step="0.01" min="0"></div>
-    </div>
-    <small id="padhint"></small>
+    <label class="chk" title="Analizde konuşmayı Whisper ile kelime kelime dinler. Duyulan hiçbir kelime kesilmez (kısık sesle söylenenler de). Analiz birkaç dakika uzar; sonuç önbelleğe alınır, altyazı ve sansür de aynı sonucu kullanır."><input id="protect" type="checkbox" checked> 🛡 Kelimeleri asla kesme <small>(önerilir)</small></label>
 
-    <div class="row" style="margin-top:8px"><label>Kesme yöntemi</label>
-      <select id="method"><option value="auto" selected>Otomatik</option><option value="qe">Premiere'de kes (yerinde)</option><option value="fast">Yeni sequence (hızlı)</option></select></div>
-    <label class="chk"><input id="ripple" type="checkbox" checked> Boşlukları kapat <small>(ripple)</small></label>
-    <label class="chk"><input id="backup" type="checkbox" checked> Kesmeden önce sequence yedeği al</label>
-    <div class="group">
-      <h3>🛡 Konuşma koruması</h3>
-      <div class="hint">Analizde konuşmayı Whisper ile kelime kelime dinler. Duyulan hiçbir kelime kesilmez (kısık sesle söylenenler de). Analiz birkaç dakika uzar; sonuç önbelleğe alınır, altyazı ve sansür de aynı sonucu kullanır.</div>
-      <label class="chk"><input id="protect" type="checkbox" checked> Kelimeleri asla kesme</label>
-      <div class="row"><label>Kelime çevresi pay (sn)</label><input id="protpad" type="number" value="0.12" step="0.02" min="0"></div>
-    </div>
+    <details id="cutadv"><summary>⚙ İnce ayar</summary>
+      <label class="chk"><input id="auto" type="checkbox" checked> Otomatik eşik <small>(kaydırırsan manuel olur)</small></label>
+      <label>Eşik: <b id="dbval">-40 dB</b> <small>yüksek = daha çok keser</small></label>
+      <input id="db" type="range" min="-80" max="-10" step="1" value="-40">
+      <div class="grid2">
+        <div><label>Min. sessizlik (sn)</label><input id="mind" type="number" value="0.5" step="0.05" min="0.05"></div>
+        <div><label>Kenar payı (sn)</label><input id="pad" type="number" value="0.1" step="0.01" min="0"></div>
+      </div>
+      <small id="padhint"></small>
+      <div class="row" style="margin-top:8px"><label>Kelime çevresi pay (sn)</label><input id="protpad" type="number" value="0.12" step="0.02" min="0"></div>
+      <div class="row" style="margin-top:8px"><label>Kesme yöntemi</label>
+        <select id="method"><option value="auto" selected>Otomatik</option><option value="qe">Premiere'de kes (yerinde)</option><option value="fast">Yeni sequence (hızlı)</option></select></div>
+      <label class="chk"><input id="ripple" type="checkbox" checked> Boşlukları kapat <small>(ripple)</small></label>
+      <label class="chk"><input id="backup" type="checkbox" checked> Kesmeden önce sequence yedeği al</label>
+      <button id="savepre" class="link">Mevcut ayarı "Özel"e kaydet</button>
+    </details>
 
     <div class="cards">
       <div class="cardmini"><b id="c_cuts">–</b><small>kesim</small></div>
@@ -193,15 +202,17 @@
       <div class="hint">Uzun, perdesi sabit "eee / ııı" seslerini bulur. "Hmm"e dokunmaz. Varsayılan: kesmeden önce sen onaylarsın.</div>
       <label class="chk"><input id="fill" type="checkbox"> Dolgu seslerini bul ve kes</label>
       <div id="fillopts">
-      <div class="row"><label>Bulma yöntemi</label>
-        <select id="fillmode"><option value="fixed" selected>Sabit (güvenli)</option><option value="learn">Öğrenen (kararlarımdan)</option></select></div>
-      <small id="learnstat"></small><button id="learnreset" class="link">Öğrenmeyi sıfırla</button>
       <label class="chk"><input id="keephmm" type="checkbox" checked> "Hmm" gibi kapalı ağız seslerine dokunma</label>
       <label class="chk"><input id="fillreview" type="checkbox" checked> Dolguları kesmeden önce ben onaylayayım</label>
-      <div class="row"><label>Otomatik onay <small>(güven ≥ %, 0 = kapalı)</small></label><input id="fillauto" type="number" value="0" step="5" min="0" max="100"></div>
-      <div class="row"><label>En az uzunluk (sn)</label><input id="fillmin" type="number" value="0.40" step="0.05" min="0.2"></div>
-      <div class="row"><label>Hassasiyet</label>
-        <select id="fillsens"><option value="siki">Sıkı (en güvenli)</option><option value="normal" selected>Normal</option><option value="genis">Geniş (konuşmayı yiyebilir)</option></select></div>
+      <details><summary>⚙ İnce ayar</summary>
+        <div class="row"><label>Hassasiyet</label>
+          <select id="fillsens"><option value="siki">Sıkı (en güvenli)</option><option value="normal" selected>Normal</option><option value="genis">Geniş (konuşmayı yiyebilir)</option></select></div>
+        <div class="row"><label>En az uzunluk (sn)</label><input id="fillmin" type="number" value="0.40" step="0.05" min="0.2"></div>
+        <div class="row"><label>Otomatik onay <small>(güven ≥ %, 0 = kapalı)</small></label><input id="fillauto" type="number" value="0" step="5" min="0" max="100"></div>
+        <div class="row"><label>Bulma yöntemi</label>
+          <select id="fillmode"><option value="fixed" selected>Sabit (güvenli)</option><option value="learn">Öğrenen (kararlarımdan)</option></select></div>
+        <small id="learnstat"></small><button id="learnreset" class="link">Öğrenmeyi sıfırla</button>
+      </details>
       </div>
     </div>
     <div class="group">
@@ -218,31 +229,31 @@
       <h3>Otomatik altyazı</h3>
       <div class="hint">Konuşmayı kelime zamanlarıyla yazıya döker, kesimden sonraki zamanlara göre SRT üretir ve timeline'a altyazı track'i olarak ekler.</div>
       <label class="chk"><input id="subs" type="checkbox"> Kesimden sonra altyazı da üret</label>
+      <div class="row"><label>Dil</label>
+        <select id="sublang"><option value="tr" selected>Türkçe</option><option value="en">English</option><option value="auto">Otomatik</option></select></div>
+      <button id="subonly" class="sec">Sadece altyazı üret (seçili kaynak, kesmeden)</button>
+      <button id="subexport" class="sec">📋 Altyazıyı dışarı çıkar (başlık / açıklama yazdırmak için)</button>
+      <div class="row" style="margin-top:6px"><label>Kayıt yeri: <b id="subexportdir">Masaüstü</b></label><button id="subexportpick" class="sec tiny">📁 Seç</button><button id="subexportdesk" class="sec tiny">Masaüstü</button></div>
+    </div>
+    <details><summary>🎨 Görünüm</summary>
       <div id="subopts">
-      <div class="row"><label>Satır uzunluğu (karakter)</label><input id="submax" type="number" value="38" step="2" min="10"></div>
-      <label class="chk"><input id="submask" type="checkbox" checked> Altyazıda küfürleri yıldızla <small>(s*****)</small></label>
       <div class="row"><label>Altyazı stili</label>
         <select id="substyle"><option value="styled" selected>Animasyonlu, renk vurgulu</option><option value="track">Premiere altyazı track'i (düzenlenebilir)</option><option value="both">İkisi de</option></select></div>
       <div class="hint">Vurgulu stil en üst video track'ine şeffaf katman olarak eklenir. SRT dosyası her zaman çıktı klasörüne de yazılır.</div>
       <div class="row"><label>Vurgu rengi</label><input id="subcolor" type="color" value="#ffd400" style="width:60px;height:22px;padding:0"></div>
       <div class="row"><label>Yazı boyutu</label>
         <select id="subsize"><option value="0.85">Küçük</option><option value="1" selected>Normal</option><option value="1.2">Büyük</option></select></div>
+      <div class="row"><label>Satır uzunluğu (karakter)</label><input id="submax" type="number" value="38" step="2" min="10"></div>
+      <label class="chk"><input id="submask" type="checkbox" checked> Altyazıda küfürleri yıldızla <small>(s*****)</small></label>
       </div>
-      <button id="subonly" class="sec">Sadece altyazı üret (seçili kaynak, kesmeden)</button>
-      <button id="subexport" class="sec">📋 Altyazıyı dışarı çıkar (başlık / açıklama yazdırmak için)</button>
-      <div class="row"><label>Kayıt yeri: <b id="subexportdir">Masaüstü</b></label></div>
-      <div class="mini"><button id="subexportpick" class="sec">📁 Seç</button><button id="subexportdesk" class="sec">Masaüstü</button></div>
-    </div>
-    <div class="group">
-      <h3>Konuşma tanıma motoru</h3>
+    </details>
+    <details><summary>🧠 Konuşma tanıma motoru</summary>
       <div class="row"><label>Model</label>
         <select id="submodel"><option value="small">Small (hızlı, hata yapabilir)</option><option value="medium" selected>Medium (doğru, önerilen)</option><option value="large-v3-turbo">Large v3 Turbo (en doğru · ilk seçimde ~1.6 GB indirir)</option></select></div>
-      <div class="row"><label>Dil</label>
-        <select id="sublang"><option value="tr" selected>Türkçe</option><option value="en">English</option><option value="auto">Otomatik</option></select></div>
       <div class="hint" id="enginestat">Motor: kontrol edilmedi</div>
       <button id="subinstall" class="sec">Motoru kontrol et / kur</button>
       <button id="subfolder" class="sec">whisper.cpp klasörünü aç (yedek motor)</button>
-    </div>
+    </details>
   </div>
 
   <!-- ===== SANSUR ===== -->
@@ -253,13 +264,15 @@
       <label class="chk"><input id="cens" type="checkbox" checked> Kesimden sonra küfürleri otomatik sansürle</label>
       <label class="chk"><input id="censinsult" type="checkbox"> Hakaretleri de sansürle <small>(salak, aptal, gerizekalı, şerefsiz...)</small></label>
       <label class="chk"><input id="censreview" type="checkbox"> Uygulamadan önce listeyi ben onaylayayım</label>
-      <label class="chk"><input id="censmute" type="checkbox" checked> Küfür boyunca orijinal sesi kıs</label>
-      <label class="chk"><input id="censduck" type="checkbox" checked> Ördek sesi ekle</label>
-      <label class="chk"><input id="censmark" type="checkbox" checked> Timeline'a marker koy (kontrol için)</label>
-      <div class="row"><label>Kelime çevresi pay (ms)</label><input id="censpad" type="number" value="60" step="10" min="0"></div>
-      <div class="row"><label>Ördek sesi</label><button id="censplay" class="sec" style="width:auto;margin:0">▶ Dinle</button><button id="censpick" class="sec" style="width:auto;margin:0">Değiştir</button></div>
+      <div class="row"><label>Ördek sesi</label><button id="censplay" class="sec tiny">▶ Dinle</button><button id="censpick" class="sec tiny">Değiştir</button></div>
       <small id="censfile"></small>
       <input id="censfilein" type="file" accept="audio/*" style="display:none">
+      <details><summary>⚙ İnce ayar</summary>
+        <label class="chk"><input id="censmute" type="checkbox" checked> Küfür boyunca orijinal sesi kıs</label>
+        <label class="chk"><input id="censduck" type="checkbox" checked> Ördek sesi ekle</label>
+        <label class="chk"><input id="censmark" type="checkbox" checked> Timeline'a marker koy (kontrol için)</label>
+        <div class="row"><label>Kelime çevresi pay (ms)</label><input id="censpad" type="number" value="60" step="10" min="0"></div>
+      </details>
     </div>
     <div class="group">
       <h3>Bul ve sansürle (şu anki timeline)</h3>
@@ -281,30 +294,27 @@
   <!-- ===== AYARLAR ===== -->
   <div class="tabpane" data-pane="set">
     <div class="group">
-      <h3>Analiz</h3>
+      <h3>Güncelleme</h3>
+      <button id="updcheck2">🔍 Güncellemeleri kontrol et</button>
+      <div id="updstat" class="stat"></div>
+      <button id="updateall" class="sec">🔄 Güncelle (eklenti + Python, faster-whisper, ffmpeg)</button>
+      <button id="extrollback" class="sec" style="display:none">↶ Önceki sürüme dön</button>
+    </div>
+    <div class="group">
+      <label style="margin-top:0">Dil / Language</label>
+      <select id="uilang"><option value="auto">Otomatik (Premiere dili)</option><option value="tr">Türkçe</option><option value="en">English</option></select>
+      <label class="chk"><input id="donesound" type="checkbox" checked> İşlem bitince ses çal</label>
+      <div class="row"><label>Ses seviyesi: <b id="donevolv">100</b>%</label><input id="donevol" type="range" min="0" max="100" step="5" value="100" style="width:110px"><button id="testsound" class="sec tiny" title="Sesi dene">▶</button></div>
+    </div>
+    <details><summary>⚙ Gelişmiş analiz</summary>
       <label>Minimum konuşma süresi (sn) <small>daha kısa sesler gürültü sayılır</small></label>
       <input id="minsp" type="number" value="0.1" step="0.01" min="0">
       <div class="row" style="margin-top:8px"><label>Ses akışı <small>(OBS gibi çok kanallı kayıtlarda mikrofon kaçıncı?)</small></label><input id="astream" type="number" value="1" step="1" min="1"></div>
       <label class="chk"><input id="localthr" type="checkbox" checked> Bölgesel eşik <small>(uzun kayıtta gürültü değişirse)</small></label>
       <label class="chk"><input id="usecache" type="checkbox" checked> Analiz önbelleği <small>(tekrar analiz saniyeler sürer)</small></label>
       <button id="clearcache" class="sec">Önbelleği temizle</button>
-    </div>
-    <div class="group">
-      <h3>Bitiş sesi</h3>
-      <label class="chk"><input id="donesound" type="checkbox" checked> İşlem bitince ses çal</label>
-      <div class="row"><label>Ses seviyesi: <b id="donevolv">100</b>%</label><input id="donevol" type="range" min="0" max="100" step="5" value="100" style="width:130px"></div>
-      <button id="testsound" class="sec">▶ Sesi dene</button>
-    </div>
-    <div class="group">
-      <h3>Dil / Language</h3>
-      <select id="uilang"><option value="auto">Otomatik (Premiere dili)</option><option value="tr">Türkçe</option><option value="en">English</option></select>
-    </div>
-    <div class="group">
-      <h3>Araçlar</h3>
-      <div class="two"><button id="selftest" class="sec">Sistem testi</button><button id="openout" class="sec">Rapor / çıktı klasörü</button></div>
-      <button id="updateall" class="sec">🔄 Güncelle (eklenti + Python, faster-whisper, ffmpeg)</button>
-      <button id="extrollback" class="sec" style="display:none">↶ Önceki sürüme dön</button>
-    </div>
+    </details>
+    <div class="two"><button id="selftest" class="sec">Sistem testi</button><button id="openout" class="sec">Rapor / çıktı klasörü</button></div>
   </div>
 
   <!-- ===== KAYIT ===== -->

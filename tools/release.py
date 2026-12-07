@@ -8,6 +8,7 @@
 Sonra: gh release create v<sürüm> dist/* --title ... --notes ...
 Sürüm numarası CSXS/manifest.xml'den okunur; main.js ve index.html ile aynı olmalı.
 """
+import hashlib
 import json
 import os
 import re
@@ -71,7 +72,15 @@ def main():
     info = {"version": v, "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     with open(os.path.join(DIST, "version.json"), "w", encoding="utf-8") as f:
         json.dump(info, f)
+    # herkes indirdigi dosyanin degistirilmedigini dogrulayabilsin diye SHA256 ozetleri
+    sums = []
+    for n in ("ColiezAutoCut.zip", "ColiezAutoCut-update.zip"):
+        with open(os.path.join(DIST, n), "rb") as f:
+            sums.append(f"{hashlib.sha256(f.read()).hexdigest().upper()}  {n}")
+    with open(os.path.join(DIST, "SHA256SUMS.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(sums) + "\n")
     print(f"v{v}: ColiezAutoCut.zip {a / 1e6:.1f} MB ({len(full)} dosya), update {b / 1e3:.0f} KB ({len(upd)} dosya)")
+    print("\n".join(sums))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.0.1';
+  const VERSION = '1.0.2';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -1962,16 +1962,23 @@
     });
   }
   const RELEASES = 'https://github.com/imcoliez/coliez-autocut/releases/latest/download';
+  const RELEASES_API = 'https://api.github.com/repos/imcoliez/coliez-autocut/releases/latest';
   function verCmp(a, b) {
     const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0), pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
     return 0;
   }
+  // { items: ['ad eski → yeni', ...], reached: GitHub'a ulasildi mi }
   async function findUpdates() {
     const bad = readJson(path.join(runtimeDir(), 'bad.json'), {});
     const items = [];
+    let reached = false;
     try {
-      const v = String(JSON.parse(await httpText(RELEASES + '/version.json')).version || '');
+      // once GitHub API (her zaman guncel); saatlik sinir dolarsa son surumun version.json dosyasi
+      let v = '';
+      try { v = String(JSON.parse(await httpText(RELEASES_API)).tag_name || '').replace(/^v/, ''); } catch (e) { v = ''; }
+      if (!/^\d+(\.\d+){1,3}$/.test(v)) v = String(JSON.parse(await httpText(RELEASES + '/version.json')).version || '');
+      reached = /^\d+(\.\d+){1,3}$/.test(v);
       if (/^\d+(\.\d+){1,3}$/.test(v) && verCmp(v, VERSION) > 0 && !(bad.ext || []).includes(v)) items.push(`Coliez AutoCut ${VERSION} → ${v}`);
     } catch (e) { /* yayin yok / internet yok: sessizce gec */ }
     const curPy = runtimePtr('python.txt');
@@ -1985,7 +1992,16 @@
       const cur = runtimeVersionOf('ffmpeg', runtimePtr('ffmpeg.txt'));
       if (cur && /^[\w.-]{1,40}$/.test(v) && v !== cur && !(bad.ffmpeg || []).includes(v)) items.push(`ffmpeg ${cur} → ${v}`);
     } catch (e) { /* internet yok: sessizce gec */ }
-    return items;
+    return { items, reached };
+  }
+  function setUpdStat(text, cls) { const e = $('updstat'); e.textContent = text; e.className = 'stat' + (cls ? ' ' + cls : ''); }
+  // Ayarlar > Guncelleme satiri: son kontrolun sonucu
+  function showUpdStat(last) {
+    if (!last || !last.t) { setUpdStat(''); return; }
+    const when = new Date(last.t).toLocaleString(I18N.lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    if (last.items && last.items.length) setUpdStat(`🔄 ${T('Güncelleme var')}: ${last.items.join(', ')}`, 'warn');
+    else if (last.reached === false) setUpdStat(`⚠ ${T('Güncelleme sunucusuna ulaşılamadı.')} (${when})`, 'warn');
+    else setUpdStat(`✔ ${T('Her şey güncel')} · v${VERSION} · ${T('son kontrol')} ${when}`, 'ok');
   }
   function showUpdates(items) {
     if (!items || !items.length) { $('updbar').style.display = 'none'; return; }
@@ -1998,12 +2014,31 @@
     let last = {};
     try { last = JSON.parse(localStorage.getItem(UPD_KEY) || '{}'); } catch (e) {}
     const stTime = Date.parse(st.date || '') || 0;
-    if (!force && last.t && Date.now() - last.t < UPD_EVERY && last.t > stTime) { showUpdates(last.items); return; }
-    const items = await findUpdates();
-    try { localStorage.setItem(UPD_KEY, JSON.stringify({ t: Date.now(), items })); } catch (e) {}
+    if (!force && last.t && Date.now() - last.t < UPD_EVERY && last.t > stTime) { showUpdates(last.items); showUpdStat(last); return last; }
+    const { items, reached } = await findUpdates();
+    last = { t: Date.now(), items, reached };
+    try { localStorage.setItem(UPD_KEY, JSON.stringify(last)); } catch (e) {}
     showUpdates(items);
+    showUpdStat(last);
     if (items.length) log(`🔄 ${T('Güncelleme var')}: ${items.join(', ')} · ${T('Ayarlar > "Güncelle" ya da Kur.bat')}`);
+    return last;
   }
+  // elle kontrol: ust kosedeki ⟳ ve Ayarlar > "Güncellemeleri kontrol et"
+  let updChecking = false;
+  async function manualUpdateCheck() {
+    if (updChecking) return;
+    if (process.platform !== 'win32') { setUpdStat("⚠ Otomatik güncelleme şimdilik sadece Windows'ta.", 'warn'); return; }
+    updChecking = true;
+    $('updcheck').classList.add('spin'); $('updcheck2').disabled = true;
+    setUpdStat(T('Güncellemeler kontrol ediliyor...'));
+    try {
+      const r = await checkUpdates(true);
+      if (r && !r.items.length) log(r.reached ? `✔ ${T('Her şey güncel')} (v${VERSION})` : `⚠ ${T('Güncelleme sunucusuna ulaşılamadı.')} ${T('İnternet bağlantını kontrol et.')}`);
+    } catch (e) { setUpdStat('⚠ ' + e.message, 'warn'); }
+    finally { updChecking = false; $('updcheck').classList.remove('spin'); $('updcheck2').disabled = false; }
+  }
+  $('updcheck').onclick = manualUpdateCheck;
+  $('updcheck2').onclick = manualUpdateCheck;
   $('updnow').onclick = () => { $('updbar').style.display = 'none'; $('updateall').onclick(); };
   $('updlater').onclick = () => { $('updbar').style.display = 'none'; };
   setTimeout(() => { checkUpdates(false).catch(() => {}); }, 8000);

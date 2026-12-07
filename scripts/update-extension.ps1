@@ -69,12 +69,11 @@ function Done([int]$Code) { Remove-Item $tmp -Recurse -Force -ErrorAction Silent
 $latest = ''
 $vj = Join-Path $tmp 'version.json'
 Remove-Item $vj -Force -ErrorAction SilentlyContinue
-if (Get-Url @("$Base/version.json") $vj 10) {
+# önce GitHub API (her zaman güncel); olmazsa (saatlik sınır vb.) son sürümün version.json dosyası
+$rel = Get-Json "https://api.github.com/repos/$Repo/releases/latest"
+if ($rel) { $latest = ([string]$rel.tag_name) -replace '^v', '' }
+if ($latest -notmatch '^\d+(\.\d+){1,3}$' -and (Get-Url @("$Base/version.json") $vj 10)) {
   try { $latest = [string](Get-Content $vj -Raw -Encoding UTF8 | ConvertFrom-Json).version } catch { }
-}
-if (-not $latest) {
-  $rel = Get-Json "https://api.github.com/repos/$Repo/releases/latest"
-  if ($rel) { $latest = ([string]$rel.tag_name) -replace '^v', '' }
 }
 if ($latest -notmatch '^\d+(\.\d+){1,3}$') {
   Say '  Güncelleme sunucusuna ulaşılamadı, şimdiki sürüm kullanılmaya devam ediyor.' '  Could not reach the update server; keeping the current version.'
