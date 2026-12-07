@@ -1,0 +1,9 @@
+# yerel / büyük dosyalar
+.debug
+bin/ffmpeg.exe
+whisper/*
+!whisper/.keep
+dist/
+__pycache__/
+*.pyc
+*.zip

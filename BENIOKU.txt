@@ -1,0 +1,29 @@
+Coliez AutoCut 1.0.0 - Adobe Premiere Pro eklentisi
+====================================================
+
+KURULUM (her Windows bilgisayarda aynı)
+1) Zip'i bir klasöre çıkar.
+2) ColiezAutoCut klasöründeki Kur.bat dosyasına çift tıkla.
+3) Bitince Premiere'yi aç (açıksa kapatıp yeniden aç):
+   Pencere > Uzantılar > Coliez AutoCut
+
+Kur.bat gereken her şeyi kendisi indirir ve o günün en güncel sürümlerini kurar:
+Python, faster-whisper (konuşma tanıma), konuşma modelleri, ffmpeg.
+Yönetici izni gerekmez. İlk kurulum internet hızına göre 5-20 dakika sürer (~2.5 GB).
+
+GÜNCELLEME
+Kur.bat'ı tekrar çalıştır ya da panelde: Ayarlar > "Güncelle".
+Yeni sürüm testten geçmezse çalışan eski sürüm korunur.
+
+SORUN OLURSA
+Kur.bat'ı tekrar çalıştır; kaldığı yerden devam eder.
+Panelde Ayarlar > "Sistem testi" neyin eksik olduğunu gösterir.
+
+
+Coliez AutoCut 1.0.0 - Adobe Premiere Pro extension
+====================================================
+
+SETUP: unzip, double-click Kur.bat inside the ColiezAutoCut folder, then open Premiere:
+Window > Extensions > Coliez AutoCut. It downloads and installs the latest Python,
+faster-whisper, speech models and ffmpeg by itself (no admin rights, ~2.5 GB the first time).
+UPDATE: run Kur.bat again, or in the panel: Settings > "Update".

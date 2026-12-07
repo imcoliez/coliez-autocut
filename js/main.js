@@ -1,0 +1,2326 @@
+(function () {
+  const VERSION = '1.0.0';
+  const cep = window.__adobe_cep__;
+  const fs = require('fs');
+  const os = require('os');
+  const crypto = require('crypto');
+  const path = require('path');
+  const { spawn, execFile } = require('child_process');
+  const { StringDecoder } = require('string_decoder');
+  const D = window.ACDSP;
+  const S = window.ACSPEECH;
+  const I18N = window.ACI18N || { t: (x) => x, tx: (x) => x, apply() {}, lang: 'tr' };
+  const T = I18N.t;
+  I18N.apply(document);
+  const { norm, sub, silenceCuts, fillerCuts, otsuThreshold, WIN } = D;
+  const $ = (id) => document.getElementById(id);
+
+  const SR = 16000;          // ffmpeg'den 16 kHz mono
+  const EPS = 1e-6;
+  const PAGE = 3000;         // Premiere'den bir seferde okunacak klip sayisi
+  const cache = new Map();     // anahtar -> Float32Array dB (10 ms basina)
+  const flagCache = new Map(); // anahtar -> dolgu ozellikleri (perde, bant enerjileri, nazallik...)
+  const statsCache = new Map();
+  const decided = new Map();   // dolgu onay modunda: kesim baslangici -> true (onayli) / false (reddedildi)
+  const localCache = new Map(); // bolgesel esikler
+  const CACHE_VER = 3;
+  const FAST_AUTO = 250;       // bu kadar kesimden sonra otomatik yeni-sequence (XML) modu
+  const mediaOf = new Map();   // anahtar -> {file, stream}
+  const probeCache = new Map();
+  const excluded = new Set();  // kullanicinin atladigi kesimler (baslangic zamani)
+  let viewRange = null; // grafikte yakinlastirilan timeline araligi [t0, t1]
+  let state = null, plan = null, resume = null, busy = false, cancel = false, currentProc = null, refreshTimer = null;
+
+  const PRESETS = {
+    sakin:     { mind: 0.8,  pad: 0.25, minsp: 0.1 },
+    normal:    { mind: 0.5,  pad: 0.1,  minsp: 0.1 },
+    hizli:     { mind: 0.3,  pad: 0.06, minsp: 0.1 },
+    hareketli: { mind: 0.15, pad: 0.03, minsp: 0.08 },
+    ozel:      { mind: 0.4,  pad: 0.08, minsp: 0.1 }
+  };
+  try { const o = JSON.parse(localStorage.getItem('coliezautocut_custom') || 'null'); if (o && o.mind) PRESETS.ozel = o; } catch (e) {}
+
+  // ---------- ilerleme kutusu durumu ----------
+  const M = { open: false, title: '', steps: [], step: 0, total: 0, done: 0, saved: 0, expected: 0, before: 0, startedAt: 0, ind: false,
+    method: '', warn: [], rate: 0, remainMs: 0, estMs: 0, note: '', final: null, timer: null, cuts: 0, kinds: [0, 0, 0] };
+  let LOGFILE = null;
+  function log(m) {
+    m = I18N.tx(String(m));
+    if (M.open && /^⚠/.test(m)) { M.warn.push(m); if (M.warn.length > 20) M.warn.shift(); }
+    const l = $('log'); l.textContent += m + '\n'; l.scrollTop = l.scrollHeight;
+    const tt = $('toast'); tt.textContent = m.length > 170 ? m.slice(0, 170) + '…' : m; tt.className = /^⚠/.test(m) ? 'warn' : '';
+    if (LOGFILE) { try { fs.appendFile(LOGFILE, `[${new Date().toISOString().slice(11, 19)}] ${m}\n`, () => {}); } catch (e) {} }
+  }
+  window.addEventListener('error', (e) => { log('⚠ Beklenmeyen hata: ' + (e && e.message)); });
+  window.addEventListener('unhandledrejection', (e) => { log('⚠ Beklenmeyen hata: ' + (e && e.reason && (e.reason.message || e.reason))); });
+  function evalJSX(code) { return new Promise((res) => cep.evalScript(code, res)); }
+  function evalJSXTimeout(code, ms) {
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('zaman aşımı (Premiere yanıt vermedi)')), window.__ACF_TIMEOUT || ms);
+      cep.evalScript(code, (r) => { clearTimeout(t); resolve(r); });
+    });
+  }
+  function setProgress(x) { $('prog').style.width = Math.round(100 * x) + '%'; }
+  function fmt(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+    const p2 = (n) => (n < 10 ? '0' : '') + n;
+    return h ? `${h}:${p2(m)}:${p2(s)}` : `${m}:${p2(s)}`;
+  }
+  function fmtT(sec) { // mm:ss.s
+    const m = Math.floor(sec / 60), s = sec - m * 60;
+    return `${m}:${(s < 10 ? '0' : '') + s.toFixed(1)}`;
+  }
+  const tick = () => new Promise((res) => setTimeout(res, 0));
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+  function fileUrlOf(p) { p = String(p).replace(/\\/g, '/'); return (p.startsWith('/') ? 'file://' : 'file:///') + encodeURI(p); }
+
+  function extDir() {
+    let p = decodeURI(cep.getSystemPath('extension')).replace(/^file:\/\//, '');
+    if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
+    return p;
+  }
+  // Kur.bat / "Bilesenleri guncelle" ile kurulan calisma ortami (en guncel ffmpeg + Python)
+  function runtimeDir() {
+    const la = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(la, 'ColiezAutoCut', 'runtime');
+  }
+  function runtimePtr(name) {
+    try {
+      const p = fs.readFileSync(path.join(runtimeDir(), name), 'utf8').replace(/^\uFEFF/, '').trim();
+      return p && fs.existsSync(p) ? p : '';
+    } catch (e) { return ''; }
+  }
+  // ---- otomatik geri donus: guncellenen surum gercek kullanimda sorun cikarirsa onceki surume don ----
+  // kind: 'python' (faster-whisper ortami) | 'ffmpeg'. Onceki surum yalnizca o da calisiyorsa kalici yapilir.
+  function readJson(file, def) {
+    try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')); } catch (e) { return def; }
+  }
+  function runtimeVersionOf(kind, exe) {
+    if (kind === 'ffmpeg') { const m = String(exe).match(/ffmpeg-([^\\/]+)[\\/]ffmpeg\.exe$/i); return m ? m[1] : ''; }
+    try { return fs.readFileSync(path.join(path.dirname(path.dirname(exe)), 'fw_version.txt'), 'utf8').trim(); }
+    catch (e) { return (readJson(path.join(runtimeDir(), 'status.json'), {}).faster_whisper || '').trim(); }
+  }
+  function commitRollback(kind) {
+    const dir = runtimeDir();
+    const cur = runtimePtr(kind + '.txt'), prev = runtimePtr(kind + '.prev.txt');
+    if (!cur || !prev || cur === prev) return '';
+    const bad = readJson(path.join(dir, 'bad.json'), {});
+    const ver = runtimeVersionOf(kind, cur);
+    if (ver && ver !== runtimeVersionOf(kind, prev)) bad[kind] = [...new Set([...(bad[kind] || []), ver])];
+    try {
+      fs.writeFileSync(path.join(dir, 'bad.json'), JSON.stringify(bad, null, 1));
+      fs.writeFileSync(path.join(dir, kind + '.txt'), prev);
+      fs.unlinkSync(path.join(dir, kind + '.prev.txt'));
+    } catch (e) { return ''; }
+    const name = kind === 'ffmpeg' ? 'ffmpeg' : 'faster-whisper';
+    log(`⚠ ${name} ${ver} ${T('sürümü sorun çıkardı; otomatik olarak önceki sürüme dönüldü. Bu sürüm bir daha kurulmayacak, sonraki sürüm çıkınca güncelleme yine gelir.')}`);
+    return prev;
+  }
+  function ffmpegPath() {
+    const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+    const rt = runtimePtr('ffmpeg.txt');
+    if (rt) return rt;
+    const local = path.join(extDir(), 'bin', exe);
+    if (fs.existsSync(local)) return local;
+    if (process.platform === 'darwin') {
+      for (const q of ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) if (fs.existsSync(q)) return q;
+    }
+    return 'ffmpeg';
+  }
+  function outDir() {
+    let dir = path.join(os.homedir(), 'Documents', 'ColiezAutoCut');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { dir = os.tmpdir(); }
+    return dir;
+  }
+  function stamp() {
+    const d = new Date(), p2 = (n) => (n < 10 ? '0' : '') + n;
+    return `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+  }
+
+  // ---------- ayarlar ----------
+  const SETTINGS_VER = 2;
+  const FIELDS = ['src', 'testwin', 'auto', 'db', 'mind', 'pad', 'minsp', 'astream', 'backup', 'ripple',
+    'method', 'localthr', 'usecache', 'fill', 'fillmode', 'breath', 'fillmin', 'fillsens', 'keephmm', 'fillreview', 'fillauto', 'fade', 'fadef', 'donesound', 'donevol',
+    'subs', 'submodel', 'sublang', 'submax', 'submask', 'substyle', 'subcolor', 'subsize', 'protect', 'protpad',
+    'cens', 'censinsult', 'censreview', 'censmute', 'censduck', 'censmark', 'censpad'];
+  function saveSettings() {
+    try {
+      const o = {};
+      FIELDS.forEach((id) => { const e = $(id); o[id] = e.type === 'checkbox' ? e.checked : e.value; });
+      o._v = SETTINGS_VER;
+      localStorage.setItem('coliezautocut', JSON.stringify(o));
+    } catch (e) {}
+  }
+  function loadSettings() {
+    try {
+      const o = JSON.parse(localStorage.getItem('coliezautocut') || '{}');
+      if (!(o._v >= 2)) delete o.submodel; // eski varsayilan 'small' -> yeni varsayilan 'medium'
+      FIELDS.forEach((id) => {
+        if (!(id in o)) return;
+        const e = $(id);
+        if (e.type === 'checkbox') e.checked = !!o[id];
+        else if (e.tagName === 'SELECT' && ![...e.options].some((x) => x.value === String(o[id]))) return; // kaldirilmis secenek
+        else e.value = o[id];
+      });
+    } catch (e) {}
+  }
+  function num(id, def, min) { const v = parseFloat($(id).value); return Number.isFinite(v) ? Math.max(min, v) : def; }
+  function readParams() {
+    return {
+      auto: $('auto').checked,
+      thr: num('db', -40, -100),
+      minSilence: num('mind', 0.5, 0.05),
+      pad: num('pad', 0.1, 0),
+      minSpeech: num('minsp', 0.1, 0),
+      fill: $('fill').checked,
+      fillMin: num('fillmin', 0.4, 0.2),
+      fillSens: D.LEVELS[$('fillsens').value] ? $('fillsens').value : 'normal',
+      keepHmm: $('keephmm').checked,
+      fillReview: $('fillreview').checked,
+      fillMode: $('fillmode').value === 'learn' ? 'learn' : 'fixed',
+      breath: $('breath').checked,
+      localThr: $('localthr').checked,
+      protect: $('protect').checked,
+      protPad: num('protpad', 0.12, 0)
+    };
+  }
+
+  // ---------- surec / akis yardimcilari ----------
+  function runProc(cmd, args, opts) {
+    opts = opts || {};
+    const keep = opts.keep || 4000;
+    return new Promise((resolve, reject) => {
+      let p, text = '';
+      try { p = spawn(cmd, args, Object.assign({ windowsHide: true }, opts.spawn || {})); }
+      catch (e) { return reject(e); }
+      currentProc = p;
+      p.on('error', (e) => { currentProc = null; reject(e); });
+      // parca sinirinda bolunen cok baytli karakterler (ç, ş, ✔) bozulmasin diye akis basina cozumleyici
+      const onChunk = (dec) => (d) => {
+        const t = dec.write(d);
+        if (!t) return;
+        text = (text + t).slice(-keep);
+        if (opts.onText) opts.onText(t);
+      };
+      p.stdout.on('data', onChunk(new StringDecoder('utf8')));
+      p.stderr.on('data', onChunk(new StringDecoder('utf8')));
+      p.on('close', (code) => { currentProc = null; resolve({ code, text }); });
+    });
+  }
+
+  // Okunabilir akisi geri basincla (pause/resume) isler; isleyici async olabilir
+  function pump(readable, handler) {
+    return new Promise((resolve, reject) => {
+      let ended = false, running = false, finished = false;
+      const queue = [];
+      const finish = (err) => { if (finished) return; finished = true; err ? reject(err) : resolve(); };
+      const drain = async () => {
+        if (running) return;
+        running = true;
+        try {
+          while (queue.length) await handler(queue.shift());
+          if (ended) finish(); else readable.resume();
+        } catch (e) { finish(e); }
+        running = false;
+      };
+      readable.on('data', (c) => { queue.push(c); readable.pause(); drain(); });
+      const onEnd = () => { ended = true; if (!running) { if (queue.length) drain(); else finish(); } };
+      readable.on('end', onEnd);
+      readable.on('close', onEnd);
+      readable.on('error', (e) => finish(e));
+    });
+  }
+
+  async function probeMedia(file) {
+    if (probeCache.has(file)) return probeCache.get(file);
+    let pr = { duration: 0, video: null, audio: [] };
+    try {
+      const r = await runProc(ffmpegPath(), ['-hide_banner', '-nostdin', '-i', file], { keep: 60000 });
+      pr = D.parseProbe(r.text);
+    } catch (e) {}
+    probeCache.set(file, pr);
+    return pr;
+  }
+
+  async function ffmpegVersion() {
+    const r = await runProc(ffmpegPath(), ['-version']);
+    return (r.text.split(/\r?\n/)[0] || '?');
+  }
+
+  // ffmpeg ciktisini 16 kHz mono Int16 bloklari olarak isleyicilere verir.
+  // Bellekte tum sesi tutmaz; UI'yi donmasin diye araya nefes verir.
+  async function streamAudio(file, stream, handlers, label, duration) {
+    const args = ['-v', 'error', '-nostdin', '-i', file, '-vn', '-map', '0:a:' + (stream - 1),
+      '-ac', '1', '-ar', String(SR), '-f', 's16le', '-'];
+    let p;
+    try { p = spawn(ffmpegPath(), args, { windowsHide: true }); }
+    catch (e) { throw new Error('ffmpeg başlatılamadı: ' + e.message); }
+    currentProc = p;
+    let errTxt = '';
+    p.stderr.on('data', (d) => { errTxt = (errTxt + d.toString()).slice(-1500); });
+    const spawnFail = new Promise((_, rej) => p.on('error', () => rej(new Error('ffmpeg bulunamadı. Kur.bat dosyasını tekrar çalıştır.'))));
+    let carry = null, samples = 0, t0 = Date.now(), lastUi = 0;
+    try {
+      await Promise.race([spawnFail, pump(p.stdout, async (chunk) => {
+        if (cancel) { try { p.kill(); } catch (e) {} return; }
+        const buf = carry ? Buffer.concat([carry, chunk]) : chunk;
+        const usable = buf.length - (buf.length & 1);
+        carry = usable < buf.length ? buf.slice(usable) : null;
+        if (!usable) return;
+        const a = new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + usable));
+        for (const h of handlers) h(a);
+        samples += a.length;
+        const now = Date.now();
+        if (now - lastUi > 500) {
+          lastUi = now;
+          const sec = samples / SR;
+          $('info').textContent = duration > 0
+            ? `${label} %${Math.min(99, Math.round((100 * sec) / duration))} (${fmt(sec)} / ${fmt(duration)})`
+            : `${label} ${fmt(sec)}`;
+        }
+        if (now - t0 > 25) { await tick(); t0 = Date.now(); }
+      })]);
+    } finally { currentProc = null; }
+    return { samples, err: errTxt };
+  }
+
+  // ---------- ogrenen dolgu modeli (kullanicinin onay/ret kararlarindan) ----------
+  let modelCache = null;
+  function loadLearn() { try { return JSON.parse(localStorage.getItem('coliezautocut_learn') || '[]'); } catch (e) { return []; } }
+  function saveLearn(arr) { try { localStorage.setItem('coliezautocut_learn', JSON.stringify(arr)); } catch (e) {} modelCache = null; }
+  function getModel() {
+    if (!modelCache) { const smp = loadLearn(); modelCache = { m: D.trainFillerModel(smp), n: smp.length }; }
+    return modelCache.m;
+  }
+  function learnStatus() {
+    const smp = loadLearn(), pos = smp.filter((q) => q.y === 1).length;
+    const active = !!getModel();
+    return `${smp.length} karar (${pos} evet / ${smp.length - pos} hayır) — ${active ? 'öğrenilmiş model aktif' : 'varsayılan ağırlıklar (en az 30 karar gerekir)'}`;
+  }
+  function recordLearning() {
+    if ($('fillmode').value !== 'learn' || !$('fillreview').checked || !decided.size || !plan) return;
+    const rows = [];
+    plan.allCuts.forEach((c, i) => {
+      if (plan.kinds[i] === 1 && plan.feats[i]) rows.push({ x: plan.feats[i].map((v) => +v.toFixed(5)), y: isOn(i) ? 1 : 0 });
+    });
+    if (!rows.length) return;
+    saveLearn(loadLearn().concat(rows).slice(-3000));
+    log(`Öğrenme: ${rows.length} karar kaydedildi (${rows.filter((r) => r.y).length} evet). ${learnStatus()}`);
+  }
+
+  // ---------- disk onbellegi (uzun videoda tekrar analizi saniyelere indirir) ----------
+  function cacheDir() {
+    const d = path.join(outDir(), 'cache');
+    try { fs.mkdirSync(d, { recursive: true }); } catch (e) {}
+    return d;
+  }
+  function cacheFile(file, stream) {
+    let st;
+    try { st = fs.statSync(file); } catch (e) { return null; }
+    const h = crypto.createHash('sha1').update(`${file}|${st.size}|${Math.round(st.mtimeMs)}|${stream}|v${CACHE_VER}`).digest('hex');
+    return path.join(cacheDir(), h + '.acf');
+  }
+  function pruneCache(limit) {
+    try {
+      const dir = cacheDir();
+      const files = fs.readdirSync(dir).filter((n) => n.endsWith('.acf')).map((n) => {
+        const st = fs.statSync(path.join(dir, n));
+        return { f: path.join(dir, n), size: st.size, t: st.mtimeMs };
+      }).sort((a, b) => a.t - b.t);
+      let total = files.reduce((a, x) => a + x.size, 0);
+      for (const x of files) { if (total <= limit) break; try { fs.unlinkSync(x.f); total -= x.size; } catch (e) {} }
+    } catch (e) {}
+  }
+  function saveCache(file, stream, key) {
+    if (!$('usecache').checked) return;
+    try {
+      const f = cacheFile(file, stream), db = cache.get(key), F = flagCache.get(key);
+      if (!f || !db) return;
+      const parts = [Buffer.from(db.buffer, db.byteOffset, db.byteLength)];
+      const head = { ver: CACHE_VER, nDb: db.length, nF: 0 };
+      if (F && F.nasC) {
+        head.nF = F.n; head.noise = F.noise; head.noiseDb = F.noiseDb;
+        for (const a of [F.lag, F.v, F.B, F.nasC, F.fluxC]) parts.push(Buffer.from(a.buffer, a.byteOffset, a.byteLength));
+      }
+      const hb = Buffer.from(JSON.stringify(head)), len = Buffer.alloc(4);
+      len.writeUInt32LE(hb.length, 0);
+      fs.writeFileSync(f + '.tmp', Buffer.concat([len, hb, ...parts]));
+      fs.renameSync(f + '.tmp', f);
+      pruneCache(3 * 1024 * 1024 * 1024);
+    } catch (e) { log('ℹ Önbellek yazılamadı: ' + e.message); }
+  }
+  function loadCache(file, stream, key) {
+    if (!$('usecache').checked) return false;
+    try {
+      const f = cacheFile(file, stream);
+      if (!f || !fs.existsSync(f)) return false;
+      const buf = fs.readFileSync(f);
+      const hl = buf.readUInt32LE(0), head = JSON.parse(buf.slice(4, 4 + hl).toString());
+      if (head.ver !== CACHE_VER) return false;
+      let off = 4 + hl;
+      const take = (Ctor, count) => {
+        const bytes = count * Ctor.BYTES_PER_ELEMENT;
+        const ab = buf.buffer.slice(buf.byteOffset + off, buf.byteOffset + off + bytes);
+        off += bytes;
+        return new Ctor(ab);
+      };
+      const db = take(Float32Array, head.nDb);
+      let F = null;
+      if (head.nF > 0) {
+        F = { n: head.nF, noise: head.noise, noiseDb: head.noiseDb };
+        F.lag = take(Uint16Array, head.nF); F.v = take(Uint8Array, head.nF); F.B = take(Uint8Array, head.nF * 6);
+        F.nasC = take(Int8Array, head.nF); F.fluxC = take(Uint8Array, head.nF);
+      }
+      cache.set(key, db);
+      if (F) flagCache.set(key, F);
+      try { fs.utimesSync(f, new Date(), new Date()); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+  function cacheSizeMB() {
+    try { const dir = cacheDir(); return fs.readdirSync(dir).reduce((a, n) => a + fs.statSync(path.join(dir, n)).size, 0) / 1048576; } catch (e) { return 0; }
+  }
+
+  // Enerji (+ istenirse dolgu ozellikleri) tek gecista, akisli
+  async function analyzeMedia(file, stream, key, wantFlags, label) {
+    mediaOf.set(key, { file, stream });
+    if (!cache.has(key) && loadCache(file, stream, key)) log(`⚡ Önbellekten yüklendi (analiz atlandı): ${path.basename(file)}`);
+    const needDb = !cache.has(key);
+    const needFlags = wantFlags && !flagCache.has(key);
+    if (!needDb && !needFlags) return cache.get(key);
+    const pr = await probeMedia(file);
+    const meter = needDb ? D.makeEnergyMeter() : null;
+    const fl = needFlags ? D.makeFeatureStreamer() : null;
+    const handlers = [];
+    if (meter) handlers.push((a) => meter.push(a));
+    if (fl) handlers.push((a) => fl.push(a));
+    const r = await streamAudio(file, stream, handlers, label, pr.duration);
+    if (cancel) throw new Error('İptal edildi.');
+    if (meter && meter.count() > 0) cache.set(key, meter.result());
+    if (fl && r.samples > 0 && cache.has(key)) {
+      const F = fl.result();
+      $('info').textContent = 'Dolgu özellikleri hazırlanıyor...';
+      await D.finalizeFeatures(F, cache.get(key), async () => { await tick(); });
+      flagCache.set(key, F);
+      for (const k of [...statsCache.keys()]) if (k.startsWith(key + '|')) statsCache.delete(k);
+    }
+    if (cache.has(key)) saveCache(file, stream, key);
+    return cache.get(key) || new Float32Array(0);
+  }
+
+  function getFillStats(key, thr) {
+    const k = key + '|' + thr.toFixed(1);
+    if (!statsCache.has(k)) statsCache.set(k, D.featureStats(flagCache.get(key), cache.get(key), thr));
+    return statsCache.get(k);
+  }
+
+  // ---------- otomatik esik ----------
+  function autoThr(key) {
+    const db = cache.get(key);
+    const bins = new Array(91).fill(0);
+    let total = 0;
+    for (const c of state.clips) {
+      if (c.key !== key) continue;
+      const i0 = Math.max(0, Math.floor(c.inPoint / WIN));
+      const i1 = Math.min(db.length, Math.ceil(c.outPoint / WIN));
+      for (let i = i0; i < i1; i++) {
+        const v = db[i];
+        if (v <= -85) continue;
+        bins[Math.min(90, Math.max(0, Math.round(v + 90)))]++; total++;
+      }
+    }
+    return otsuThreshold(bins, total);
+  }
+
+  // Ses tabani (10. yuzdelik, dB): konusma korumasinin "gercekten sessiz mi" kontrolu icin
+  const floorCache = new Map();
+  function noiseFloor(key) {
+    if (floorCache.has(key)) return floorCache.get(key);
+    const db = cache.get(key), hist = new Array(101).fill(0);
+    let n = 0;
+    for (let i = 0; i < db.length; i++) { if (db[i] <= -99) continue; hist[Math.max(0, Math.min(100, Math.round(db[i] + 100)))]++; n++; }
+    let acc = 0, f = -60;
+    for (let b = 0; b <= 100; b++) { acc += hist[b]; if (acc >= n * 0.1) { f = b - 100; break; } }
+    floorCache.set(key, f);
+    return f;
+  }
+
+  // ---------- plan ----------
+  // Sessizlik kesimleri ve dolgu adaylari AYRI tutulur: dolgular onay modunda tek tek secilir.
+  function computePlan(p) {
+    const thrMap = new Map();
+    const getThr = (k) => {
+      if (!thrMap.has(k)) thrMap.set(k, p.auto ? autoThr(k) : p.thr);
+      return thrMap.get(k);
+    };
+    const ranges = [], keepsS = [], fills = [];
+    let usedLocal = false, rescued = 0;
+    const len = (l) => l.reduce((a, x) => a + (x[1] - x[0]), 0);
+    for (const c of state.clips) {
+      const db = cache.get(c.key), thr = getThr(c.key);
+      let thrObj = thr;
+      if (p.auto && p.localThr && db.length * WIN > 300) {
+        const lk = c.key + '|' + thr.toFixed(1);
+        if (!localCache.has(lk)) localCache.set(lk, D.localThresholds(db, thr, 60));
+        thrObj = localCache.get(lk); usedLocal = true;
+      }
+      let cmS = silenceCuts(db, c.inPoint, c.outPoint, thrObj, p);
+      // konusma korumasi: Whisper'in duydugu kelimeler (medya zamani) kesimden cikarilir
+      const prot = p.protect ? protectFor(c.key, p) : null;
+      const unprot = (list, minPiece) => (prot ? sub(norm(list), prot.words).filter(([s, e]) => e - s >= minPiece) : list);
+      if (prot) {
+        // kesime dusen kelime parcasi gercekten sesliyse korunur; ses tabanindaysa (Whisper zamani kaymis) kesilir
+        const thrNum = typeof thr === 'number' ? thr : -40;
+        const minPeak = Math.min(noiseFloor(c.key) + 6, thrNum - 6);
+        const peak = (a, b) => {
+          let mx = -100;
+          for (let i = Math.max(0, Math.floor(a / WIN)), n = Math.min(db.length, Math.ceil(b / WIN)); i < n; i++) if (db[i] > mx) mx = db[i];
+          return mx;
+        };
+        const r = S.applyProtect(norm(cmS), prot.all, peak, minPeak, Math.max(0.12, p.minSilence - 2 * p.pad));
+        cmS = r.cuts;
+        rescued += r.rescued;
+      }
+      const ctS = norm(cmS).map(([s, e]) => [c.start + (s - c.inPoint), c.start + (e - c.inPoint)]);
+      ranges.push([c.start, c.end]);
+      for (const k of sub([[c.start, c.end]], ctS)) keepsS.push(k);
+      const F = (p.fill || p.breath) ? flagCache.get(c.key) : null;
+      if (F && F.nasC) {
+        const stats = getFillStats(c.key, thr);
+        const toTl = (x) => c.start + (x - c.inPoint);
+        if (p.fill) {
+          if (p.fillMode === 'learn') {
+            const model = getModel();
+            for (const cd of D.fillerCandidates(F, db, c.inPoint, c.outPoint, thr, stats, { fillMin: p.fillMin, keepHmm: p.keepHmm })) {
+              const pr = D.fillerScore(model, cd.x);
+              const s0 = cd.s + 0.05, e0 = cd.e - 0.05;
+              if (pr >= 0.6 && e0 > s0) for (const [a, b] of unprot([[s0, e0]], 0.15)) fills.push({ s: toTl(a), e: toTl(b), conf: pr, kind: 1, x: cd.x });
+            }
+          } else {
+            for (const x of D.fillerCuts(F, db, c.inPoint, c.outPoint, thr, stats,
+              { fillMin: p.fillMin, fillLevel: p.fillSens, keepHmm: p.keepHmm })) for (const [a, b] of unprot([[x.s, x.e]], 0.15)) fills.push({ s: toTl(a), e: toTl(b), conf: x.conf, kind: 1, x: null });
+          }
+        }
+        if (p.breath) {
+          for (const x of D.breathCuts(F, db, c.inPoint, c.outPoint, thr, stats, {})) for (const [a, b] of unprot([[x.s, x.e]], 0.1)) fills.push({ s: toTl(a), e: toTl(b), conf: x.conf, kind: 2, x: null });
+        }
+      }
+    }
+    const nr = norm(ranges);
+    const f = state.fps;
+    const q = (list) => list
+      .map(([s, e, c]) => [Math.ceil(s * f - EPS) / f, Math.floor(e * f + EPS) / f, c])
+      .filter(([s, e]) => e - s >= 1.99 / f);
+    const sil = q(sub(nr, norm(keepsS)));
+    const silN = norm(sil.map(([s, e]) => [s, e]));
+    fills.sort((x, y) => x.s - y.s);
+    const extra = [];
+    for (const cd of fills) {
+      for (const part of q(sub([[cd.s, cd.e]], silN))) extra.push({ a: part[0], b: part[1], kind: cd.kind, conf: cd.conf, x: cd.x });
+    }
+    const entries = sil.map(([s, e]) => ({ a: s, b: e, kind: 0, conf: 1, x: null })).concat(extra);
+    entries.sort((x, y) => x.a - y.a);
+    const total = nr.reduce((a, [s, e]) => a + (e - s), 0);
+    return {
+      allCuts: entries.map((e) => [e.a, e.b]), kinds: entries.map((e) => e.kind), confs: entries.map((e) => e.conf),
+      feats: entries.map((e) => e.x),
+      cuts: [], saved: 0, total, thr: getThr(state.clips[0].key),
+      fillCount: extra.filter((e) => e.kind === 1).length, breathCount: extra.filter((e) => e.kind === 2).length,
+      fillT: extra.map((e) => [e.a, e.b]), local: usedLocal,
+      protected: p.protect && state.clips.some((c) => transcripts.has(c.key)), rescued
+    };
+  }
+
+  // Dahil edilen kesimler: sessizlikler (atlanmadiysa) + dolgular (onay modunda sadece onaylananlar)
+  function isOn(i) {
+    const k = plan.allCuts[i][0].toFixed(3);
+    if (plan.kinds[i] === 2) return decided.get(k) === true; // nefes: her zaman acik onay ister
+    if (plan.kinds[i] === 1 && $('fillreview').checked) {
+      if (decided.has(k)) return decided.get(k);
+      const ap = num('fillauto', 0, 0);
+      return ap > 0 && plan.confs[i] * 100 >= ap; // yuksek guvenli dolgular otomatik onayli
+    }
+    return !excluded.has(k);
+  }
+  function applyExclusions() {
+    plan.cuts = plan.allCuts.filter((_, i) => isOn(i));
+    plan.saved = plan.cuts.reduce((s, [a, b]) => s + (b - a), 0);
+  }
+
+  // ---------- onizleme ----------
+  function drawPreview(r) {
+    const cv = $('prev'), g = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    g.clearRect(0, 0, W, H);
+    const c = state.clips[0], db = cache.get(c.key);
+    let m0 = c.inPoint, m1 = c.outPoint;
+    if (viewRange) { m0 = Math.max(c.inPoint, c.inPoint + (viewRange[0] - c.start)); m1 = Math.min(c.outPoint, c.inPoint + (viewRange[1] - c.start)); if (m1 - m0 < 1) { m0 = c.inPoint; m1 = c.outPoint; } }
+    const i0 = Math.max(0, Math.floor(m0 / WIN));
+    const i1 = Math.min(db.length, Math.ceil(m1 / WIN));
+    const n = i1 - i0;
+    if (n <= 0) return;
+    const y = (v) => H - Math.max(0, Math.min(H, ((v + 80) / 80) * H));
+    g.fillStyle = '#5b8def';
+    for (let x = 0; x < W; x++) {
+      const s = i0 + Math.floor((x * n) / W);
+      const e = Math.max(s + 1, i0 + Math.floor(((x + 1) * n) / W));
+      let m = -100;
+      for (let i = s; i < e && i < i1; i++) if (db[i] > m) m = db[i];
+      const top = y(m);
+      g.fillRect(x, top, 1, H - top);
+    }
+    const shade = (list, color) => {
+      g.fillStyle = color;
+      for (const [s, e] of list) {
+        const ms = c.inPoint + (s - c.start), me = c.inPoint + (e - c.start);
+        if (me < m0 || ms > m1) continue;
+        const x0 = ((ms / WIN - i0) / n) * W, x1 = ((me / WIN - i0) / n) * W;
+        g.fillRect(Math.max(0, x0), 0, Math.max(1, Math.min(W, x1) - Math.max(0, x0)), H);
+      }
+    };
+    shade(r.cuts, 'rgba(239,68,68,0.35)');      // sessizlik: kirmizi
+    shade(r.fillT, 'rgba(249,115,22,0.55)');    // dolgu sesi: turuncu
+    g.strokeStyle = '#facc15';
+    g.beginPath(); g.moveTo(0, y(r.thr)); g.lineTo(W, y(r.thr)); g.stroke();
+  }
+
+  function setButtons() {
+    const has = !!(plan && plan.cuts.length);
+    $('apply').disabled = busy || !(resume || has);
+    $('apply').textContent = resume ? `Devam et (${resume.remaining.length} kesim kaldı)` : '2) Kes';
+    $('mark').disabled = busy || !(plan && plan.allCuts.length) || !!resume;
+    $('xmlseq').disabled = busy || !has || !!resume;
+    $('oneclick').disabled = busy;
+    $('censfind').disabled = busy; $('subonly').disabled = busy;
+    $('censapply').disabled = busy || !censorState || !!censorState.applied || !censorState.items.some((w) => w.on);
+  }
+
+  // ---------- asama gostergesi + sonuc kartlari ----------
+  function setStage(n) {
+    ['s1', 's2', 's3'].forEach((id, i) => { $(id).className = i + 1 < n ? 'done' : (i + 1 === n ? 'cur' : ''); });
+  }
+  function clearCards() {
+    $('c_cuts').textContent = '–'; $('c_gain').textContent = '–'; $('c_gainp').textContent = 'kazanç'; $('c_new').textContent = '–'; $('c_thr').textContent = '–';
+    $('pempty').style.display = 'flex';
+  }
+  function updateCards() {
+    const pct = plan.total > 0 ? (100 * plan.saved) / plan.total : 0;
+    $('c_cuts').textContent = String(plan.cuts.length);
+    $('c_gain').textContent = fmt(plan.saved);
+    $('c_gainp').textContent = `−%${pct.toFixed(0)} kazanç`;
+    $('pempty').style.display = 'none';
+    $('c_new').textContent = fmt(plan.total - plan.saved);
+    $('c_thr').textContent = `${Math.round(plan.thr)} dB`;
+  }
+  function updateInfo() {
+    updateCards();
+    const pct = plan.total > 0 ? (100 * plan.saved) / plan.total : 0;
+    const fOn = plan.allCuts.reduce((n, _, i) => n + (plan.kinds[i] === 1 && isOn(i) ? 1 : 0), 0);
+    const fillTxt = (plan.fillCount ? ` (${plan.fillCount} dolgu bulundu${$('fillreview').checked ? `, ${fOn} onaylı` : ''}` : ' (') + (plan.breathCount ? `${plan.fillCount ? ', ' : ''}${plan.breathCount} nefes adayı` : '') + ((plan.fillCount || plan.breathCount) ? ')' : '');
+    const skipTxt = !$('fillreview').checked && plan.allCuts.length !== plan.cuts.length ? `, ${plan.allCuts.length - plan.cuts.length} atlandı` : '';
+    const many = plan.cuts.length > 400 ? ' · çok kesim: "Yeni sequence (hızlı)" önerilir' : '';
+    $('info').textContent = plan.cuts.length
+      ? `${plan.cuts.length} kesim${fillTxt}${skipTxt} · ${fmt(plan.total)} → ${fmt(plan.total - plan.saved)} (-%${pct.toFixed(0)}) · eşik ${plan.thr.toFixed(0)} dB${plan.local ? ' (bölgesel)' : ''}` +
+        (plan.protected ? ` · 🛡 ${plan.rescued.toFixed(1)} sn konuşma korundu` : (readParams().protect ? ' · ⚠ konuşma koruması YOK' : '')) + many
+      : 'Kesilecek bir şey yok. Ayarları değiştirmeyi dene.';
+  }
+
+  function renderCutList() {
+    const box = $('cutlist');
+    if (!$('cutdet').open) return;
+    if (!plan) { box.innerHTML = ''; return; }
+    const fi = [], bi = [], si = [];
+    plan.allCuts.forEach((_, i) => (plan.kinds[i] === 1 ? fi : plan.kinds[i] === 2 ? bi : si).push(i));
+    const row = (i, withPlay) => {
+      const [a, b] = plan.allCuts[i];
+      const on = isOn(i);
+      const conf = plan.kinds[i] ? ` · %${Math.round(plan.confs[i] * 100)}` : '';
+      return `<div class="cr${on ? '' : ' off'}"><input type="checkbox" data-i="${i}"${on ? ' checked' : ''}>${withPlay ? `<b class="pl" data-play="${i}" title="Ham sesi dinle">▶</b>` : ''}<b class="pl" data-res="${i}" title="Kesilmiş halini dinle">✂</b><span data-t="${a}">${fmtT(a)} · ${(b - a).toFixed(2)} sn${conf}</span></div>`;
+    };
+    const rows = [];
+    const section = (title, list, withPlay, note) => {
+      if (!list.length) return;
+      rows.push(`<div class="hd">${title} (${list.length})${note || ''}</div>`);
+      for (const i of list.slice(0, 300)) rows.push(row(i, withPlay));
+      if (list.length > 300) rows.push(`<div class="cr off">… ${list.length - 300} tane daha</div>`);
+    };
+    section('Dolgu sesleri', fi, true, $('fillreview').checked ? ' — kesilecekleri işaretle' : '');
+    section('Nefes sesleri', bi, true, ' — kesilecekleri işaretle');
+    section('Sessizlikler', si, false, '');
+    box.innerHTML = rows.join('');
+  }
+
+  function refresh() {
+    if (!state || resume) return;
+    plan = computePlan(readParams());
+    applyExclusions();
+    if ($('auto').checked) $('db').value = Math.round(plan.thr);
+    updateUi();
+    updateInfo();
+    if (plan.fillCount && $('fillreview').checked && !$('cutdet').open) $('cutdet').open = true;
+    renderCutList();
+    drawPreview(plan);
+    setButtons();
+  }
+  function scheduleRefresh(ms) {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => { if (state && !busy && !resume) refresh(); }, ms);
+  }
+
+  // ---------- klipleri al (sayfa sayfa) ----------
+  async function fetchClips() {
+    const src = $('src').value;
+    const mode = src === 'sel' ? 'sel' : 'trk';
+    const ti = mode === 'sel' ? 0 : parseInt(src.slice(1), 10) - 1;
+    let off = 0, total = Infinity, seqId = null, fps = 0, skipped = 0;
+    const all = [];
+    while (off < total) {
+      const raw = await evalJSXTimeout(`getClipsPage("${mode}",${ti},${off},${PAGE})`, 300000);
+      let info;
+      try { info = JSON.parse(raw); } catch (e) { log('⚠ Premiere yanıtı okunamadı: ' + String(raw).slice(0, 200)); return null; }
+      if (info.error) { log('⚠ ' + info.error); return null; }
+      total = info.total; seqId = info.seqId; fps = info.fps; skipped += info.skipped;
+      for (const c of info.clips) all.push(c);
+      off += PAGE;
+      if (total > PAGE) { $('info').textContent = `Klipler okunuyor ${Math.min(off, total)}/${total}`; await tick(); }
+    }
+    const stream = Math.max(1, Math.round(num('astream', 1, 1)));
+    // ayni klibin video+ses parcalari tek sayilsin
+    const seen = new Set(), clips = [];
+    for (const c of all) {
+      const k = [c.media, c.start.toFixed(4), c.end.toFixed(4), c.inPoint.toFixed(4)].join('|');
+      if (seen.has(k)) continue;
+      seen.add(k);
+      c.stream = stream;
+      c.key = c.media + '#' + stream;
+      clips.push(c);
+    }
+    const tw = num('testwin', 0, 0) * 60;
+    if (tw > 0 && clips.length) {
+      const t0 = Math.min(...clips.map((c) => c.start)), lim = t0 + tw;
+      const cut = clips.filter((c) => c.start < lim).map((c) => (c.end > lim ? Object.assign({}, c, { end: lim, outPoint: c.inPoint + (lim - c.start) }) : c));
+      log(`ℹ DENEME MODU: sadece ilk ${fmt(tw)} işleniyor (${cut.length}/${clips.length} klip). Ayarları denedikten sonra deneme süresini 0 yap.`);
+      clips.length = 0; for (const c of cut) clips.push(c);
+    }
+    if (clips.length > 2000) log(`ℹ ${clips.length} parçalı klip bulundu. Büyük timeline: işlem birkaç dakika sürebilir, panel çalışmaya devam eder.`);
+    let tracks = [];
+    try { const tr = JSON.parse(await evalJSX(`getSourceTracks("${mode}",${ti})`)); if (tr.tracks) tracks = tr.tracks; } catch (e) {}
+    return { info: { seqId, fps, skipped }, clips, stream, tracks };
+  }
+
+  // ---------- analiz ----------
+  $('analyze').onclick = async () => {
+    if (busy) return;
+    busy = true; cancel = false; plan = null; state = null; resume = null; viewRange = null; excluded.clear(); setStage(1); clearCards();
+    setButtons(); $('info').textContent = ''; $('summary').textContent = ''; setProgress(0);
+    $('stop').style.display = 'block';
+    const anT0 = Date.now();
+    try {
+      const f = await fetchClips();
+      if (!f) return;
+      const { info, clips, stream } = f;
+      // eski analizlerin belegini bosalt (uzun videolarda bellek)
+      const keep = new Set(clips.map((c) => c.key));
+      for (const k of [...cache.keys()]) if (!keep.has(k)) cache.delete(k);
+      for (const k of [...flagCache.keys()]) if (!keep.has(k)) flagCache.delete(k);
+      statsCache.clear(); decided.clear(); localCache.clear(); protCache.clear(); floorCache.clear();
+
+      const wantFlags = $('fill').checked || $('breath').checked;
+      const medias = [...new Set(clips.map((c) => c.media))];
+      const ok = new Set();
+      let idx = 0;
+      for (const m of medias) {
+        ++idx;
+        const pr = await probeMedia(m);
+        if (pr.audio.length > 1 && idx === 1) log(`ℹ Bu dosyada ${pr.audio.length} ses akışı var, ${stream}. akış analiz ediliyor. Mikrofon başka akıştaysa "Ses akışı" ayarını değiştir.`);
+        if (pr.duration > 6 * 3600) log(`ℹ Çok uzun medya (${fmt(pr.duration)}). Analiz birkaç dakika sürebilir${wantFlags ? ' (dolgu taraması ek süre ister)' : ''}; Durdur ile iptal edebilirsin.`);
+        const label = `Ses okunuyor (${idx}/${medias.length})`;
+        const arr = await analyzeMedia(m, stream, m + '#' + stream, wantFlags, label);
+        if (arr.length > 0) ok.add(m);
+        else log(`⚠ Ses yok (akış ${stream}), atlandı: ` + path.basename(m));
+      }
+      const usable = clips.filter((c) => ok.has(c.media));
+      if (!usable.length) { log('⚠ Analiz edilecek sesli klip yok.'); return; }
+      if (info.skipped) log(`ℹ ${info.skipped} öğe atlandı (medyasız veya hızı değiştirilmiş).`);
+      if ($('protect').checked) {
+        // Kelime zamanli transkript + VAD konusma araliklari (tek calistirma). Sadece VAD, oyun sesli kayitlarda
+        // kisik konusmayi kaciriyor (test edildi); kelime yutmamak icin ikisi birlikte kullanilir.
+        const full = $('subs').checked || $('cens').checked; // sonra altyazi/sansur da ayni transkripti kullanir
+        try { for (const g of mediaGroups(usable)) await getTranscript(g, T('Konuşma koruması'), full); }
+        catch (e) {
+          if (cancel) throw e;
+          log('⚠ Konuşma koruması çalışmadı: ' + e.message + ' — koruma OLMADAN devam ediliyor, kesimleri kontrol et.');
+        }
+      }
+      const endAt = parseFloat(await evalJSX('getSeqEnd()'));
+      state = { seqId: info.seqId, fps: info.fps, clips: usable, endAt, tracks: f.tracks, analyzeMs: Date.now() - anT0 };
+      log(`${usable.length} klip analiz edildi.`);
+      busy = false;
+      refresh();
+      setStage(2);
+    } catch (e) {
+      log('⚠ ' + e.message);
+    } finally {
+      busy = false;
+      $('stop').style.display = 'none';
+      setButtons();
+    }
+  };
+
+  // ---------- kesme (dayanikli: yeniden dene / atla / devam et) ----------
+  async function runCutJob(job) {
+    let chunkSize = job.chunkSize || 8, fails = 0;
+    const total = job.allCuts.length, startDone = job.doneCount, t0 = Date.now();
+    while (job.remaining.length && !cancel) {
+      const n = Math.min(chunkSize, job.remaining.length);
+      const chunk = job.remaining.slice(job.remaining.length - n);
+      const ts = Date.now();
+      job.t0 = job.t0 || ts;
+      let r;
+      try {
+        r = String(await evalJSXTimeout('applyChunk(' + JSON.stringify({ seqId: job.seqId, fps: job.fps, cuts: chunk, ripple: job.ripple }) + ')', 300000));
+      } catch (e) { r = 'ERR|' + e.message; }
+      const parts = r.split('|');
+      if (parts[0] === 'OK') {
+        job.remaining.length -= n;
+        job.doneCount += n;
+        job.savedDone += chunk.reduce((a, [s, e]) => a + (e - s), 0);
+        job.locked = Math.max(job.locked, parseInt(parts[2] || '0', 10) || 0);
+        fails = 0;
+        job.consecBad = [];
+        const dt = Date.now() - ts;
+        job.activeMs = (job.activeMs || 0) + dt;
+        if (dt < 2500) chunkSize = Math.min(48, chunkSize + 4);
+        else if (dt > 20000) chunkSize = Math.max(2, Math.floor(chunkSize / 2));
+        job.chunkSize = chunkSize;
+        setProgress(job.doneCount / total);
+        const rate = (job.doneCount - startDone) / Math.max(1, (Date.now() - t0) / 1000);
+        $('info').textContent = `Kesiliyor ${job.doneCount}/${total} · kalan ~${fmt(job.remaining.length / Math.max(rate, 0.01))}`;
+        M.done = job.doneCount; M.saved = job.savedDone; M.rate = rate;
+        M.liveRemain = (job.remaining.length / Math.max(rate, 0.01)) * 1000; M.liveAt = Date.now();
+        renderModal();
+      } else {
+        const msg = parts[1] || r;
+        if (/sequence degisti/i.test(msg)) { log('⚠ ' + msg); job.fatal = true; break; }
+        fails++;
+        log(`⚠ Kesim hatası: ${String(msg).slice(0, 140)}`);
+        if (fails <= 2) { log(`  Yeniden deneniyor (${fails}/2)...`); await sleep(1500 * fails); continue; }
+        if (n > 1) { log('  Tek tek denenecek.'); chunkSize = 1; job.chunkSize = 1; fails = 0; continue; }
+        const bad = chunk[0];
+        job.dropped.push(bad);
+        job.consecBad.push(bad);
+        job.remaining.length -= 1;
+        fails = 0;
+        if (job.consecBad.length >= 4) {
+          // art arda hata: Premiere'de sistematik bir sorun var, kesimleri geri koy ve dur
+          for (const b of job.consecBad) job.dropped.splice(job.dropped.indexOf(b), 1);
+          for (const b of job.consecBad.slice().reverse()) job.remaining.push(b);
+          job.consecBad = [];
+          job.stalled = true;
+          log('⚠ Art arda 4 kesim başarısız oldu, durdum. Premiere\'de bir sorun olabilir (kilitli track? başka bir işlem?). Sorun çözülünce "Devam et".');
+          break;
+        }
+        log(`⚠ Bu kesim atlandı (${fmtT(bad[0])}). Devam ediliyor.`);
+      }
+      await tick();
+    }
+  }
+
+  // ---------- hizli mod: yeni sequence (XML) ----------
+  // Premiere'de binlerce razor/ripple yerine tek bir iceri aktarma. Orijinal sequence'e dokunmaz.
+  async function buildAndImportXml(clips, cuts, fps) {
+    const fmtInfo = JSON.parse(await evalJSX('getSeqFormat()'));
+    if (fmtInfo.error) { log('⚠ ' + fmtInfo.error); return { ok: false }; }
+    const pieces = D.postCutPieces(clips, cuts, true);
+    const medias = [...new Set(clips.map((c) => c.media))];
+    const media = [];
+    for (const m of medias) {
+      const pr = await probeMedia(m);
+      const channels = Math.min(16, pr.audio.reduce((a, s) => a + s.channels, 0));
+      media.push({
+        path: m, name: path.basename(m), duration: pr.duration, hasVideo: !!pr.video,
+        channels, rate: (pr.audio[0] && pr.audio[0].rate) || 48000, pieces: pieces.filter((p) => p.media === m)
+      });
+    }
+    const xml = D.buildXmeml({
+      name: `${fmtInfo.name} (Coliez)`, fps, width: fmtInfo.w, height: fmtInfo.h,
+      audioRate: fmtInfo.audioRate || 48000, media
+    });
+    const file = path.join(outDir(), `sequence_${stamp()}.xml`);
+    fs.writeFileSync(file, xml, 'utf8');
+    log(`XML yazıldı (${pieces.length} parça): ${file}`);
+    log('Premiere XML\'i içeri alıyor, çok kesimde bu birkaç dakika sürebilir...');
+    const r = String(await evalJSXTimeout('importXml(' + JSON.stringify({ path: file }) + ')', 1800000));
+    const q = r.split('|');
+    if (q[0] === 'OK') {
+      log(`✔ Yeni sequence oluşturuldu: "${q[1]}". Orijinal sequence'e dokunulmadı. (Müzik / B-roll / efektler taşınmaz.)`);
+      return { ok: true, name: q[1], seqId: q[2] };
+    }
+    log('⚠ Premiere XML\'i içeri alamadı: ' + (q[1] || r) + '\n  XML dosyasını File > Import ile elle içeri alabilirsin: ' + file);
+    return { ok: false };
+  }
+
+  let LASTREPORT = null;
+  function writeReport(job) {
+    try {
+      const rows = ['tur;baslangic_sn;bitis_sn;sure_sn;baslangic_zaman;guven_yuzde;durum'];
+      let nS = 0, nF = 0, nB = 0, tS = 0, tF = 0, tB = 0;
+      job.allCuts.forEach((c, i) => {
+        const [a, b] = c, k = job.kinds ? job.kinds[i] : 0, dropped = job.dropped.includes(c);
+        rows.push([['sessizlik', 'dolgu', 'nefes'][k] || 'sessizlik', a.toFixed(3), b.toFixed(3), (b - a).toFixed(3), fmtT(a), k ? Math.round(job.confs[i] * 100) : '', dropped ? 'atlandi' : 'uygulandi'].join(';'));
+        if (!dropped) { if (k === 1) { nF++; tF += b - a; } else if (k === 2) { nB++; tB += b - a; } else { nS++; tS += b - a; } }
+      });
+      const file = path.join(outDir(), `rapor_${stamp()}.csv`);
+      fs.writeFileSync(file, '\ufeff' + rows.join('\n') + '\n', 'utf8');
+      const removed = tS + tF + tB, before = job.total || 0, after = Math.max(0, before - removed);
+      const txt = `${fmt(before)} → ${fmt(after)} (-%${(100 * removed / Math.max(1, before)).toFixed(0)}) · ${nS} sessizlik (${fmt(tS)})` + (nF ? ` · ${nF} dolgu (${fmt(tF)})` : '') + (nB ? ` · ${nB} nefes (${fmt(tB)})` : '');
+      $('summary').textContent = '✔ ' + txt;
+      log('Özet: ' + txt);
+      log('Rapor (CSV): ' + file);
+      LASTREPORT = file;
+      addHistory(before, after, nS + nF + nB);
+      return { file, before, after, removed, nS, nF, nB, tS, tF, tB };
+    } catch (e) { log('ℹ Rapor yazılamadı: ' + e.message); return null; }
+  }
+
+  // ---------- ilerleme kutusu (kesim sirasinda acilir) ----------
+  const clockStr = (ms) => new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const mLine = (k, v, cls) => `<div class="ml${cls ? ' ' + cls : ''}"><span>${k}</span><b>${v}</b></div>`;
+  function getSpeed() {
+    try { const o = JSON.parse(localStorage.getItem('coliezautocut_speed') || 'null'); if (o && o.perCut > 0) return o.perCut; } catch (e) {}
+    return 0.6; // sn/kesim varsayilan tahmin
+  }
+  function saveSpeed(perCut) {
+    try { localStorage.setItem('coliezautocut_speed', JSON.stringify({ perCut: +(0.5 * getSpeed() + 0.5 * perCut).toFixed(3) })); } catch (e) {}
+  }
+  function loadHistory() { try { return JSON.parse(localStorage.getItem('coliezautocut_history') || '[]'); } catch (e) { return []; } }
+  function addHistory(before, after, cuts) {
+    try { localStorage.setItem('coliezautocut_history', JSON.stringify(loadHistory().concat([{ t: Date.now(), before, after, cuts }]).slice(-500))); } catch (e) {}
+  }
+  function historyTotal() {
+    const h = loadHistory();
+    return {
+      n: h.length,
+      saved: h.reduce((a, x) => a + Math.max(0, x.before - x.after), 0),
+      effort: h.reduce((a, x) => a + (x.manual > 0 ? Math.max(0, x.manual - (x.auto || 0)) : 0), 0)
+    };
+  }
+  function addHistoryEffort(manual, auto) {
+    try {
+      const h = loadHistory();
+      if (!h.length) return;
+      h[h.length - 1] = { ...h[h.length - 1], manual: Math.round(manual), auto: Math.round(auto) };
+      localStorage.setItem('coliezautocut_history', JSON.stringify(h));
+    } catch (e) {}
+  }
+
+  // Ayni isi bir editor Premiere'de elle yapsaydi ne kadar surerdi (tahmini, temkinli varsayimlar):
+  // ham videoyu bir kez bastan sona dinleyip kesim yerlerini bulmak + her kesimde giris/cikis noktasini
+  // ayarlayip ripple delete yapmak. Dolgu sesleri (eee/ııı) daha zor bulunur, daha uzun surer.
+  const MANUAL_SEC = { listen: 1.0, silence: 6, filler: 10, breath: 8, fade: 3 };
+  function effortOf(st, fades, analyzeMs, cutMs) {
+    const cuts = st.nS + st.nF + st.nB;
+    const manual = st.before * MANUAL_SEC.listen + st.nS * MANUAL_SEC.silence + st.nF * MANUAL_SEC.filler +
+      st.nB * MANUAL_SEC.breath + (fades ? cuts * MANUAL_SEC.fade : 0);
+    const auto = Math.max(1, ((analyzeMs || 0) + (cutMs || 0)) / 1000);
+    return { manual, auto, analyze: (analyzeMs || 0) / 1000, cut: (cutMs || 0) / 1000, gain: Math.max(0, manual - auto), times: Math.max(1, Math.round(manual / auto)) };
+  }
+
+  function renderModal() {
+    if (!M.open) return;
+    const now = Date.now(), f = M.final;
+    $('mtitle').textContent = M.title;
+    $('mbarwrap').classList.toggle('ind', !!M.ind && !f);
+    $('mbar').style.width = f ? (f.type === 'ok' ? '100%' : `${Math.round(100 * (M.total ? M.done / M.total : 0))}%`) : (M.ind ? '' : `${Math.round(100 * (M.total ? M.done / M.total : 0))}%`);
+    const chips = '<div class="steps">' + M.steps.map((s, i) => {
+      const done = (f && f.type === 'ok') || i < M.step;
+      const cur = i === M.step && !done;
+      const mark = done ? '✓' : cur ? (!f ? '●' : f.type === 'paused' ? '⏸' : '⚠') : '○';
+      return `<span class="st ${done ? 'done' : (cur && !f ? 'cur' : '')}">${mark} ${s}</span>`;
+    }).join('') + '</div>';
+    const h = [chips];
+    const pct = (v) => `−%${(100 * v / Math.max(1, M.before)).toFixed(0)}`;
+    if (!f) {
+      const elapsed = now - M.startedAt;
+      let remain = M.liveRemain >= 0 ? Math.max(0, M.liveRemain - (now - M.liveAt)) : Math.max(0, M.estMs - elapsed);
+      h.push(mLine('Yöntem', M.method));
+      if (!M.ind && M.total) h.push(mLine('Kesim', `${M.done} / ${M.total}`));
+      h.push(mLine('Video süresi', `${fmt(M.before)} → ~${fmt(M.before - M.expected)}`));
+      h.push(mLine('Kazanılacak süre', `${fmt(M.expected)} (${pct(M.expected)})`, 'big'));
+      if (M.done > 0 && !M.ind) h.push(mLine('Şu ana kadar kazanılan', fmt(M.saved)));
+      h.push(mLine('Geçen süre', fmt(elapsed / 1000)));
+      h.push(mLine('Kalan süre (tahmini)', remain > 0 ? '~' + fmt(remain / 1000) : 'birkaç saniye'));
+      h.push(mLine('Tahmini bitiş saati', clockStr(now + remain)));
+      if (M.rate > 0 && !M.ind) h.push(mLine('Hız', `${M.rate.toFixed(1)} kesim/sn`));
+      if (M.note) h.push(mLine('Durum', M.note));
+    } else {
+      const st = f.stats, el = f.elapsedMs || (f.endedAt - M.startedAt), hist = historyTotal();
+      if (f.type === 'ok' && st) {
+        h.push(mLine('Video süresi', `${fmt(st.before)} → ${fmt(st.after)}`));
+        h.push(mLine('Kazanılan zaman', `${fmt(st.removed)} (${pct(st.removed)})`, 'big'));
+        h.push(mLine('Kesim', `${st.nS + st.nF + st.nB} (${st.nS} sessizlik${st.nF ? ` · ${st.nF} dolgu` : ''}${st.nB ? ` · ${st.nB} nefes` : ''})`));
+        h.push(mLine('İşlem süresi', fmt(el / 1000) + (f.perCut ? ` · ort. ${f.perCut.toFixed(2)} sn/kesim` : '')));
+        h.push(mLine('Başlangıç → bitiş', `${clockStr(M.startedAt)} → ${clockStr(f.endedAt)}`));
+        h.push(mLine('Yöntem', M.method));
+        if (f.dropped) h.push(mLine('Atlanan kesim', String(f.dropped)));
+        if (f.effort) {
+          const e = f.effort;
+          h.push('<div class="msep"></div>');
+          h.push(mLine('Elle yapsaydın (tahmini)', '~' + fmt(e.manual)));
+          h.push(mLine('Coliez AutoCut ile', fmt(e.auto) + (e.analyze >= 1 ? ` (${T('analiz')} ${fmt(e.analyze)} + ${T('kesme')} ${fmt(e.cut)})` : '')));
+          h.push(mLine('Kazandığın emek', `~${fmt(e.gain)} · ${e.times}× ${T('daha hızlı')}`, 'big'));
+          h.push(`<div class="mpath">${T('Tahmin: videoyu bir kez baştan sona dinleyip kesim yerlerini bulmak + kesim başına ~6 sn (dolgu ~10 sn) elle kesme.')}</div>`);
+        }
+        h.push(mLine('Toplam kazanç (tüm işlemler)', `${fmt(hist.saved)} · ${hist.n} işlem`));
+        if (hist.effort > 0) h.push(mLine('Toplam kazanılan emek (tüm işlemler)', '~' + fmt(hist.effort)));
+        if (st.file) h.push(`<div class="mpath">Rapor: ${st.file}</div>`);
+      } else if (f.type === 'paused') {
+        h.push(mLine('Kalan kesim', String(f.remaining)));
+        h.push(mLine('Şu ana kadar kazanılan', fmt(M.saved)));
+        h.push(mLine('Geçen süre', fmt(el / 1000)));
+        h.push(`<div class="mpath">Panelde "Devam et" ile kaldığı yerden sürer, yeniden analiz gerekmez.</div>`);
+      } else {
+        h.push(`<div class="mwarn">${f.msg || 'İşlem tamamlanamadı.'}</div>`);
+      }
+    }
+    const warns = M.warn.filter((w) => !(f && f.msg && w.replace(/^⚠\s*/, '').startsWith(f.msg.slice(0, 25))));
+    if (warns.length) h.push(`<div class="mwarn">${f && f.type === 'ok' ? 'Uyarılar (işlem yine de tamamlandı):\n' : ''}${warns.slice(-3).join('\n').replace(/</g, '&lt;')}</div>`);
+    $('mbody').innerHTML = h.join('');
+  }
+
+  function modalOpen(job, fast) {
+    M.open = true; M.final = null; M.warn = []; M.note = ''; M.rate = 0; M.liveRemain = -1; M.liveAt = 0;
+    M.title = job.doneCount ? 'Kesim sürdürülüyor' : 'Kesim yapılıyor';
+    M.method = fast ? 'Yeni sequence (hızlı, XML)' : 'Premiere\'de yerinde kesme';
+    M.steps = ['Hazırlık', fast ? 'Yeni sequence' : 'Kesim'];
+    if (job.ripple && $('fade').checked) M.steps.push('Ses geçişleri');
+    if ($('subs').checked) M.steps.push('Altyazı');
+    if ($('cens').checked) M.steps.push('Sansür');
+    M.steps.push('Rapor');
+    M.step = 0; M.total = job.allCuts.length; M.done = job.doneCount; M.saved = job.savedDone;
+    M.expected = job.allCuts.reduce((a, [x, y]) => a + (y - x), 0); M.before = job.total || 0;
+    M.ind = !!fast; M.startedAt = Date.now();
+    M.estMs = fast ? (45 + M.total * 0.05) * 1000 : (job.remaining.length * getSpeed() + ($('backup').checked && job.fresh ? 5 : 0)) * 1000;
+    $('modal').className = 'modal show';
+    $('mstop').style.display = 'block'; $('mclose').style.display = 'none'; $('mreport').style.display = 'none';
+    clearInterval(M.timer); M.timer = setInterval(renderModal, 1000);
+    renderModal();
+  }
+  function mStepTo(name) {
+    const i = M.steps.indexOf(name);
+    if (i < 0) return;
+    M.step = i; M.ind = name !== 'Kesim'; renderModal();
+  }
+  function beep(ok, vol) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      // yumusak "dı-ling" (basari) / yumusak inen iki nota (hata, durdurma): sert bip yok
+      const ctx = new AC(), t = ctx.currentTime, peak = 0.05 * (vol === undefined ? 1 : vol);
+      (ok ? [[880, 0, 0.35], [1318.5, 0.13, 0.9]] : [[659.3, 0, 0.45], [493.9, 0.18, 0.7]]).forEach(([fq, d, len]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = fq; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + d + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d + len);
+        o.start(t + d); o.stop(t + d + len + 0.02);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 1600);
+    } catch (e) {}
+  }
+  // Bitis sesi: basari -> sounds/bitti.wav (yumusak "dı-ling"; calmazsa ayni sesi sentezler); hata/durdurma -> yumusak inen ton
+  let doneAudio = null;
+  function playDone(ok, force) {
+    if (!force && !$('donesound').checked) return;
+    const vol = Math.max(0, Math.min(1, num('donevol', 100, 0) / 100));
+    if (vol <= 0) return;
+    if (ok) {
+      const f = path.join(extDir(), 'sounds', 'bitti.wav');
+      if (typeof Audio !== 'undefined' && fs.existsSync(f)) {
+        try {
+          if (doneAudio) { try { doneAudio.pause(); } catch (e) {} }
+          doneAudio = new Audio(fileUrlOf(f));
+          doneAudio.volume = vol;
+          const pr = doneAudio.play();
+          if (pr && pr.catch) pr.catch(() => beep(true, vol));
+          return;
+        } catch (e) { /* bip'e dus */ }
+      }
+    }
+    beep(ok, vol);
+  }
+  function modalFinish(f) {
+    clearInterval(M.timer);
+    f.endedAt = Date.now();
+    M.final = f;
+    M.title = f.type === 'ok' ? '✔ Tamamlandı' : f.type === 'paused' ? '⏸ Duraklatıldı' : '⚠ İşlem tamamlanamadı';
+    $('mstop').style.display = 'none'; $('mclose').style.display = 'block';
+    $('mreport').style.display = f.type === 'ok' && f.stats && f.stats.file ? 'block' : 'none';
+    renderModal();
+    playDone(f.type === 'ok');
+  }
+  $('mclose').onclick = () => { M.open = false; $('modal').className = 'modal'; };
+  $('mstop').onclick = () => { cancel = true; M.note = 'Durduruluyor...'; if (currentProc) { try { currentProc.kill(); } catch (e) {} } renderModal(); };
+  $('mreport').onclick = async () => { await evalJSX('openFolder(' + JSON.stringify(outDir()) + ')'); };
+
+  // kesimden sonraki adimlar: ses gecisi, altyazi (seqId: son halini tasiyan sequence)
+  async function postSteps(seqId, job, applied) {
+    if (job.ripple && $('fade').checked) {
+      const joints = [];
+      let rem = 0;
+      for (const [a, b] of applied) {
+        const j = a - rem;
+        if (!joints.length || j - joints[joints.length - 1] > 1e-6) joints.push(j);
+        rem += b - a;
+      }
+      mStepTo('Ses geçişleri');
+      log('Ses geçişleri ekleniyor...');
+      const r2 = String(await evalJSXTimeout('addAudioFades(' + JSON.stringify({
+        seqId, fps: job.fps, frames: Math.round(num('fadef', 4, 1)), joints
+      }) + ')', 900000));
+      const q = r2.split('|');
+      if (q[0] === 'OK') log(`Geçiş: ${q[1]} eklendi, ${q[2]} atlandı, ${q[3]} başarısız.`);
+      else log('⚠ ' + (q[1] || r2));
+    }
+    const wantSubs = $('subs').checked, wantCens = $('cens').checked;
+    if (!wantSubs && !wantCens) return;
+    let tw = null;
+    mStepTo(wantSubs ? 'Altyazı' : 'Sansür');
+    try { tw = await timelineWords(job.clips, applied, job.ripple, wantSubs ? T('Altyazı') : T('Sansür')); }
+    catch (e) { log('⚠ Konuşma tanınamadı: ' + e.message); return; }
+    if (wantSubs) {
+      try { await generateSubtitles(job.clips, applied, job.ripple, seqId, tw.words, job.fps); } catch (e) { log('⚠ Altyazı: ' + e.message); }
+    }
+    if (wantCens) {
+      mStepTo('Sansür');
+      // hizli modda (yeni sequence) ses farkli track'lere dagilir: tum track'lerde ayni medyayi sustur
+      const tracks = seqId === job.seqId ? job.tracks : [];
+      try { await censorFlow(seqId, job.fps, job.clips, tracks, tw); } catch (e) { log('⚠ Sansür: ' + e.message); }
+    }
+  }
+
+  $('apply').onclick = async () => {
+    if (busy) return;
+    let job = resume;
+    if (!job) {
+      if (!state || !plan || !plan.cuts.length) return;
+      recordLearning();
+      job = {
+        seqId: state.seqId, fps: state.fps, allCuts: plan.cuts.slice(), remaining: plan.cuts.slice(), dropped: [],
+        clips: state.clips.slice(), tracks: state.tracks || [], ripple: $('ripple').checked, doneCount: 0, savedDone: 0, locked: 0,
+        expectedEnd: state.endAt, fresh: true, chunkSize: 8, fatal: false, stalled: false, consecBad: [],
+        total: plan.total, elapsedMs: 0, analyzeMs: state.analyzeMs || 0
+      };
+      const idx = new Map(plan.allCuts.map((c, i) => [c, i]));
+      job.kinds = plan.cuts.map((c) => plan.kinds[idx.get(c)]);
+      job.confs = plan.cuts.map((c) => plan.confs[idx.get(c)]);
+    }
+    busy = true; cancel = false; setStage(3);
+    $('analyze').disabled = true; $('stop').style.display = 'block'; setProgress(0);
+    resume = null; setButtons();
+    const method = $('method').value;
+    const wantFast = job.fresh && job.ripple && (method === 'fast' || (method === 'auto' && job.allCuts.length > FAST_AUTO));
+    modalOpen(job, wantFast);
+    let finished = false, outcome = { type: 'fail', msg: 'İşlem tamamlanamadı.' };
+    try {
+      mStepTo('Hazırlık');
+      const endBefore = parseFloat(await evalJSX('getSeqEnd()'));
+      if (job.expectedEnd >= 0 && endBefore >= 0 && Math.abs(endBefore - job.expectedEnd) > 0.001) {
+        log('⚠ Timeline analizden / önceki işlemden sonra değişmiş. Tekrar analiz et.');
+        outcome = { type: 'fail', msg: 'Timeline analizden / önceki işlemden sonra değişmiş. Panelde tekrar "Analiz et".' };
+        return;
+      }
+
+      // yontem: cok kesimde yeni sequence (XML) en hizlisi
+      if (wantFast) {
+        if (method === 'auto') log(`ℹ ${job.allCuts.length} kesim: hızlı mod (yeni sequence) kullanılıyor. Yerinde kesmek için "Kesme yöntemi"ni değiştir.`);
+        mStepTo('Yeni sequence');
+        let r = { ok: false };
+        try { r = await buildAndImportXml(job.clips, job.allCuts, job.fps); } catch (e) { log('⚠ Hızlı mod hatası: ' + e.message); }
+        if (r.ok) {
+          job.fresh = false; job.remaining = []; job.doneCount = job.allCuts.length;
+          job.savedDone = job.allCuts.reduce((a, [x, y]) => a + (y - x), 0);
+          M.done = job.doneCount; M.saved = job.savedDone;
+          finished = true;
+          await postSteps(r.seqId || job.seqId, job, job.allCuts);
+          mStepTo('Rapor');
+          const stats = writeReport(job);
+          log('✔ Bitti.');
+          outcome = { type: 'ok', stats, dropped: 0 };
+          return;
+        }
+        log('ℹ Hızlı mod olmadı, Premiere\'de yerinde kesmeye geçiliyor.');
+        M.method = 'Premiere\'de yerinde kesme (hızlı mod olmadı)';
+        M.steps[1] = 'Kesim'; M.ind = false;
+      }
+
+      if (job.fresh) {
+        if ($('backup').checked) {
+          log('Yedek sequence alınıyor...');
+          M.note = 'Yedek sequence alınıyor'; renderModal();
+          const r = String(await evalJSX('backupSequence(' + JSON.stringify(job.seqId) + ')'));
+          if (r !== 'OK') {
+            log('⚠ Yedek alınamadı: ' + r.replace(/^ERR\|/, '') + '\n  Yedeksiz devam etmek için kutuyu kaldır.');
+            outcome = { type: 'fail', msg: 'Yedek sequence alınamadı: ' + r.replace(/^ERR\|/, '') + '\nYedeksiz devam etmek için "Kesmeden önce yedek al" kutusunu kaldır.' };
+            return;
+          }
+        }
+        job.fresh = false;
+      }
+      M.note = ''; mStepTo('Kesim');
+      log(job.doneCount ? `Devam ediliyor (${job.remaining.length} kesim kaldı)...` : `Kesiliyor (${job.allCuts.length} kesim)...`);
+      await runCutJob(job);
+      const endAfter = parseFloat(await evalJSX('getSeqEnd()'));
+      job.expectedEnd = endAfter;
+      log(`${job.doneCount}/${job.allCuts.length} kesim yapıldı, ~${job.savedDone.toFixed(1)} sn ${job.ripple ? 'kısaldı' : 'boşluk bırakıldı'}${job.dropped.length ? `, ${job.dropped.length} atlandı` : ''}.`);
+      if (job.locked) log(`⚠ ${job.locked} kilitli track atlandı, senkron bozulmuş olabilir.`);
+      let perCut = 0;
+      if (job.activeMs && job.doneCount >= 20) {
+        perCut = job.activeMs / job.doneCount / 1000;
+        saveSpeed(perCut);
+        log(`ℹ Ortalama ${perCut.toFixed(2)} sn/kesim (Premiere'de yerinde kesme).` + (perCut > 0.7 ? ` Bu hızda 1000 kesim ≈ ${fmt(perCut * 1000)}. Çok kesimde "Yeni sequence (hızlı)" yöntemi daha hızlıdır.` : ''));
+      }
+      if (endBefore >= 0 && endAfter >= 0 && job.savedDone > 0 && job.ripple && job.doneCount === job.allCuts.length && endBefore - endAfter < job.savedDone * 0.9 && job.savedDone === job.allCuts.reduce((a, [x, y]) => a + (y - x), 0)) {
+        log('⚠ Sequence beklenenden az kısaldı. Track\'lerde Sync Lock açık mı kontrol et.');
+      }
+
+      if (job.remaining.length && !job.fatal) {
+        resume = job;
+        log(`⏸ ${job.remaining.length} kesim kaldı. "Devam et" ile sürdürebilirsin (yeniden analiz gerekmez).`);
+        outcome = { type: 'paused', remaining: job.remaining.length };
+        return;
+      }
+      if (job.fatal) { outcome = { type: 'fail', msg: 'Aktif sequence değişti, işlem durduruldu. Doğru sequence\'i açıp tekrar analiz et.' }; return; }
+
+      finished = true;
+      await postSteps(job.seqId, job, job.allCuts.filter((c) => !job.dropped.includes(c)));
+      mStepTo('Rapor');
+      const stats = writeReport(job);
+      log('✔ Bitti.');
+      outcome = { type: 'ok', stats, dropped: job.dropped.length, perCut };
+    } catch (e) {
+      log('⚠ ' + e.message);
+      outcome = { type: 'fail', msg: e.message };
+      if (job.remaining && job.remaining.length && !finished && !job.fatal) {
+        resume = job;
+        log(`⏸ ${job.remaining.length} kesim kaldı. "Devam et" ile sürdürebilirsin.`);
+        outcome = { type: 'paused', remaining: job.remaining.length };
+      }
+    } finally {
+      busy = false;
+      job.elapsedMs = (job.elapsedMs || 0) + (Date.now() - M.startedAt);
+      outcome.elapsedMs = job.elapsedMs;
+      if (outcome.type === 'ok' && outcome.stats) {
+        outcome.effort = effortOf(outcome.stats, job.ripple && $('fade').checked, job.analyzeMs, job.elapsedMs);
+        const e = outcome.effort;
+        log(`⏱ ${T('Elle yapsaydın')} ~${fmt(e.manual)} ${T('sürerdi; Coliez AutoCut ile')} ${fmt(e.auto)} ${T('sürdü')} → ~${fmt(e.gain)} ${T('kazandın')} (${e.times}× ${T('daha hızlı')}).`);
+        addHistoryEffort(e.manual, e.auto);
+      }
+      modalFinish(outcome);
+      $('analyze').disabled = false; $('stop').style.display = 'none';
+      if (!resume) { state = null; plan = null; excluded.clear(); decided.clear(); $('info').textContent = ''; renderCutList(); setStage(1); clearCards(); }
+      else $('info').textContent = `⏸ ${resume.remaining.length} kesim kaldı — "Devam et" ile sürdür.`;
+      setButtons();
+    }
+  };
+
+  $('xmlseq').onclick = async () => {
+    if (busy || !state || !plan || !plan.cuts.length || resume) return;
+    busy = true; cancel = false; setButtons();
+    try {
+      log(`Yeni sequence hazırlanıyor (${plan.cuts.length} kesim)...`);
+      await buildAndImportXml(state.clips, plan.cuts, state.fps);
+    } catch (e) { log('⚠ ' + e.message); }
+    finally { busy = false; updateInfo(); setButtons(); }
+  };
+
+  // ---------- konusma tanima (faster-whisper; yedek: whisper.cpp) ----------
+  // Medya basina TEK transkript (kelime zamanli). Konusma korumasi, altyazi ve sansur ayni sonucu kullanir.
+  const TR_VER = 2;
+  const transcripts = new Map(); // anahtar -> {lo, hi, sig, segs, speech} (medya zamani)
+  const protCache = new Map();
+  let engine = null;
+  function whisperDir() { return path.join(extDir(), 'whisper'); }
+  function findFile(dir, names, depth) {
+    if (depth < 0) return null;
+    let list;
+    try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return null; }
+    for (const d of list) if (d.isFile() && names.includes(d.name)) return path.join(dir, d.name);
+    for (const d of list) {
+      if (d.isDirectory()) { const r = findFile(path.join(dir, d.name), names, depth - 1); if (r) return r; }
+    }
+    return null;
+  }
+  function whisperExe() {
+    return findFile(whisperDir(), ['whisper-cli.exe', 'whisper-cli'], 3) || findFile(whisperDir(), ['main.exe'], 3);
+  }
+  function modelPath(m) { return path.join(whisperDir(), `ggml-${m}.bin`); }
+  function setEngineStat(t) { $('enginestat').textContent = 'Motor: ' + t; }
+
+  async function findPython() {
+    const cands = [];
+    const rt = runtimePtr('python.txt'), rtPrev = runtimePtr('python.prev.txt');
+    if (rt) cands.push(rt);
+    if (rtPrev) cands.push(rtPrev); // guncel surum hic acilmazsa onceki surume dusulur
+    try { const saved = localStorage.getItem('coliezautocut_py'); if (saved && fs.existsSync(saved)) cands.push(saved); } catch (e) {}
+    cands.push('python', 'py', 'python3');
+    let firstRunnable = null; // faster-whisper'li aday yoksa en azindan calisan Python'u dondur
+    for (const py of cands) {
+      try {
+        const r = await runProc(py, ['-I', '-c', 'import sys;print("PYOK",sys.executable)\ntry:\n import faster_whisper;print("FWOK")\nexcept Exception:\n pass']);
+        const m = r.text.match(/PYOK\s+([^\r\n]+)/);
+        if (r.code !== 0 || !m) continue;
+        const found = { py: m[1].trim(), fw: /FWOK/.test(r.text) };
+        if (found.fw) {
+          if (py === rtPrev && rt) commitRollback('python');
+          return found;
+        }
+        if (!firstRunnable) firstRunnable = found;
+      } catch (e) { /* bu aday yok, siradakini dene */ }
+    }
+    return firstRunnable;
+  }
+
+  async function detectEngine(force) {
+    if (engine && !force) return engine;
+    engine = null;
+    const pyi = await findPython();
+    if (pyi && pyi.fw) {
+      try { localStorage.setItem('coliezautocut_py', pyi.py); } catch (e) {}
+      engine = { kind: 'fw', py: pyi.py };
+      setEngineStat('faster-whisper ✓ (' + pyi.py + ')');
+      return engine;
+    }
+    const exe = whisperExe();
+    if (exe && fs.existsSync(modelPath($('submodel').value))) {
+      engine = { kind: 'cpp', exe };
+      setEngineStat('whisper.cpp ✓');
+      return engine;
+    }
+    setEngineStat(pyi ? 'Python var, faster-whisper yok. "Motoru kontrol et / kur"a bas.' : 'bulunamadı. "Motoru kontrol et / kur"a bas.');
+    return null;
+  }
+
+  // Altyazi/sansur icin secilen model (varsayilan medium: Turkcede small belirgin hata yapiyor).
+  // Sadece konusma korumasi gerekiyorsa (altyazi/sansur kapali) hizli 'small' yeter.
+  const PROTECT_MODEL = 'small';
+  function trOpts(full) { return { model: full === false ? PROTECT_MODEL : $('submodel').value, lang: $('sublang').value }; }
+  function trCacheFile(file, stream, sig) {
+    let st;
+    try { st = fs.statSync(file); } catch (e) { return null; }
+    const h = crypto.createHash('sha1').update(`${file}|${st.size}|${Math.round(st.mtimeMs)}|${stream}|${sig}|tr${TR_VER}`).digest('hex');
+    return path.join(cacheDir(), h + '.trj');
+  }
+  const shiftSeg = (sg, off) => ({
+    s: sg.s + off, e: sg.e + off, t: sg.t,
+    words: (sg.words || []).map((w) => ({ s: w.s + off, e: w.e + off, w: w.w, p: w.p }))
+  });
+  const shiftSpeech = (sp, off) => (sp || []).map(([a, b]) => [a + off, b + off]);
+  const fwScript = () => path.join(extDir(), 'scripts', 'fw_transcribe.py');
+  const samePath = (a, b) => path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase();
+  // faster-whisper betigini calistirir. Guncellenmis surum hata verirse onceki surumle bir kez daha dener;
+  // onceki surum calisirsa geri donus kalici olur ve sorunlu surum bir daha kurulmaz.
+  async function runFw(eng, args, opts, outFile) {
+    const r = await runProc(eng.py, ['-I', fwScript(), ...args], opts);
+    if (cancel || fs.existsSync(outFile)) return r;
+    const cur = runtimePtr('python.txt'), prev = runtimePtr('python.prev.txt');
+    if (!cur || !prev || !samePath(eng.py, cur)) return r;
+    log('⚠ Konuşma tanıma hata verdi, önceki sürümle tekrar deneniyor...');
+    const r2 = await runProc(prev, ['-I', fwScript(), ...args], opts);
+    if (!cancel && fs.existsSync(outFile) && commitRollback('python')) {
+      eng.py = prev;
+      setEngineStat('faster-whisper ✓ (' + prev + ')');
+    }
+    return r2;
+  }
+
+  // Medyanin bir araligini 16 kHz mono wav'a cikarir
+  async function extractWav(media, stream, lo, dur, wav) {
+    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-ss', String(lo), '-t', String(dur),
+      '-i', media, '-vn', '-map', '0:a:' + (stream - 1), '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]);
+    if (cancel) throw new Error(T('İptal edildi.'));
+    if (r.code !== 0 || !fs.existsSync(wav)) throw new Error(T('Ses çıkarılamadı: ') + r.text.slice(-200));
+  }
+
+  // Kelime zamanli transkript + VAD konusma araliklari (medya zamani)
+  async function transcribeRange(eng, g, o, label) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coliez-'));
+    const dur = g.hi - g.lo, t0 = Date.now();
+    const show = (t) => { $('info').textContent = t; M.note = t; renderModal(); };
+    const prog = (sec) => {
+      const pc = Math.min(99, Math.round((100 * sec) / Math.max(1, dur)));
+      const el = (Date.now() - t0) / 1000;
+      show(`${label}: ${T('konuşma tanınıyor')} %${pc}${pc > 3 ? ` · ${T('kalan')} ~${fmt((el * (100 - pc)) / pc)}` : ''}`);
+    };
+    try {
+      const wav = path.join(tmp, 'a.wav');
+      show(`${label}: ${T('ses hazırlanıyor...')}`);
+      await extractWav(g.media, g.stream, g.lo, dur, wav);
+      if (eng.kind === 'fw') {
+        const out = path.join(tmp, 'o.json');
+        show(`${label}: ${T('model yükleniyor')} (${o.model})...`);
+        const r2 = await runFw(eng, ['full', wav, out, o.model, o.lang], {
+          keep: 6000,
+          onText: (t) => { const m = t.match(/P (\d+(?:\.\d+)?)/g); if (m) prog(parseFloat(m[m.length - 1].slice(2))); }
+        }, out);
+        if (cancel) throw new Error(T('İptal edildi.'));
+        if (!fs.existsSync(out)) throw new Error(T('faster-whisper çalışmadı: ') + r2.text.slice(-400));
+        const res = JSON.parse(fs.readFileSync(out, 'utf8'));
+        return { speech: shiftSpeech(res.speech, g.lo), segs: (res.segs || []).map((sg) => shiftSeg(sg, g.lo)) };
+      }
+      // whisper.cpp yedek motor: -ml 1 ile her SRT satiri bir kelime
+      show(`${label}: ${T('model yükleniyor')} (${o.model})...`);
+      const prefix = path.join(tmp, 's');
+      const threads = Math.max(2, Math.min(8, os.cpus().length - 1));
+      const r2 = await runProc(eng.exe, ['-m', modelPath(o.model), '-f', wav, '-l', o.lang, '-osrt', '-of', prefix,
+        '-ml', '1', '-sow', '-pp', '-t', String(threads)], {
+        spawn: { cwd: path.dirname(eng.exe) },
+        onText: (t) => { const m = t.match(/progress\s*=\s*(\d+)%/g); if (m) prog((dur * parseInt(m[m.length - 1].match(/(\d+)%/)[1], 10)) / 100); }
+      });
+      if (cancel) throw new Error(T('İptal edildi.'));
+      if (!fs.existsSync(prefix + '.srt')) throw new Error(T('whisper.cpp çalışmadı: ') + r2.text.slice(-300));
+      const segs = [];
+      let cur = null;
+      for (const it of D.parseSrt(fs.readFileSync(prefix + '.srt', 'utf8'))) {
+        const w = it.text.trim();
+        if (!cur || it.s - cur.e > 0.6 || /[.!?]$/.test(cur.t)) { cur = { s: it.s, e: it.e, t: '', words: [] }; segs.push(cur); }
+        cur.words.push({ s: it.s, e: it.e, w, p: 1 });
+        cur.e = it.e; cur.t += (cur.t ? ' ' : '') + w;
+      }
+      return { speech: null, segs: segs.map((sg) => shiftSeg(sg, g.lo)) };
+    } finally {
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+    }
+  }
+
+  // Medya araliginin transkripti: bellek -> disk onbellegi -> motor
+  async function getTranscript(g, label, full) {
+    const o = trOpts(full);
+    const sig = `${o.model}|${o.lang}`;
+    const covers = (x) => x && x.sig === sig && x.lo <= g.lo + 0.01 && x.hi >= g.hi - 0.01;
+    const have = transcripts.get(g.key);
+    if (covers(have)) return have;
+    // korumada daha buyuk modelle alinmis transkript de is gorur
+    if (full === false && have && have.lo <= g.lo + 0.01 && have.hi >= g.hi - 0.01) return have;
+    const cf = $('usecache').checked ? trCacheFile(g.media, g.stream, sig) : null;
+    if (cf && fs.existsSync(cf)) {
+      try {
+        const x = Object.assign(JSON.parse(fs.readFileSync(cf, 'utf8')), { sig });
+        if (covers(x)) {
+          transcripts.set(g.key, x); protCache.clear();
+          log(`⚡ ${T('Transkript önbellekten yüklendi')}: ${path.basename(g.media)}`);
+          return x;
+        }
+      } catch (e) { /* bozuk onbellek: yeniden uret */ }
+    }
+    const eng = await detectEngine();
+    if (!eng) throw new Error(T('Konuşma tanıma motoru yok. Altyazı sekmesinde "Motoru kontrol et / kur"a bas.'));
+    const t0 = Date.now();
+    log(`${label}: ${path.basename(g.media)} (${fmt(g.hi - g.lo)}) ${T('yazıya dökülüyor, model')}: ${o.model}...`);
+    const r = await transcribeRange(eng, g, o, label);
+    const x = { lo: g.lo, hi: g.hi, sig, segs: r.segs, speech: r.speech };
+    transcripts.set(g.key, x);
+    protCache.clear();
+    if (cf) {
+      try { fs.writeFileSync(cf, JSON.stringify({ lo: g.lo, hi: g.hi, segs: r.segs, speech: r.speech })); }
+      catch (e) { log('ℹ ' + T('Transkript önbelleğe yazılamadı: ') + e.message); }
+    }
+    const nw = r.segs.reduce((a, sg) => a + (sg.words ? sg.words.length : 0), 0);
+    log(`✔ ${nw} ${T('kelime tanındı')} (${fmt((Date.now() - t0) / 1000)}).`);
+    return x;
+  }
+  const speechOf = (key) => { const t = transcripts.get(key); return t ? t.speech : null; };
+
+  function mediaGroups(clips) {
+    const groups = new Map();
+    for (const c of clips) {
+      const g = groups.get(c.key) || { key: c.key, media: c.media, stream: c.stream, lo: Infinity, hi: 0 };
+      groups.set(c.key, Object.assign(g, { lo: Math.min(g.lo, c.inPoint), hi: Math.max(g.hi, c.outPoint) }));
+    }
+    return [...groups.values()];
+  }
+
+  // Konusma korumasi (medya zamani).
+  //   all:   VAD konusma araliklari + Whisper kelimeleri -> sessizlik kesimlerinden cikarilir
+  //   words: sadece kelimeler (dolgular haric) -> dolgu/nefes kesimlerinden cikarilir
+  //          (VAD "eee"yi de konusma sayar; dolgu kesimine onu uygulamak dolgu kesimini oldururdu)
+  function protectFor(key, p) {
+    const tr = transcripts.get(key);
+    if (!tr) return null;
+    const k = `${key}|${p.protPad}|${p.fill ? 1 : 0}|${tr.sig}`;
+    if (!protCache.has(k)) {
+      const words = S.speechProtect(S.flattenWords(tr.segs, 0), p.protPad, p.fill);
+      const vad = (tr.speech || []).map(([a, b]) => [a - p.protPad / 2, b + p.protPad / 2]);
+      protCache.set(k, { all: norm(words.concat(vad)), words });
+    }
+    return protCache.get(k);
+  }
+
+  // Kesimden sonraki timeline'a tasinmis kelimeler (sirali). ms/me/media: orijinal medya konumu
+  async function timelineWords(clips, cuts, ripple, label) {
+    const pieces = D.postCutPieces(clips, cuts, ripple);
+    const words = [];
+    for (const g of mediaGroups(clips)) {
+      if (cancel) throw new Error(T('İptal edildi.'));
+      const tr = await getTranscript(g, label);
+      const list = S.flattenWords(tr.segs, 0).map((w) => ({ ...w, media: g.media, stream: g.stream, key: g.key }));
+      for (const w of D.mapSubtitles(list, pieces.filter((p) => p.key === g.key), 0.02)) words.push(w);
+    }
+    return { words: words.sort((a, b) => a.s - b.s), pieces };
+  }
+
+  // Aday kufurler kisa pencerede (±PAD sn) daha buyuk modelle yeniden dinlenir: uzun kayitta kayan
+  // kelime zamani duzelir, VAD konusma parcasina oturtulur, sonra kesim sonrasi timeline'a tasinir.
+  const REFINE_PAD = 3, REFINE_MODEL = 'medium';
+  async function refineCurses(cands, pieces, label) {
+    const eng = await detectEngine();
+    if (!eng || eng.kind !== 'fw' || !cands.length) {
+      if (cands.length) log('ℹ ' + T('Hassas zamanlama için faster-whisper gerekir; ilk geçiş zamanları kullanılıyor.'));
+      return cands.map((w) => ({ ...w, confirmed: true }));
+    }
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coliez-r-'));
+    try {
+      // ust uste binen pencereler birlestirilir
+      const wins = [];
+      const sorted = cands.map((c, i) => ({ c, i })).sort((a, b) => (a.c.key < b.c.key ? -1 : a.c.key > b.c.key ? 1 : a.c.ms - b.c.ms));
+      const of = new Array(cands.length);
+      for (const { c, i } of sorted) {
+        const lo = Math.max(0, c.ms - REFINE_PAD), hi = c.me + REFINE_PAD;
+        const l = wins[wins.length - 1];
+        if (l && l.key === c.key && lo <= l.hi && hi - l.lo <= 30) { l.hi = Math.max(l.hi, hi); of[i] = l; }
+        else { const w = { key: c.key, media: c.media, stream: c.stream, lo, hi }; wins.push(w); of[i] = w; }
+      }
+      for (let i = 0; i < wins.length; i++) {
+        const w = wins[i];
+        $('info').textContent = `${label}: ${T('küfürler yeniden dinleniyor')} ${i + 1}/${wins.length}`;
+        M.note = $('info').textContent; renderModal();
+        w.wav = path.join(tmp, `w${i}.wav`);
+        await extractWav(w.media, w.stream, w.lo, w.hi - w.lo, w.wav);
+      }
+      const list = path.join(tmp, 'list.json'), out = path.join(tmp, 'out.json');
+      fs.writeFileSync(list, JSON.stringify(wins.map((w) => ({ wav: w.wav, lo: w.lo }))));
+      const r = await runFw(eng, ['refine', list, out, REFINE_MODEL, $('sublang').value], {
+        keep: 6000,
+        onText: (t) => {
+          const m = t.match(/P (\d+)/g);
+          if (!m) return;
+          $('info').textContent = `${label}: ${T('hassas zamanlama')} ${m[m.length - 1].slice(2)}/${wins.length}`;
+          M.note = $('info').textContent; renderModal();
+        }
+      }, out);
+      if (cancel) throw new Error(T('İptal edildi.'));
+      if (!fs.existsSync(out)) {
+        log('⚠ ' + T('Hassas zamanlama çalışmadı, ilk geçiş zamanları kullanılıyor: ') + r.text.slice(-200));
+        return cands.map((w) => ({ ...w, confirmed: true }));
+      }
+      const res = JSON.parse(fs.readFileSync(out, 'utf8')).windows || [];
+      const byWin = new Map(wins.map((w, i) => [w, res[i] || { words: [] }]));
+      const mediaCands = cands.map((c) => ({ ...c, s: c.ms, e: c.me }));
+      const refined = S.matchRefined(mediaCands, cands.map((_, i) => byWin.get(of[i])), curseRules());
+      const outList = [];
+      for (const it of refined) {
+        const sn = S.snapToSpeech(it, speechOf(it.key));
+        const m = { ...it, s: sn.s, e: sn.e, ms: sn.s, me: sn.e, snapped: sn.snapped };
+        const mapped = D.mapSubtitles([m], pieces.filter((p) => p.key === it.key), 0.02);
+        if (mapped.length) outList.push(mapped[0]);
+      }
+      return outList.sort((a, b) => a.s - b.s);
+    } finally {
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+    }
+  }
+
+  // ---------- altyazi ----------
+  // Eski surumun varsayilan listesi kayitliysa (kullanici degistirmemis) yeni genis listeye gecilir
+  const OLD_DEFAULT_SIG = 'sik,!sikke,!siklon,!siklam,skm,sktr,skrm,amk,amq,aq,mk,amın,amcık,amı,orospu,orosbu,oç,piç,yarak,yarağ,yarra,' +
+    'dalyarak,dalyarrak,göt,!götür,taşak,taşşak,kahpe,kaltak,pezevenk,puşt,ibne,gavat,yavşak,sürtük,kancık,şıllık,fuck,motherfuck,' +
+    'shit,bitch,asshole,dick,cunt';
+  const ruleSig = (text) => S.parseRules(text).map((r) => (r.neg ? '!' : '') + (r.root || '')).join(',');
+  function loadCurses() {
+    try {
+      const t = localStorage.getItem('coliezautocut_curses');
+      if (t && ruleSig(t) !== OLD_DEFAULT_SIG) return t;
+    } catch (e) {}
+    return S.DEFAULT_LIST;
+  }
+  function loadInsults() {
+    try { const t = localStorage.getItem('coliezautocut_insults'); if (t) return t; } catch (e) {}
+    return S.INSULT_LIST;
+  }
+  // Kufurler her zaman; hakaretler sadece "Hakaretleri de sansurle" acikken
+  const curseRules = () => S.parseRules(loadCurses() + ($('censinsult').checked ? '\n' + loadInsults() : ''));
+
+  async function generateSubtitles(clips, cuts, ripple, seqId, wordsIn, fps) {
+    const words = wordsIn || (await timelineWords(clips, cuts, ripple, T('Altyazı'))).words;
+    if (!words.length) { log('⚠ Konuşma bulunamadı, altyazı üretilmedi.'); return false; }
+    const flags = $('submask').checked ? S.findProfane(words, curseRules()) : null;
+    const idx = new Map(words.map((w, i) => [w, i]));
+    const lines = S.buildLines(words, { maxChars: Math.round(num('submax', 38, 10)), mask: flags ? (w) => flags[idx.get(w)] : null });
+    const st = stamp(), style = $('substyle').value;
+    const items = D.tidySubtitles(lines);
+    const file = path.join(outDir(), `altyazi_${st}.srt`);
+    fs.writeFileSync(file, D.buildSrt(items), 'utf8');
+    log(`${items.length} altyazı satırı üretildi: ${file}`);
+    if (style === 'track' || style === 'both') {
+      const r = String(await evalJSX('importSubtitles(' + JSON.stringify({ seqId, path: file, name: path.basename(file) }) + ')'));
+      const q = r.split('|');
+      if (q[0] !== 'OK') log('⚠ Projeye aktarılamadı: ' + (q[1] || r) + '\n  SRT dosyasını Project paneline elle sürükleyebilirsin.');
+      else if (q[1] === 'track') log('✔ Altyazı timeline\'a eklendi. Stil için Essential Graphics > Captions bölümüne bak.');
+      else log('Altyazı projeye aktarıldı. Project panelinden timeline\'a sürükle (otomatik ekleme bu sürümde çalışmadı).');
+    }
+    if (style !== 'track') {
+      try { await styledSubtitles(lines, seqId, st, fps); } catch (e) { log('⚠ Vurgulu altyazı: ' + e.message); }
+    }
+    return true;
+  }
+
+  // Vurgulu / animasyonlu altyazi: ASS -> libass ile seffaf (alfa) MOV -> en ustteki video track'i
+  async function styledSubtitles(lines, seqId, st, fpsIn) {
+    const fmtInfo = JSON.parse(String(await evalJSX('getSeqFormat()')));
+    if (fmtInfo.error) throw new Error(fmtInfo.error);
+    const fps = fpsIn || (state && state.fps) || 30;
+    const endAt = parseFloat(String(await evalJSX('getSeqEnd()')));
+    const dur = Math.max(1, (endAt > 0 ? endAt : lines[lines.length - 1].e) + 0.5);
+    const W = Math.round(fmtInfo.w / 2) * 2, H = Math.round(fmtInfo.h / 2) * 2; // qtrle cift boyut ister
+    const ass = path.join(outDir(), `altyazi_vurgulu_${st}.ass`);
+    fs.writeFileSync(ass, S.buildAss(lines, { w: W, h: H, color: $('subcolor').value, size: parseFloat($('subsize').value) || 1 }), 'utf8');
+    const mov = path.join(outDir(), `altyazi_vurgulu_${st}.mov`);
+    log(`${T('Vurgulu altyazı katmanı çiziliyor')} (${W}x${H}, ${fmt(dur)})...`);
+    // ass filtresi Windows yolundaki ':' ve ters boluyle sorun cikarir: calisma klasoru ayarlanip goreli ad verilir
+    const t0 = Date.now();
+    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-progress', 'pipe:1', '-f', 'lavfi', '-i',
+      `color=c=black@0:s=${W}x${H}:r=${fps}:d=${dur.toFixed(3)},format=argb`, '-vf', `ass=${path.basename(ass)}:alpha=1`,
+      '-c:v', 'qtrle', '-pix_fmt', 'argb', mov], {
+      spawn: { cwd: path.dirname(ass) },
+      onText: (t) => {
+        const m = t.match(/out_time_us=(\d+)/g);
+        if (!m) return;
+        const sec = parseInt(m[m.length - 1].split('=')[1], 10) / 1e6;
+        $('info').textContent = `${T('Vurgulu altyazı')} %${Math.min(99, Math.round((100 * sec) / dur))}`;
+        M.note = $('info').textContent; renderModal();
+      }
+    });
+    if (cancel) throw new Error(T('İptal edildi.'));
+    if (r.code !== 0 || !fs.existsSync(mov)) throw new Error(T('Katman çizilemedi: ') + r.text.slice(-300));
+    const q = String(await evalJSX('placeOverlay(' + JSON.stringify({ seqId, path: mov }) + ')')).split('|');
+    if (q[0] !== 'OK') throw new Error(q[1] || q[0]);
+    log(`✔ ${T('Vurgulu altyazı katmanı eklendi')}: V${q[1]} (${fmt((Date.now() - t0) / 1000)}). ${T('Rengi/boyutu değiştirmek için Altyazı sekmesinden tekrar üret.')}`);
+  }
+
+  // ---------- kufur sansuru ----------
+  let censorState = null; // {seqId, fps, items, tracks, media}
+  function duckSource() {
+    let p = '';
+    try { p = localStorage.getItem('coliezautocut_duck') || ''; } catch (e) {}
+    return p && fs.existsSync(p) ? p : path.join(extDir(), 'sounds', 'ordek.mp3');
+  }
+  // Ordek sesinin bas/son sessizligi kirpilir; uzun kufurler icin arka arkaya "vak vak" surumleri
+  // (en uzun sansur araligini dolduracak kadar, en fazla 10 tekrar)
+  async function duckVariants(maxLen) {
+    const src = duckSource();
+    if (!fs.existsSync(src)) { log('⚠ Ördek sesi dosyası yok: ' + src); return null; }
+    const st = fs.statSync(src);
+    const h = crypto.createHash('sha1').update(`${src}|${st.size}|${Math.round(st.mtimeMs)}|d1`).digest('hex').slice(0, 12);
+    const dir = path.join(outDir(), 'sansur_sesleri');
+    fs.mkdirSync(dir, { recursive: true });
+    const one = path.join(dir, `ordek_${h}_1.wav`);
+    if (!fs.existsSync(one)) {
+      const trim = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,afade=t=in:d=0.004';
+      const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-i', src, '-vn', '-af', trim, '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', one]);
+      if (r.code !== 0 || !fs.existsSync(one)) { log('⚠ Ördek sesi hazırlanamadı: ' + r.text.slice(-200)); return null; }
+    }
+    const d1 = (await probeMedia(one)).duration || 0.2;
+    const out = [{ path: one, dur: d1 }];
+    const need = Math.min(10, Math.max(1, Math.ceil(((maxLen || 0.5) + 0.05) / d1)));
+    if (need > 1) {
+      for (let n = 2; n <= need; n++) {
+        const f = path.join(dir, `ordek_${h}_${n}.wav`);
+        if (!fs.existsSync(f)) await runProc(ffmpegPath(), ['-y', '-v', 'error', '-stream_loop', String(n - 1), '-i', one, '-c:a', 'pcm_s16le', f]);
+        if (fs.existsSync(f)) out.push({ path: f, dur: d1 * n });
+      }
+    }
+    return out;
+  }
+
+  // Ilk gecisteki adaylar -> hassas zamanlama (yeniden dinleme + VAD). Dogrulanamayan aday,
+  // ilk gecis olasiligi yuksekse yine secili gelir ama "kontrol et" diye isaretlenir.
+  async function findCurses(tw, label) {
+    const flags = S.findProfane(tw.words, curseRules());
+    const cands = tw.words.filter((_, i) => flags[i]);
+    if (!cands.length) return [];
+    const items = await refineCurses(cands, tw.pieces, label);
+    return items.map((w) => ({ ...w, on: w.confirmed || w.p >= 0.5, unsure: !w.confirmed }));
+  }
+
+  function renderCensorList() {
+    const box = $('censlist');
+    if (!censorState) { box.innerHTML = ''; $('censapply').disabled = true; return; }
+    const it = censorState.items;
+    const html = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    box.innerHTML = it.map((w, i) => `<div class="cr${w.on ? '' : ' off'}"><input type="checkbox" data-ci="${i}"${w.on ? ' checked' : ''}>` +
+      `<b class="pl" data-cplay="${i}" title="Orijinal sesi dinle">▶</b><span data-ct="${w.s}">${fmtT(w.s)} · ${html(w.text)}` +
+      `${w.unsure ? ` <small>(${T('doğrulanamadı, dinle')})</small>` : w.p < 0.6 ? ` <small>(${T('emin değil')} %${Math.round(w.p * 100)})</small>` : ''}</span></div>`).join('');
+    const on = it.filter((w) => w.on).length;
+    $('censinfo').textContent = it.length ? `${it.length} küfür bulundu, ${on} tanesi sansürlenecek. ▶ ile dinle, yanlışsa işareti kaldır.` : 'Küfür bulunamadı.';
+    $('censapply').disabled = busy || !on || !!censorState.applied;
+  }
+
+  async function applyCensor(st) {
+    const items = st.items.filter((w) => w.on);
+    if (!items.length) { log('ℹ Sansürlenecek küfür yok.'); return true; }
+    const mute = $('censmute').checked, duck = $('censduck').checked, mark = $('censmark').checked;
+    if (!mute && !duck && !mark) { log('⚠ Sansür sekmesinde hiçbir işlem seçili değil.'); return false; }
+    const pad = num('censpad', 60, 0) / 1000;
+    // yakin kelimeler tek aralik (ayni klipte ust uste anahtar kare olmasin)
+    const raw = items.map((w) => ({ r: S.censorRange(w, pad), label: S.maskWord(w.text) + (w.unsure ? ' (?)' : '') })).sort((a, b) => a.r[0] - b.r[0]);
+    const merged = [];
+    for (const x of raw) {
+      const l = merged[merged.length - 1];
+      if (l && x.r[0] <= l.r[1] + 0.12) { l.r[1] = Math.max(l.r[1], x.r[1]); l.label += ' ' + x.label; }
+      else merged.push({ r: [Math.max(0, x.r[0]), x.r[1]], label: x.label });
+    }
+    const ducks = duck ? await duckVariants(Math.max(...merged.map((x) => x.r[1] - x.r[0]))) : null;
+    if (duck && !ducks) return false;
+    log(`Sansür uygulanıyor: ${items.length} küfür (${merged.length} aralık)...`);
+    let duckTrack = -1, nm = 0, nd = 0, nk = 0, nf = 0;
+    const CH = 20;
+    for (let o = 0; o < merged.length; o += CH) {
+      if (cancel) { log('⚠ Sansür yarıda durduruldu.'); return false; }
+      const part = merged.slice(o, o + CH);
+      const r = String(await evalJSXTimeout('censorChunk(' + JSON.stringify({
+        seqId: st.seqId, fps: st.fps, ranges: part.map((x) => x.r), labels: part.map((x) => x.label),
+        tracks: st.tracks, media: st.media, fade: 0.012, mute, mark, ducks, duckTrack
+      }) + ')', 300000));
+      const q = r.split('|');
+      if (q[0] !== 'OK') { log('⚠ Sansür hatası: ' + (q[1] || r)); return false; }
+      nm += +q[1]; nd += +q[2]; nk += +q[3]; nf += +q[4]; duckTrack = parseInt(q[5], 10);
+      $('info').textContent = `Sansür ${Math.min(o + CH, merged.length)}/${merged.length}`;
+      M.note = $('info').textContent; renderModal();
+      await tick();
+    }
+    st.applied = true;
+    log(`✔ Sansür bitti: ${mute ? `${nm} aralıkta ses kısıldı, ` : ''}${duck ? `${nd} ördek sesi (A${duckTrack + 1}), ` : ''}${mark ? `${nk} marker` : ''}` +
+      (nf ? ` · ⚠ ${nf} aralıkta ses klibi bulunamadı (kilitli track / farklı kaynak?)` : ''));
+    log('ℹ Kontrol: Markers panelinde "Sansür" marker\'larını gez. Yanlış biri varsa ördek klibini sil, ses anahtar karelerini kaldır.');
+    return true;
+  }
+
+  // Kesimden sonra (ya da elle) bulunan kufurler: onay modunda listeye, degilse dogrudan uygula
+  async function censorFlow(seqId, fps, clips, tracks, tw) {
+    const items = await findCurses(tw, T('Sansür'));
+    const media = [...new Set(clips.map((c) => c.media))];
+    censorState = { seqId, fps, items, tracks: tracks || [], media, applied: false };
+    renderCensorList();
+    if (!items.length) { log('ℹ Küfür bulunamadı, sansür gerekmedi.'); return true; }
+    log(`${items.length} küfür bulundu: ${items.slice(0, 12).map((w) => `${fmtT(w.s)} ${S.maskWord(w.text)}`).join(', ')}${items.length > 12 ? ' …' : ''}`);
+    const uns = items.filter((w) => w.unsure);
+    if (uns.length) log(`⚠ ${uns.length} ${T('tanesi yeniden dinlemede doğrulanamadı')} (${uns.filter((w) => w.on).length} ${T('seçili')}). ${T('Marker adında (?) var, dinleyip kontrol et.')}`);
+    if ($('censreview').checked) { log('ℹ Onay modu: Sansür sekmesinde listeyi kontrol edip "Seçilenleri sansürle"ye bas.'); return true; }
+    return applyCensor(censorState);
+  }
+
+  $('censlist').addEventListener('change', (e) => {
+    const t = e.target;
+    if (!censorState || !t.dataset || t.dataset.ci === undefined) return;
+    censorState.items[+t.dataset.ci].on = t.checked;
+    renderCensorList();
+  });
+  $('censlist').addEventListener('click', async (e) => {
+    const t = e.target;
+    if (!censorState || !t.dataset) return;
+    if (t.dataset.cplay !== undefined) {
+      const w = censorState.items[+t.dataset.cplay];
+      await playMedia(w.media, w.stream, Math.max(0, w.ms - 0.8), Math.min(6, w.me - w.ms + 1.6));
+    } else if (t.dataset.ct !== undefined) {
+      await evalJSX('goTo(' + JSON.stringify({ seqId: censorState.seqId, t: parseFloat(t.dataset.ct) }) + ')');
+    }
+  });
+
+  async function playMedia(media, stream, t0, dur) {
+    const file = path.join(os.tmpdir(), `coliez_dinle_${process.pid}.wav`);
+    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-ss', String(t0), '-t', String(dur), '-i', media,
+      '-vn', '-map', '0:a:' + (stream - 1), '-ac', '1', '-ar', '22050', '-c:a', 'pcm_s16le', file]);
+    if (r.code !== 0) { log('⚠ Ses çıkarılamadı: ' + r.text.slice(-120)); return; }
+    try {
+      if (audioEl) audioEl.pause();
+      audioEl = new Audio(fileUrlOf(file) + '?' + Date.now());
+      await audioEl.play();
+    } catch (e) { log('⚠ Ses çalınamadı: ' + e.message); }
+  }
+
+  // Elle: secili kaynakta (kesmeden) altyazi / kufur bul
+  async function sourceJob(fn) {
+    if (busy) return;
+    busy = true; cancel = false;
+    setButtons(); $('analyze').disabled = true; $('stop').style.display = 'block';
+    try {
+      const f = await fetchClips();
+      if (f) await fn(f);
+    } catch (e) { log('⚠ ' + e.message); }
+    finally {
+      busy = false; $('analyze').disabled = false; $('stop').style.display = 'none';
+      $('info').textContent = ''; setButtons(); renderCensorList();
+    }
+  }
+  $('subonly').onclick = () => sourceJob((f) => generateSubtitles(f.clips, [], true, f.info.seqId, null, f.info.fps));
+  // Zaman damgali duz metin: YouTube basligi / aciklamasi / bolumleri yazdirmak icin (panoya + dosyaya)
+  const ytTime = (sec) => {
+    const t = Math.max(0, Math.floor(sec)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = t % 60;
+    const p2 = (n) => (n < 10 ? '0' : '') + n;
+    return h ? `${h}:${p2(m)}:${p2(s2)}` : `${m}:${p2(s2)}`;
+  };
+  function copyText(text) {
+    const t = document.createElement('textarea');
+    t.value = text; document.body.appendChild(t); t.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(t);
+    return ok;
+  }
+  $('subexport').onclick = () => sourceJob(async (f) => {
+    const tw = await timelineWords(f.clips, [], true, T('Altyazı'));
+    if (!tw.words.length) { log('⚠ Konuşma bulunamadı, altyazı üretilmedi.'); return; }
+    const lines = S.buildLines(tw.words, { maxChars: 110, maxDur: 15, gap: 1.2 });
+    const end = lines[lines.length - 1].e;
+    const text = [`# ${T('Video altyazısı')} (${T('süre')} ${ytTime(end)}) — ${T('zamanlar kesilmiş videoya göredir')}`, '']
+      .concat(lines.map((l) => `[${ytTime(l.s)}] ${l.text}`)).join('\r\n') + '\r\n';
+    let seqName = '';
+    try { seqName = JSON.parse(String(await evalJSX('getSeqFormat()'))).name || ''; } catch (e) { /* adsiz devam */ }
+    const safe = seqName.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const dir = exportDir();
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+    const file = path.join(dir, `altyazi_${safe ? safe + '_' : ''}${stamp()}.txt`);
+    fs.writeFileSync(file, text, 'utf8');
+    const ok = copyText(text);
+    log(`✔ ${T('Altyazı metni çıkarıldı')} (${lines.length} ${T('satır')}): ${file}` + (ok ? ` · ${T('panoya da kopyalandı, Claude\'a yapıştırabilirsin.')}` : ''));
+  });
+  // Disa aktarma klasoru: varsayilan Masaustu (OneDrive'a tasinmis olsa bile gercek Masaustu), istenirse secilen klasor
+  // Gercek Masaustu yolu (OneDrive'a tasinmis olabilir) panel acilisinda arka planda bulunur; paneli dondurmaz.
+  let desktopCache = null;
+  function desktopDir() {
+    if (desktopCache) return desktopCache;
+    const d = path.join(os.homedir(), 'Desktop');
+    return fs.existsSync(d) ? d : outDir();
+  }
+  if (process.platform === 'win32') {
+    execFile('powershell', ['-NoProfile', '-Command',
+      '[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Environment]::GetFolderPath("Desktop")'],
+    { windowsHide: true, encoding: 'utf8', timeout: 15000 }, (err, out) => {
+      const d = String(out || '').trim();
+      if (!err && d && fs.existsSync(d)) { desktopCache = d; showExportDir(); }
+    });
+  }
+  function exportDir() {
+    let d = '';
+    try { d = localStorage.getItem('coliezautocut_exportdir') || ''; } catch (e) {}
+    return d && fs.existsSync(d) ? d : desktopDir();
+  }
+  function showExportDir() {
+    let custom = '';
+    try { custom = localStorage.getItem('coliezautocut_exportdir') || ''; } catch (e) {}
+    $('subexportdir').textContent = custom && fs.existsSync(custom) ? exportDir() : T('Masaüstü');
+    $('subexportdir').title = exportDir();
+  }
+  $('subexportpick').onclick = () => {
+    try {
+      const r = window.cep.fs.showOpenDialogEx(false, true, T('Altyazının kaydedileceği klasörü seç'), exportDir());
+      const p = r && r.data && r.data[0];
+      if (!p) return;
+      localStorage.setItem('coliezautocut_exportdir', p);
+      showExportDir(); log(T('Altyazı kayıt yeri') + ': ' + p);
+    } catch (e) { log('⚠ ' + e.message); }
+  };
+  $('subexportdesk').onclick = () => {
+    try { localStorage.removeItem('coliezautocut_exportdir'); } catch (e) {}
+    showExportDir(); log(T('Altyazı kayıt yeri') + ': ' + exportDir());
+  };
+  setTimeout(showExportDir, 0);
+
+  $('censfind').onclick = () => sourceJob(async (f) => {
+    const tw = await timelineWords(f.clips, [], true, T('Sansür'));
+    const items = await findCurses(tw, T('Sansür'));
+    censorState = { seqId: f.info.seqId, fps: f.info.fps, items, tracks: f.tracks, media: [...new Set(f.clips.map((c) => c.media))], applied: false };
+    log(items.length ? `${items.length} küfür bulundu. Listeyi kontrol et, sonra "Seçilenleri sansürle".` : 'Küfür bulunamadı.');
+  });
+  $('censapply').onclick = async () => {
+    if (busy || !censorState) return;
+    busy = true; cancel = false; setButtons(); $('stop').style.display = 'block';
+    try { await applyCensor(censorState); } catch (e) { log('⚠ ' + e.message); }
+    finally { busy = false; $('stop').style.display = 'none'; $('info').textContent = ''; setButtons(); renderCensorList(); }
+  };
+
+  let duckAudio = null;
+  $('censplay').onclick = async () => {
+    const v = await duckVariants();
+    if (!v) return;
+    try { if (duckAudio) duckAudio.pause(); duckAudio = new Audio(fileUrlOf(v[0].path) + '?' + Date.now()); await duckAudio.play(); }
+    catch (e) { log('⚠ Ses çalınamadı: ' + e.message); }
+  };
+  $('censpick').onclick = () => {
+    try {
+      const r = window.cep.fs.showOpenDialogEx(false, false, 'Ördek / sansür sesi seç', path.dirname(duckSource()), ['mp3', 'wav', 'm4a', 'aac', 'ogg']);
+      const p = r && r.data && r.data[0];
+      if (!p) return;
+      localStorage.setItem('coliezautocut_duck', p);
+      showDuck(); log('Sansür sesi: ' + p);
+    } catch (e) { log('⚠ Dosya seçilemedi: ' + e.message); }
+  };
+  function showDuck() { $('censfile').textContent = path.basename(duckSource()); }
+  $('curses').value = loadCurses();
+  $('cursesave').onclick = () => {
+    try { localStorage.setItem('coliezautocut_curses', $('curses').value); } catch (e) {}
+    log(`Küfür listesi kaydedildi (${S.parseRules($('curses').value).length} kural).`);
+  };
+  $('cursereset').onclick = () => {
+    try { localStorage.removeItem('coliezautocut_curses'); } catch (e) {}
+    $('curses').value = S.DEFAULT_LIST; log('Küfür listesi varsayılana döndü.');
+  };
+  $('insults').value = loadInsults();
+  $('insultsave').onclick = () => {
+    try { localStorage.setItem('coliezautocut_insults', $('insults').value); } catch (e) {}
+    log(`Hakaret listesi kaydedildi (${S.parseRules($('insults').value).length} kural).`);
+  };
+  $('insultreset').onclick = () => {
+    try { localStorage.removeItem('coliezautocut_insults'); } catch (e) {}
+    $('insults').value = S.INSULT_LIST; log('Hakaret listesi varsayılana döndü.');
+  };
+  showDuck();
+
+  // ---------- motor kurulum / kontrol ----------
+  $('subinstall').onclick = async () => {
+    if (busy) return;
+    busy = true; setButtons();
+    try {
+      log('Konuşma tanıma motoru kontrol ediliyor...');
+      if (await detectEngine(true)) { log('✔ ' + $('enginestat').textContent); return; }
+      if (process.platform !== 'win32') { log('⚠ Otomatik kurulum şimdilik sadece Windows\'ta.'); return; }
+      log('Eksik bileşenler kuruluyor (internet gerekir, ilk seferde birkaç dakika sürebilir)...');
+      await runSetup('ensure');
+      if (await detectEngine(true)) log('✔ ' + $('enginestat').textContent);
+      else log('⚠ Motor kurulamadı. İnternet bağlantısını kontrol edip tekrar dene.');
+    } catch (e) { log('⚠ ' + e.message); }
+    finally { busy = false; setButtons(); }
+  };
+
+  // scripts/setup-runtime.ps1: uv + Python + faster-whisper + modeller + ffmpeg (kullanici klasorune, yonetici izni yok)
+  // scripts/<name>.ps1'i calistirir, ciktisini satir satir Kayit'a yazar. EXT... satirlari panel icindir, gosterilmez.
+  async function runPs(name, args) {
+    const script = path.join(extDir(), 'scripts', name);
+    let pending = ''; // yarim gelen satiri sonraki parcaya sakla (ceviri tam satir ister)
+    const emit = (l) => { if (l.trim() && !/^(EXT[A-Z]+|LATEST)\b/.test(l.trim())) log(l.trimEnd()); };
+    const r = await runProc('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args, '-Lang', I18N.lang, '-Panel'], {
+      keep: 20000,
+      onText: (t) => {
+        const parts = (pending + t).split(/\r?\n|\r/);
+        pending = parts.pop();
+        parts.forEach(emit);
+      }
+    });
+    emit(pending);
+    return r;
+  }
+  async function runSetup(mode) {
+    const r = await runPs('setup-runtime.ps1', ['-Mode', mode]);
+    engine = null;
+    return r.code === 0;
+  }
+  function showExtRollback() {
+    let prev = '';
+    try { prev = fs.readFileSync(path.join(runtimeDir(), 'ext.prev.txt'), 'utf8').replace(/^﻿/, '').split('|')[0].trim(); } catch (e) {}
+    $('extrollback').style.display = prev && prev !== VERSION ? '' : 'none';
+    $('extrollback').textContent = `↶ ${T('Önceki sürüme dön')} (v${prev})`;
+  }
+  $('extrollback').onclick = async () => {
+    if (busy) return;
+    busy = true; setButtons();
+    try {
+      const r = await runPs('update-extension.ps1', ['-Rollback']);
+      const m = r.text.match(/EXTROLLEDBACK\s+(\S+)/);
+      if (m) { log(`✔ v${m[1]} ${T('sürümüne dönüldü, panel yeniden açılıyor...')}`); setTimeout(() => location.reload(), 1500); }
+    } catch (e) { log('⚠ ' + e.message); }
+    finally { busy = false; setButtons(); }
+  };
+  // ---------- guncelleme bildirimi: gunde bir kez arka planda yeni surum var mi bakar ----------
+  const UPD_KEY = 'coliezautocut_updcheck';
+  const UPD_EVERY = 20 * 3600 * 1000;
+  function httpText(url, ms, hops) {
+    hops = hops || 0;
+    return new Promise((resolve, reject) => {
+      const req = require('https').get(url, { headers: { 'User-Agent': 'ColiezAutoCut/' + VERSION }, timeout: ms || 15000 }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 5) {
+          res.resume(); resolve(httpText(new URL(res.headers.location, url).toString(), ms, hops + 1)); return;
+        }
+        if (res.statusCode !== 200) { res.resume(); reject(new Error('HTTP ' + res.statusCode)); return; }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => { body += c; if (body.length > 2e6) req.destroy(new Error('too big')); });
+        res.on('end', () => resolve(body));
+      });
+      req.on('timeout', () => req.destroy(new Error('timeout')));
+      req.on('error', reject);
+    });
+  }
+  const RELEASES = 'https://github.com/imcoliez/coliez-autocut/releases/latest/download';
+  function verCmp(a, b) {
+    const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0), pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
+    return 0;
+  }
+  async function findUpdates() {
+    const bad = readJson(path.join(runtimeDir(), 'bad.json'), {});
+    const items = [];
+    try {
+      const v = String(JSON.parse(await httpText(RELEASES + '/version.json')).version || '');
+      if (/^\d+(\.\d+){1,3}$/.test(v) && verCmp(v, VERSION) > 0 && !(bad.ext || []).includes(v)) items.push(`Coliez AutoCut ${VERSION} → ${v}`);
+    } catch (e) { /* yayin yok / internet yok: sessizce gec */ }
+    const curPy = runtimePtr('python.txt');
+    const curFw = curPy ? runtimeVersionOf('python', curPy) : '';
+    try {
+      const v = String(JSON.parse(await httpText('https://pypi.org/pypi/faster-whisper/json')).info.version || '');
+      if (curFw && /^[\w.]{1,30}$/.test(v) && v !== curFw && !(bad.python || []).includes(v)) items.push(`faster-whisper ${curFw} → ${v}`);
+    } catch (e) { /* internet yok: sessizce gec */ }
+    try {
+      const v = (await httpText('https://www.gyan.dev/ffmpeg/builds/release-version')).trim();
+      const cur = runtimeVersionOf('ffmpeg', runtimePtr('ffmpeg.txt'));
+      if (cur && /^[\w.-]{1,40}$/.test(v) && v !== cur && !(bad.ffmpeg || []).includes(v)) items.push(`ffmpeg ${cur} → ${v}`);
+    } catch (e) { /* internet yok: sessizce gec */ }
+    return items;
+  }
+  function showUpdates(items) {
+    if (!items || !items.length) { $('updbar').style.display = 'none'; return; }
+    $('updtext').textContent = `🔄 ${T('Güncelleme var')}: ${items.join(', ')}`;
+    $('updbar').style.display = '';
+  }
+  async function checkUpdates(force) {
+    if (process.platform !== 'win32') return;
+    const st = readJson(path.join(runtimeDir(), 'status.json'), {}); // Kur.bat hic calismamis olabilir
+    let last = {};
+    try { last = JSON.parse(localStorage.getItem(UPD_KEY) || '{}'); } catch (e) {}
+    const stTime = Date.parse(st.date || '') || 0;
+    if (!force && last.t && Date.now() - last.t < UPD_EVERY && last.t > stTime) { showUpdates(last.items); return; }
+    const items = await findUpdates();
+    try { localStorage.setItem(UPD_KEY, JSON.stringify({ t: Date.now(), items })); } catch (e) {}
+    showUpdates(items);
+    if (items.length) log(`🔄 ${T('Güncelleme var')}: ${items.join(', ')} · ${T('Ayarlar > "Güncelle" ya da Kur.bat')}`);
+  }
+  $('updnow').onclick = () => { $('updbar').style.display = 'none'; $('updateall').onclick(); };
+  $('updlater').onclick = () => { $('updbar').style.display = 'none'; };
+  setTimeout(() => { checkUpdates(false).catch(() => {}); }, 8000);
+  setInterval(() => { if (!busy) checkUpdates(false).catch(() => {}); }, 6 * 3600 * 1000);
+
+  $('updateall').onclick = async () => {
+    if (busy) return;
+    if (process.platform !== 'win32') { log('⚠ Otomatik kurulum şimdilik sadece Windows\'ta.'); return; }
+    busy = true; setButtons();
+    try {
+      log('Bileşenler en güncel sürüme getiriliyor (internet gerekir)...');
+      // once eklentinin kendisi (yeni surum yeni kurulum betigini de getirebilir), sonra Python / ffmpeg
+      const ext = await runPs('update-extension.ps1', []);
+      const up = ext.text.match(/EXTUPDATED\s+(\S+)\s+(\S+)/);
+      const ok = await runSetup('update');
+      await detectEngine(true);
+      log(ok ? '✔ Bileşenler güncel.' : '⚠ Bazı bileşenler güncellenemedi; çalışan sürümler korundu.');
+      try { localStorage.removeItem(UPD_KEY); } catch (e) {}
+      if (up) {
+        log(`✔ Coliez AutoCut v${up[1]} → v${up[2]}. ${T('Panel yeni sürümle yeniden açılıyor...')}`);
+        setTimeout(() => location.reload(), 2500);
+        return;
+      }
+      await checkUpdates(true).catch(() => {});
+    } catch (e) { log('⚠ ' + e.message); }
+    finally { busy = false; setButtons(); }
+  };
+
+  $('subfolder').onclick = async () => {
+    const d = whisperDir();
+    try { fs.mkdirSync(d, { recursive: true }); } catch (e) {}
+    const r = String(await evalJSX('openFolder(' + JSON.stringify(d) + ')'));
+    if (r !== 'OK') log('ℹ Klasör açılamadı. Konum: ' + d);
+  };
+
+  // ---------- diger dugmeler ----------
+  $('mark').onclick = async () => {
+    if (busy || !state || !plan || !plan.allCuts.length) return;
+    busy = true; setButtons();
+    try {
+      // onizleme: tum adaylar (onay bekleyen dolgular dahil) isaretlenir
+      const cuts = plan.allCuts.map(([a, b], i) => [a, b, plan.kinds[i]]);
+      let ok = 0;
+      for (let o = 0; o < cuts.length; o += 400) { // buyuk listelerde parca parca
+        const r = String(await evalJSXTimeout('markSilences(' + JSON.stringify({ seqId: state.seqId, cuts: cuts.slice(o, o + 400) }) + ')', 300000));
+        const parts = r.split('|');
+        if (parts[0] !== 'OK') { log('⚠ ' + (parts[1] || r)); break; }
+        ok += parseInt(parts[1], 10) || 0;
+        $('info').textContent = `Marker ekleniyor ${Math.min(o + 400, cuts.length)}/${cuts.length}`;
+        await tick();
+      }
+      log(`${ok} marker eklendi (kırmızı: sessizlik, turuncu: dolgu sesi). Silmek için Markers panelinde hepsini seçip sil.`);
+    } catch (e) { log('⚠ ' + e.message); }
+    finally { busy = false; updateInfo(); setButtons(); }
+  };
+
+  $('oneclick').onclick = async () => {
+    if (busy) return;
+    if (resume) { await $('apply').onclick(); return; }
+    await $('analyze').onclick();
+    if (state && plan && plan.cuts.length && !busy) await $('apply').onclick();
+  };
+
+  $('stop').onclick = () => {
+    cancel = true;
+    if (currentProc) { try { currentProc.kill(); } catch (e) {} }
+  };
+
+  // ---------- kesim listesi ----------
+  let audioEl = null;
+  function timelineToMedia(t) {
+    for (const c of state.clips) if (t >= c.start - 1e-6 && t < c.end) return { c, m: c.inPoint + (t - c.start) };
+    return null;
+  }
+  async function playCut(i) {
+    if (!state) return;
+    const [a, b] = plan.allCuts[i];
+    const hit = timelineToMedia(a);
+    if (!hit) return;
+    const t0 = Math.max(0, hit.m - 0.7), dur = Math.min(6, (b - a) + 1.4);
+    const file = path.join(os.tmpdir(), `coliez_onizleme_${process.pid}.wav`);
+    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-ss', String(t0), '-t', String(dur), '-i', hit.c.media,
+      '-vn', '-map', '0:a:' + (hit.c.stream - 1), '-ac', '1', '-ar', '22050', '-c:a', 'pcm_s16le', file]);
+    if (r.code !== 0) { log('⚠ Ses çıkarılamadı: ' + r.text.slice(-120)); return; }
+    try {
+      if (audioEl) { audioEl.pause(); }
+      audioEl = new Audio(fileUrlOf(file) + '?' + Date.now());
+      await audioEl.play();
+    } catch (e) { log('⚠ Ses çalınamadı: ' + e.message); }
+  }
+
+  async function playResult(i) {
+    if (!state) return;
+    const [a, b] = plan.allCuts[i];
+    const ha = timelineToMedia(a - 0.002);
+    if (!ha) return;
+    const ma = ha.c.inPoint + (a - ha.c.start), mb = ha.c.inPoint + (b - ha.c.start);
+    const CTX = 2.5, pre0 = Math.max(0, ma - CTX), post1 = Math.min(ha.c.outPoint, mb + CTX);
+    const ai = '0:a:' + (ha.c.stream - 1);
+    const fc = `[${ai}]asplit=2[s1][s2];[s1]atrim=start=${pre0.toFixed(3)}:end=${ma.toFixed(3)},asetpts=PTS-STARTPTS[x];` +
+      `[s2]atrim=start=${mb.toFixed(3)}:end=${post1.toFixed(3)},asetpts=PTS-STARTPTS[y];[x][y]concat=n=2:v=0:a=1[o]`;
+    const file = path.join(os.tmpdir(), `coliez_sonuc_${process.pid}.wav`);
+    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-i', ha.c.media, '-filter_complex', fc, '-map', '[o]', '-ac', '1', '-ar', '22050', '-c:a', 'pcm_s16le', file]);
+    if (r.code !== 0) { log('⚠ Önizleme üretilemedi: ' + r.text.slice(-150)); return; }
+    try {
+      if (audioEl) audioEl.pause();
+      audioEl = new Audio(fileUrlOf(file) + '?' + Date.now());
+      await audioEl.play();
+    } catch (e) { log('⚠ Ses çalınamadı: ' + e.message); }
+  }
+
+  $('cutlist').addEventListener('change', (e) => {
+    const t = e.target;
+    if (!plan || resume || !t || !t.dataset || t.dataset.i === undefined) return;
+    const i = parseInt(t.dataset.i, 10);
+    const cut = plan.allCuts[i];
+    if (!cut) return;
+    const k = cut[0].toFixed(3);
+    if (plan.kinds[i] === 2 || (plan.kinds[i] === 1 && $('fillreview').checked)) decided.set(k, t.checked);
+    else if (t.checked) excluded.delete(k); else excluded.add(k);
+    applyExclusions();
+    updateInfo();
+    drawPreview(plan);
+    setButtons();
+    if (t.parentNode && t.parentNode.classList) t.parentNode.classList.toggle('off', !t.checked);
+  });
+  $('cutlist').addEventListener('click', async (e) => {
+    const t = e.target;
+    if (!state || !plan || !t || !t.dataset) return;
+    if (t.dataset.play !== undefined) { await playCut(parseInt(t.dataset.play, 10)); return; }
+    if (t.dataset.res !== undefined) { await playResult(parseInt(t.dataset.res, 10)); return; }
+    if (t.dataset.t !== undefined) {
+      const tt = parseFloat(t.dataset.t);
+      viewRange = [tt - 30, tt + 30]; drawPreview(plan); // grafik bu kesime yakinlasir
+    }
+    if (t.dataset.t !== undefined) await evalJSX('goTo(' + JSON.stringify({ seqId: state.seqId, t: parseFloat(t.dataset.t) }) + ')');
+  });
+  $('cutdet').addEventListener('toggle', renderCutList);
+  function setAllFillers(on) {
+    if (!plan) return;
+    plan.allCuts.forEach((c, i) => { if (plan.kinds[i] === 1) decided.set(c[0].toFixed(3), on); });
+    applyExclusions(); updateInfo(); renderCutList(); drawPreview(plan); setButtons();
+  }
+  $('breathall').onclick = () => {
+    if (!plan) return;
+    plan.allCuts.forEach((c, i) => { if (plan.kinds[i] === 2) decided.set(c[0].toFixed(3), true); });
+    applyExclusions(); updateInfo(); renderCutList(); drawPreview(plan); setButtons();
+  };
+  $('learnreset').onclick = () => { saveLearn([]); updateUi(); log('Öğrenme sıfırlandı.'); if (state && !busy && !resume) scheduleRefresh(0); };
+  $('viewall').onclick = () => { viewRange = null; if (state && plan) drawPreview(plan); };
+  $('fillall').onclick = () => setAllFillers(true);
+  $('fillnone').onclick = () => setAllFillers(false);
+
+  $('openout').onclick = async () => {
+    const r = String(await evalJSX('openFolder(' + JSON.stringify(outDir()) + ')'));
+    if (r !== 'OK') log('ℹ Klasör açılamadı. Konum: ' + outDir());
+  };
+  $('clearcache').onclick = () => {
+    try {
+      const dir = cacheDir(); let n = 0, mb = 0;
+      for (const f of fs.readdirSync(dir)) { try { mb += fs.statSync(path.join(dir, f)).size / 1048576; fs.unlinkSync(path.join(dir, f)); n++; } catch (e) {} }
+      log(`Önbellek temizlendi (${n} dosya, ${mb.toFixed(0)} MB).`);
+    } catch (e) { log('⚠ ' + e.message); }
+  };
+
+  // ---------- sistem testi / log ----------
+  $('selftest').onclick = async () => {
+    log(`— Sistem testi (Coliez AutoCut v${VERSION}) —`);
+    log('Eklenti klasörü: ' + extDir());
+    const ff = ffmpegPath();
+    log('ffmpeg yolu: ' + ff + (ff === 'ffmpeg' ? ' (bin klasöründe yok, PATH aranacak)' : ''));
+    try { log('ffmpeg: ' + (await ffmpegVersion())); }
+    catch (e) { log('⚠ ffmpeg çalıştırılamadı: ' + e.message); }
+    try {
+      const st = JSON.parse(fs.readFileSync(path.join(runtimeDir(), 'status.json'), 'utf8').replace(/^﻿/, ''));
+      const miss = (st.problems || []).filter((p) => p !== 'models');
+      log(`${T('Kurulum (Kur.bat)')}: ${String(st.date || '').replace('T', ' ')} | faster-whisper ${st.faster_whisper || '-'}` +
+        (miss.length ? ` | ⚠ ${T('eksik')}: ${miss.join(', ')}` : ' ✔'));
+    } catch (e) { log('Kurulum (Kur.bat): hiç çalıştırılmamış, bileşenler bilgisayarda aranıyor.'); }
+    log('Bellek: ' + Math.round(os.freemem() / 1048576) + ' MB boş / ' + Math.round(os.totalmem() / 1048576) + ' MB | analiz önbelleği: ' + cacheSizeMB().toFixed(0) + ' MB');
+    log('Çıktı klasörü: ' + outDir() + (LOGFILE ? ' (log.txt burada)' : ''));
+    const eng = await detectEngine(true);
+    log('Konuşma tanıma: ' + (eng ? $('enginestat').textContent : 'motor yok') + ' | model: ' + $('submodel').value);
+    log(String(await evalJSX('selfTest()')));
+    log('— test bitti —');
+  };
+  // Arayuz dili: secim kaydedilir, panel yeniden yuklenir
+  if ($('uilang')) {
+    $('uilang').value = (window.ACI18N && window.ACI18N.pref()) || 'auto';
+    $('uilang').onchange = () => { if (window.ACI18N) window.ACI18N.setPref($('uilang').value); setTimeout(() => location.reload(), 50); };
+  }
+  $('copylog').onclick = () => {
+    const t = document.createElement('textarea');
+    t.value = $('log').textContent;
+    document.body.appendChild(t);
+    t.select();
+    try { document.execCommand('copy'); log('Log panoya kopyalandı.'); }
+    catch (e) { log('⚠ Kopyalanamadı.'); }
+    document.body.removeChild(t);
+  };
+
+  // ---------- arayuz ----------
+  function updateUi() {
+    $('dbval').textContent = $('db').value + ' dB' + ($('auto').checked ? ' (otomatik)' : '');
+    $('donevolv').textContent = $('donevol').value;
+    $('fillopts').classList.toggle('dim', !$('fill').checked);
+    $('subopts').classList.toggle('dim', !$('subs').checked);
+    $('fadeopts').classList.toggle('dim', !$('fade').checked);
+    $('learnstat').textContent = $('fillmode').value === 'learn' ? learnStatus() : '';
+    $('padhint').textContent = `kesimden sonra ≈ ${(2 * num('pad', 0.1, 0)).toFixed(2)} sn boşluk kalır`;
+    document.querySelectorAll('.pre').forEach((b) => {
+      const p = PRESETS[b.dataset.p];
+      const same = Math.abs(parseFloat($('mind').value) - p.mind) < 1e-9 &&
+                   Math.abs(parseFloat($('pad').value) - p.pad) < 1e-9 &&
+                   Math.abs(parseFloat($('minsp').value) - p.minsp) < 1e-9;
+      b.classList.toggle('on', same);
+    });
+  }
+
+  document.querySelectorAll('.pre').forEach((b) => b.addEventListener('click', () => {
+    const p = PRESETS[b.dataset.p];
+    $('mind').value = p.mind; $('pad').value = p.pad; $('minsp').value = p.minsp;
+    saveSettings(); updateUi();
+    scheduleRefresh(0);
+  }));
+
+  $('savepre').onclick = () => {
+    PRESETS.ozel = { mind: num('mind', 0.5, 0.05), pad: num('pad', 0.1, 0), minsp: num('minsp', 0.1, 0) };
+    try { localStorage.setItem('coliezautocut_custom', JSON.stringify(PRESETS.ozel)); } catch (e) {}
+    updateUi();
+    log('Mevcut ayar "Özel" olarak kaydedildi.');
+  };
+
+  FIELDS.forEach((id) => $(id).addEventListener('input', async () => {
+    if (id === 'db') $('auto').checked = false; // kaydirinca manuel moda gec
+    saveSettings(); updateUi();
+    if ((id === 'fill' || id === 'breath') && $(id).checked && state && !busy && !resume) {
+      busy = true; cancel = false; setButtons(); $('stop').style.display = 'block';
+      try {
+        for (const k of new Set(state.clips.map((c) => c.key))) {
+          const mo = mediaOf.get(k);
+          if (mo) await analyzeMedia(mo.file, mo.stream, k, true, 'Dolgu sesleri taranıyor');
+        }
+      } catch (e) { log('⚠ ' + e.message); }
+      finally { busy = false; $('stop').style.display = 'none'; }
+      refresh();
+      return;
+    }
+    scheduleRefresh(150);
+  }));
+
+  try {
+    const lf = path.join(outDir(), 'log.txt');
+    try { if (fs.statSync(lf).size > 2 * 1048576) fs.renameSync(lf, path.join(outDir(), 'log_eski.txt')); } catch (e) {}
+    LOGFILE = lf;
+  } catch (e) {}
+  // ---------- sekmeler / tema / rozet ----------
+  function showTab(name) {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+    document.querySelectorAll('.tabpane').forEach((q) => q.classList.toggle('on', q.dataset.pane === name));
+    try { localStorage.setItem('coliezautocut_tab', name); } catch (e) {}
+  }
+  document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  $('toast').onclick = () => showTab('log');
+  $('testsound').onclick = () => playDone(true, true);
+
+  // Premiere'nin panel rengine uyum (acik/koyu arayuz)
+  function applyTheme() {
+    try {
+      const env = JSON.parse(cep.getHostEnvironment());
+      const c = env.appSkinInfo.panelBackgroundColor.color;
+      const lum = (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) / 255, dark = lum < 0.5;
+      const sh = (d) => `rgb(${[c.red, c.green, c.blue].map((v) => Math.max(0, Math.min(255, Math.round(v + d)))).join(',')})`;
+      const st = document.documentElement.style;
+      st.setProperty('--bg', sh(0)); st.setProperty('--card', sh(dark ? 12 : -10)); st.setProperty('--input', sh(dark ? -12 : 14));
+      st.setProperty('--hover', sh(dark ? 24 : -22)); st.setProperty('--border', sh(dark ? 42 : -48));
+      st.setProperty('--fg', dark ? '#ddd' : '#1d1d1d'); st.setProperty('--muted', dark ? '#8a8a8a' : '#666');
+      st.setProperty('--info', dark ? '#7fb2ff' : '#1d4ed8'); st.setProperty('--ok', dark ? '#22c55e' : '#15803d'); st.setProperty('--warn', dark ? '#fbbf24' : '#b45309');
+    } catch (e) {}
+  }
+  try { cep.addEventListener('com.adobe.csxs.events.ThemeColorChanged', applyTheme); } catch (e) {}
+  applyTheme();
+  (async () => {
+    try {
+      let v;
+      try { v = await ffmpegVersion(); if (!/ffmpeg version/i.test(v)) throw new Error(v); }
+      catch (e) {
+        // guncel ffmpeg calismadiysa onceki surum calisiyor mu? calisiyorsa kalici olarak ona don
+        const prev = runtimePtr('ffmpeg.prev.txt');
+        if (!prev) throw e;
+        const r = await runProc(prev, ['-version']);
+        if (!/ffmpeg version/i.test(r.text) || !commitRollback('ffmpeg')) throw e;
+        v = await ffmpegVersion();
+      }
+      $('badge_ff').textContent = 'ffmpeg ✓'; $('badge_ff').className = 'badge ok'; $('badge_ff').title = v;
+    } catch (e) {
+      $('badge_ff').textContent = 'ffmpeg yok'; $('badge_ff').className = 'badge bad'; $('badge_ff').title = 'Kur.bat dosyasını çalıştır';
+    }
+  })();
+
+  // host.jsx her panel acilisinda diskten yeniden yuklenir: guncellemeden sonra Premiere'i kapatip acmak gerekmez
+  evalJSX('$.evalFile(' + JSON.stringify(path.join(extDir(), 'jsx', 'host.jsx').replace(/\\/g, '/')) + ')');
+
+  loadSettings();
+  updateUi();
+  setButtons();
+  try { showTab(localStorage.getItem('coliezautocut_tab') || 'cut'); } catch (e) {}
+  log(`Coliez AutoCut v${VERSION} hazır.`);
+  // acilis basarili: boot.js'in "acilamadi" sayacini sifirla
+  try {
+    localStorage.removeItem('coliezautocut_boot');
+    const rb = localStorage.getItem('coliezautocut_rolledback');
+    if (rb) {
+      localStorage.removeItem('coliezautocut_rolledback');
+      log(`⚠ ${T('Son güncelleme açılmadı; otomatik olarak önceki sürüme dönüldü')} (v${rb}). ${T('O sürüm bir daha kurulmayacak.')}`);
+    }
+  } catch (e) {}
+  showExtRollback();
+  if (window.__ACF_DEBUG) window.__acf = { M, renderModal, modalOpen, modalFinish, mStepTo, setStage, fmt }; // yalnizca gorsel testler icin
+})();

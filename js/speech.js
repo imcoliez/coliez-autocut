@@ -1,0 +1,370 @@
+// Coliez AutoCut - konusma yardimcilari: kufur bulucu, altyazi satirlari, konusma korumasi.
+// Arayuzden bagimsiz; node'da test edilebilir (tests/speech.test.js).
+(function (root) {
+  // Varsayilan kufur listesi. Kurallar Turkce yazimla (ı/i ayrimi onemli) eslesir.
+  const HELP = [
+    '# Her satır bir kural.',
+    '#   kelime*        → bu kökle başlayan her kelime (ekler dahil: siktir, sikeyim, siktiğim...)',
+    '#   kelime         → sadece birebir bu kelime',
+    '#   !kelime*       → istisna, asla sansürlenmez (örn. !götür* → "götürdü" sansürlenmez)',
+    '#   kelime1 kelime2* → art arda söylenen iki kelime (ikisi de sansürlenir, örn. "geri zekalı")',
+    '# # ile başlayan satırlar kapalıdır. Açmak için baştaki # işaretini sil.',
+    '# Uzatılmış söyleyişler ("siktirrr", "ammına") kendiliğinden yakalanır.'
+  ];
+  // Kufurler (her zaman). Kokler Turkce yazimla (ı/i ayrimi onemli) eslesir.
+  const DEFAULT_LIST = HELP.concat([
+    '# --- cinsel küfürler ---',
+    'sik*', 'hassiktir*', 'hasiktir*', 'skm', 'sktr', 'skrm', 'skeyim', 'skerim', 'sikerim',
+    '!sikke*', '!siklo*', '!siklam*', '!siklet*', '!siklik*', '!siklus*', '!sikatif*', '!sikint*',
+    'amk*', 'amq', 'aq', 'mk', 'mq', 'amın*', 'amına*', 'amina', 'aminakoy*', 'amcık*', 'amcığ*', 'amcik*', 'amcig*', 'amı', 'amkoy*',
+    'amın* koy*', 'amın* kod*', 'amın* goy*', 'amına* koy*',
+    'yarak*', 'yarağ*', 'yarra*', 'dalyarak*', 'dalyarağ*', 'dalyarrak*', 'dalyarrağ*',
+    'taşak*', 'taşağ*', 'taşşak*', 'taşşağ*',
+    'göt*', '!götür*', '!göteborg*', '!götik*',
+    'ana* sik*', 'anan* sik*', 'avrad* sik*', 'bacı* sik*', 'sülale* sik*',
+    '# --- ağır hakaretler / argo ---',
+    'orospu*', 'orosbu*', 'orspu*', 'oruspu*', 'oç', 'orospu* çocu*',
+    'piç*', 'kahpe*', 'kaltak*', 'kaltağ*', 'pezevenk*', 'pezeveng*', 'puşt*', 'ibne*', 'gavat*', 'yavşak*', 'yavşağ*',
+    'sürtük*', 'sürtüğ*', 'kancık*', 'kancığ*', 'şıllık*', 'şıllığ*', 'kevaşe*', 'dürzü*',
+    '# --- İngilizce ---',
+    'fuck*', 'motherfuck*', 'shit*', 'bullshit*', 'bitch*', 'asshole*', 'dick', 'dickhead*', 'cunt*',
+    'cock', 'cocksuck*', 'pussy*', 'whore*', 'slut*', 'wanker*', 'twat*', 'goddamn*',
+    'nigger*', 'nigga*', 'faggot*', 'fag'
+  ]).join('\n');
+  // Hakaretler (istege bagli; Sansur sekmesinde acilir/kapanir)
+  const INSULT_LIST = HELP.concat([
+    '# --- hakaretler (isteğe bağlı) ---',
+    'gerizekalı*', 'geri zekalı*', 'salak*', 'aptal*', 'mal', 'malsın*', 'yalak', 'yalaklar*',
+    '!mal sahib*', '!mal varlığ*', '!mal mülk*', '!mal müdür*', '!mal alım*', '!mal satış*', 'ahmak*', 'budala*', 'dangalak*',
+    'angut*', 'embesil*', 'avanak*', 'enayi*', 'mankafa*', 'beyinsiz*', 'denyo*', 'dallama*', 'zibidi*',
+    'lavuk*', 'hödük*', 'şerefsiz*', 'serefsiz*', 'namussuz*', 'haysiyetsiz*', 'onursuz*', 'terbiyesiz*',
+    'fahişe*', 'bok', 'boktan*', 'boku', 'bokunu', 'çük*',
+    'idiot*', 'stupid*', 'moron*', 'retard*', 'dumbass*', 'bastard*',
+    '# --- çok yaygın argo, istersen aç ---',
+    '# lan', '# ulan'
+  ]).join('\n');
+
+  function trLower(s) {
+    return String(s).replace(/I/g, 'ı').replace(/İ/g, 'i').toLowerCase();
+  }
+  // Kelimenin sadece harf/rakam/* kismi (noktalama, kesme, tire atilir)
+  function cleanWord(w) {
+    return trLower(w).normalize('NFC').replace(/[^\p{L}\p{N}*]/gu, '');
+  }
+
+  function parseRules(text) {
+    const rules = [];
+    for (let line of String(text || '').split(/\r?\n/)) {
+      line = line.trim();
+      if (!line || line[0] === '#') continue;
+      const neg = line[0] === '!';
+      if (neg) line = line.slice(1).trim();
+      const toks = line.split(/\s+/).map((tk) => ({ root: cleanWord(tk.replace(/\*+$/, '')), prefix: /\*$/.test(tk) })).filter((tk) => tk.root);
+      if (!toks.length) continue;
+      if (toks.length === 1) rules.push({ root: toks[0].root, prefix: toks[0].prefix, neg });
+      else rules.push({ parts: toks, neg }); // ifade: art arda kelimeler
+    }
+    return rules;
+  }
+
+  const hit = (r, w) => (r.prefix ? w.startsWith(r.root) : w === r.root);
+  const PHRASE_GAP = 0.6; // ifadedeki kelimeler arasi en fazla bosluk (sn)
+
+  // Uzatilmis yazim: "ammına" -> "amına", "siktirrr" -> "siktir", "fuuuck" -> "fuck"
+  const collapse = (w) => w.replace(/(\p{L})\1+/gu, '$1');
+
+  // Whisper bazen kufuru kendisi yildizlar ("s***"): onu da kufur say.
+  // Kelime hem oldugu gibi hem harf tekrarlari sadelestirilerek denenir; istisna ikisinden birine uyarsa kufur degildir.
+  function isProfane(word, rules) {
+    const raw = String(word || '');
+    if (/\p{L}\*+/u.test(raw)) return true;
+    const w = cleanWord(raw).replace(/\*/g, '');
+    if (!w) return false;
+    const forms = [w, collapse(w)];
+    let pos = false;
+    for (const r of rules) {
+      if (r.parts || !forms.some((f) => hit(r, f))) continue;
+      if (r.neg) return false;
+      pos = true;
+    }
+    return pos;
+  }
+
+  // Kelime listesinde kufurleri isaretler. Ifade kurallari ("amına koyayım", "geri zekalı") art arda
+  // soylenen kelimelerin hepsini isaretler; istisna ifadeler (!...) eslesen kelimelerin isaretini kaldirir.
+  function findProfane(words, rules) {
+    const flags = words.map((w) => isProfane(w.text, rules));
+    const phrases = rules.filter((r) => r.parts);
+    if (!phrases.length) return flags;
+    const forms = words.map((w) => { const c = cleanWord(w.text).replace(/\*/g, ''); return [c, collapse(c)]; });
+    const unflag = new Set();
+    for (const r of phrases) {
+      const n = r.parts.length;
+      for (let i = 0; i + n <= words.length; i++) {
+        let ok = true;
+        for (let k = 0; k < n && ok; k++) {
+          if (k > 0 && words[i + k].s - words[i + k - 1].e > PHRASE_GAP) ok = false;
+          else if (!forms[i + k].some((f) => f && hit(r.parts[k], f))) ok = false;
+        }
+        if (!ok) continue;
+        for (let k = 0; k < n; k++) { if (r.neg) unflag.add(i + k); else flags[i + k] = true; }
+      }
+    }
+    unflag.forEach((i) => { flags[i] = false; });
+    return flags;
+  }
+
+  // "siktir," -> "s*****,"  (bas/son noktalama korunur)
+  function maskWord(word) {
+    const m = String(word).match(/^([^\p{L}\p{N}]*)([\s\S]*?)([^\p{L}\p{N}*]*)$/u);
+    if (!m || !m[2]) return word;
+    const core = [...m[2]];
+    return m[1] + core[0] + '*'.repeat(Math.max(1, core.length - 1)) + m[3];
+  }
+
+  // Whisper'in sessizlikte uydurdugu bilinen Turkce/Ingilizce kaliplar (YouTube altyazi artiklari)
+  const HALLUCINATIONS = [
+    /altyaz[ıi]\s*m\.?\s*k\.?/i, /izledi[ğg]iniz\s+i[çc]in\s+te[şs]ekk[üu]r/i, /abone\s+olmay[ıi]\s+unutmay[ıi]n/i,
+    /alt\s*yaz[ıi].*(haz[ıi]rla|taraf[ıi]ndan)/i, /thanks?\s+(you\s+)?for\s+watching/i, /subtitles?\s+by/i
+  ];
+  function isHallucination(text) {
+    const t = trLower(text || ''); // "İ" /i ile "i" sayilmiyor, once kucult
+    return HALLUCINATIONS.some((re) => re.test(t));
+  }
+
+  // Whisper segmentlerini duz kelime listesine cevirir (medya zamani). seg: segment numarasi.
+  // ms/me: orijinal medya zamani (timeline'a tasindiktan sonra da dinleme icin kalir)
+  function flattenWords(segs, offset) {
+    const out = [];
+    const off = offset || 0;
+    segs.forEach((g, gi) => {
+      if (isHallucination(g.t || g.text)) return;
+      const ws = g.words && g.words.length ? g.words : [{ s: g.s, e: g.e, w: g.t || g.text || '', p: 1 }];
+      let prev = null;
+      for (const w of ws) {
+        if (!w.w || !(w.e > w.s - 1e-9)) continue;
+        const s = w.s + off, e = Math.max(w.e, w.s + 0.02) + off, p = w.p === undefined ? 1 : w.p;
+        // Whisper "NPC" + "'ler", "n" + "'olur", "," gibi parcalari ayri verir: onceki kelimeye yapistir
+        if (prev && GLUE.test(w.w)) {
+          prev.text += w.w; prev.e = Math.max(prev.e, e); prev.me = prev.e; prev.p = Math.min(prev.p, p);
+          continue;
+        }
+        prev = { s, e, ms: s, me: e, text: w.w, p, seg: gi };
+        out.push(prev);
+      }
+    });
+    return out;
+  }
+
+  const GLUE = /^(['’][\p{L}]|[.,!?;:…)\]]+$)/u;
+  const SENT_END = /[.!?…]$/;
+  // Satir / cumle basi buyuk harf (Turkce: i -> İ, ı -> I); maskeli/rakamli kelimeye dokunmaz
+  function capFirst(t) {
+    const c = t.charAt(0);
+    if (!/\p{Ll}/u.test(c)) return t;
+    return (c === 'i' ? 'İ' : c === 'ı' ? 'I' : c.toUpperCase()) + t.slice(1);
+  }
+  // Kelimelerden altyazi satirlari (timeline zamani, sirali kelimeler)
+  function buildLines(words, opts) {
+    const o = Object.assign({ maxChars: 38, maxDur: 5, gap: 0.7, hold: 0.25, minDur: 0.7, mask: null }, opts || {});
+    const lines = [];
+    let cur = null;
+    const flush = () => { if (cur && cur.parts.length) lines.push(cur); cur = null; };
+    let sentStart = true, lastSeen = null;
+    for (const w of words) {
+      if (lastSeen && (w.s - lastSeen.e > 1.5 || SENT_END.test(lastSeen.text))) sentStart = true;
+      let t = o.mask && o.mask(w) ? maskWord(w.text) : w.text;
+      if (sentStart) t = capFirst(t);
+      sentStart = false; lastSeen = w;
+      if (cur) {
+        const len = cur.text.length + 1 + t.length;
+        const prev = cur.last;
+        const brk = len > o.maxChars || w.s - prev.e > o.gap || w.e - cur.s > o.maxDur ||
+          (w.seg !== prev.seg && cur.text.length >= 8) ||
+          (SENT_END.test(prev.text) && cur.text.length >= o.maxChars * 0.45);
+        if (brk) flush();
+      }
+      if (!cur) { t = capFirst(t); cur = { s: w.s, e: w.e, text: t, parts: [w], shown: [t], last: w }; } // her satir buyuk harfle baslar
+      else { cur.text += ' ' + t; cur.e = w.e; cur.parts.push(w); cur.shown.push(t); cur.last = w; }
+    }
+    flush();
+    // gorunme suresi: biraz bekle, ama sonrakinin ustune binme
+    for (let i = 0; i < lines.length; i++) {
+      const next = i + 1 < lines.length ? lines[i + 1].s : Infinity;
+      const want = Math.max(lines[i].e + o.hold, lines[i].s + o.minDur);
+      lines[i].e = Math.max(lines[i].e, Math.min(want, next - 0.02));
+    }
+    // words: satirda gorunen haliyle (maskeli / buyuk harfli) kelimeler ve zamanlari - vurgulu altyazi icin
+    return lines.map((l) => ({ s: l.s, e: l.e, text: l.text, words: l.parts.map((w, i) => ({ s: w.s, e: w.e, text: l.shown[i] })) }));
+  }
+
+  // ---------- vurgulu / animasyonlu altyazi (ASS, libass ile seffaf videoya cizilir) ----------
+  const BS = String.fromCharCode(92); // ters bolu (ASS etiketleri)
+  const assTime = (t) => {
+    const cs = Math.max(0, Math.round(t * 100));
+    const h = Math.floor(cs / 360000), m = Math.floor(cs / 6000) % 60, s = Math.floor(cs / 100) % 60, c = cs % 100;
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
+  };
+  // #RRGGBB -> ASS &H00BBGGRR
+  const assColor = (hex) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    const v = m ? m[1] : 'FFD400';
+    return '&H00' + v.slice(4, 6) + v.slice(2, 4) + v.slice(0, 2);
+  };
+  const assText = (t) => String(t).replace(/[{}]/g, '').replace(new RegExp('\\' + BS, 'g'), '/');
+
+  // lines: buildLines ciktisi (timeline zamani, words ile). o: {w, h, font, color, size}
+  // Her satir beyaz, kalin, siyah kenarli; o an soylenen kelime renkli. Satir yumusak buyuyerek belirir.
+  function buildAss(lines, o) {
+    const W = Math.round(o.w || 1920), H = Math.round(o.h || 1080);
+    const short = Math.min(W, H);
+    const size = Math.round((o.size || 1) * (H > W ? 0.075 * W : 0.062 * H));
+    const outline = Math.max(2, Math.round(short * 0.0045)), shadow = Math.max(1, Math.round(short * 0.002));
+    const hi = assColor(o.color);
+    const font = assText(o.font || 'Segoe UI Black');
+    const head = [
+      '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+      '[V4+ Styles]',
+      'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+      `Style: Coliez,${font},${size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${outline},${shadow},2,${Math.round(W * 0.06)},${Math.round(W * 0.06)},${Math.round(H * 0.085)},1`,
+      '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
+    ];
+    const ev = [];
+    const POP = BS + 'fscx88' + BS + 'fscy88' + BS + 't(0,140,' + BS + 'fscx100' + BS + 'fscy100)';
+    for (const l of lines) {
+      const ws = l.words && l.words.length ? l.words : [{ s: l.s, e: l.e, text: l.text }];
+      // kelime i vurgulu: [kelime i baslangici, sonraki kelime baslangici) - satir basi/sonu satirin kendi zamanlarina uzar
+      for (let i = 0; i < ws.length; i++) {
+        const a = i === 0 ? l.s : ws[i].s;
+        const b = i + 1 < ws.length ? ws[i + 1].s : l.e;
+        if (b - a < 0.01) continue;
+        const txt = ws.map((w, j) => (j === i ? `{${BS}1c${hi}&}${assText(w.text)}{${BS}1c&H00FFFFFF&}` : assText(w.text))).join(' ');
+        let tags = '';
+        const first = i === 0, last = i === ws.length - 1;
+        if (first || last) tags += BS + `fad(${first ? 70 : 0},${last ? 90 : 0})`;
+        if (first) tags += POP;
+        ev.push(`Dialogue: 0,${assTime(a)},${assTime(b)},Coliez,,0,0,0,,${tags ? '{' + tags + '}' : ''}${txt}`);
+      }
+    }
+    return head.concat(ev).join('\r\n') + '\r\n';
+  }
+
+  // Kesilmemesi gereken konusma araliklari (medya zamani). Dolgu kesimi aciksa "eee/ııı" kelimeleri korunmaz.
+  const FILLER_WORD = /^(e+|ee+h*|ı+|i+|a+h*|ö+h*|u+h*|ü+h*|h+m+|ı+m+|m+|ee+m+|ay+)$/;
+  function speechProtect(words, pad, skipFillers) {
+    const iv = [];
+    for (const w of words) {
+      if (skipFillers && FILLER_WORD.test(cleanWord(w.text))) continue;
+      iv.push([Math.max(0, w.s - pad), w.e + pad]);
+    }
+    iv.sort((a, b) => a[0] - b[0]);
+    const out = [];
+    for (const x of iv) {
+      const l = out[out.length - 1];
+      if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else out.push(x.slice());
+    }
+    return out;
+  }
+
+  // Korumayi sesle dogrular: kesim icindeki korunan parca gercekten sessizse (Whisper kelime zamanini
+  // sessizlige tasirmis) korunmaz. peakDb(a,b): araliktaki en yuksek seviye. cuts/prot normalize, sirali.
+  // Donus: { cuts: korumali kesimler, rescued: korunan sn, dropped: sessiz diye korunmayan sn }
+  function applyProtect(cuts, prot, peakDb, minPeak, minPiece) {
+    const inter = sub2(cuts, sub2(cuts, prot)); // cuts ∩ prot
+    const keep = [];
+    let dropped = 0;
+    for (const x of inter) {
+      if (peakDb(x[0], x[1]) >= minPeak) keep.push(x); else dropped += x[1] - x[0];
+    }
+    const out = sub2(cuts, keep).filter(([s, e]) => e - s >= minPiece);
+    const L = (l) => l.reduce((a, x) => a + x[1] - x[0], 0);
+    return { cuts: out, rescued: L(cuts) - L(out), dropped };
+  }
+  // A - B (ikisi de sirali, ortusmesiz)
+  function sub2(A, B) {
+    const out = [];
+    let j = 0;
+    for (const [s, e] of A) {
+      while (j < B.length && B[j][1] <= s) j++;
+      let cur = s;
+      for (let k = j; k < B.length && B[k][0] < e; k++) {
+        if (B[k][0] > cur) out.push([cur, B[k][0]]);
+        cur = Math.max(cur, B[k][1]);
+        if (cur >= e) break;
+      }
+      if (cur < e) out.push([cur, e]);
+    }
+    return out;
+  }
+
+  // Sansur araligi: kelime + pay; cok uzun kelime zamani (Whisper hatasi) kirpilir
+  function censorRange(w, padSec) {
+    const MAXW = 1.4;
+    let s = w.s, e = w.e;
+    if (e - s > MAXW) s = e - MAXW;
+    return [Math.max(0, s - padSec), e + padSec];
+  }
+
+  // Kufur zamanini Silero VAD konusma parcasina oturtur (Whisper kelime sinirlari kayabiliyor).
+  // speech: sirali [[s,e]] (ayni zaman tabani). Ortusme yoksa kelime oldugu gibi kalir.
+  function snapToSpeech(w, speech) {
+    let best = null, bo = 0;
+    for (const seg of speech || []) {
+      if (seg[0] >= w.e) break;
+      const o = Math.min(seg[1], w.e) - Math.max(seg[0], w.s);
+      if (o > bo) { bo = o; best = seg; }
+    }
+    if (!best) return { s: w.s, e: w.e, snapped: false };
+    const s = Math.max(w.s, best[0]);
+    let e = Math.min(w.e, best[1]);
+    if (best[1] > e && best[1] - e < 0.35) e = best[1]; // uzatilan son hece ("amınaaa")
+    return e - s >= 0.08 ? { s, e, snapped: true } : { s: w.s, e: w.e, snapped: false };
+  }
+
+  // Ilk gecisteki aday kufurleri, kisa pencerede yeniden dinlenen sonuclarla eslestirir.
+  // cands: [{s,e,...}] (medya zamani), wins: [{words:[{s,e,w,p}]}] (cands ile ayni sirada).
+  // Donus: her aday icin {s,e,text,p,confirmed} + pencerede bulunan yeni kufurler (extra: true)
+  function matchRefined(cands, wins, rules) {
+    const out = [];
+    const used = new Set();
+    const key = (w) => w.s.toFixed(2) + '|' + w.w;
+    cands.forEach((c, i) => {
+      const ws = (wins[i] && wins[i].words) || [];
+      const words = ws.map((w) => ({ s: w.s, e: w.e, text: w.w, p: w.p }));
+      const flags = findProfane(words, rules);
+      const mid = (c.s + c.e) / 2;
+      let best = -1, bd = Infinity;
+      words.forEach((w, j) => {
+        if (!flags[j] || used.has(key(ws[j]))) return;
+        const d = Math.abs((w.s + w.e) / 2 - mid);
+        if (d < bd) { bd = d; best = j; }
+      });
+      if (best >= 0) {
+        used.add(key(ws[best]));
+        out.push(Object.assign({}, c, { s: words[best].s, e: words[best].e, text: words[best].text, p: Math.max(c.p, words[best].p), confirmed: true }));
+      } else out.push(Object.assign({}, c, { confirmed: false }));
+      words.forEach((w, j) => { // pencerede ilk geciste kacan kufur
+        if (!flags[j] || used.has(key(ws[j]))) return;
+        if (out.some((o) => Math.min(o.e, w.e) - Math.max(o.s, w.s) > 0)) return;
+        used.add(key(ws[j]));
+        out.push(Object.assign({}, c, { s: w.s, e: w.e, ms: w.s, me: w.e, text: w.text, p: w.p, confirmed: true, extra: true }));
+      });
+    });
+    return out.sort((a, b) => a.s - b.s);
+  }
+
+  // Yakin araliklari birlestirir (ayni klipte ust uste anahtar kare olmasin)
+  function mergeRanges(list, gap) {
+    const a = list.map((x) => [x[0], x[1]]).sort((x, y) => x[0] - y[0]);
+    const out = [];
+    for (const x of a) {
+      const l = out[out.length - 1];
+      if (l && x[0] <= l[1] + gap) l[1] = Math.max(l[1], x[1]); else out.push(x);
+    }
+    return out;
+  }
+
+  const api = { buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange };
+  root.ACSPEECH = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);
