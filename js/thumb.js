@@ -243,7 +243,10 @@
     const v = Number($('th_logosize') && $('th_logosize').value) || LOGO_SIZE_DEF;
     return Math.min(LOGO_SIZE_MAX, Math.max(LOGO_SIZE_MIN, v)) / 100;
   };
-  function drawLogo(g, logo, x, y, maxW, maxH, alignRight) {
+  // Logoyu cizer; kullanicinin surukledigi kaydirmayi (d.lOff) uygular ve tiklama icin kutusunu (d.lBox) saklar
+  function drawLogo(g, d, x, y, maxW, maxH, alignRight) {
+    const logo = d.logo;
+    d.lBox = null;
     if (!logo) return;
     const s = logoScale();
     const k = Math.min(maxW * s / logo.width, maxH * s / logo.height);
@@ -252,8 +255,10 @@
     const top = y > TH / 2 ? Math.max(0, y + maxH - h) : y;
     g.save();
     g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 14; g.shadowOffsetY = 3;
-    g.drawImage(logo, alignRight ? x - w : x, top, w, h);
+    const lx = (alignRight ? x - w : x) + d.lOff.x, ly = top + d.lOff.y;
+    g.drawImage(logo, lx, ly, w, h);
     g.restore();
+    d.lBox = { x: lx, y: ly, w, h };
   }
   function drawFrame(g) {
     g.lineWidth = BORDER; g.strokeStyle = BORDER_COLOR;
@@ -274,13 +279,15 @@
     const lines = [l1, l2].filter(Boolean);
     const c1 = '#FFFFFF', c2 = '#FFD600';
     g.textBaseline = 'alphabetic';
+    // yazi: surukleme kaydirmasi (d.tOff); bant duzeninde bant da yaziyla birlikte kayar
+    g.save(); g.translate(d.tOff.x, d.tOff.y);
     if (d.layout === 0) {
       const size = fitFont(g, lines, 640, 118);
       g.save(); g.translate(TW - 60, TH - 70); g.rotate(-0.06); g.textAlign = 'right';
       strokeText(g, l2, 0, 0, c2, size * 0.2);
       strokeText(g, l1, 0, -size * 1.02, c1, size * 0.2);
       g.restore();
-      drawLogo(g, d.logo, 40, 36, 330, 150, false);
+      endText(g, d);
     } else if (d.layout === 1) {
       const gr = g.createLinearGradient(0, 0, TW * 0.7, 0);
       gr.addColorStop(0, 'rgba(0,0,0,.78)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -289,19 +296,19 @@
       g.textAlign = 'left';
       strokeText(g, l1, 56, TH / 2 - 10, c1, size * 0.18);
       strokeText(g, l2, 56, TH / 2 + size * 0.98, c2, size * 0.18);
-      drawLogo(g, d.logo, TW - 40, 36, 300, 140, true);
+      endText(g, d);
     } else if (d.layout === 2) {
       const size = fitFont(g, lines, 1100, 120);
       g.textAlign = 'center';
       strokeText(g, l1, TW / 2, size + 40, c2, size * 0.2);
       strokeText(g, l2, TW / 2, size * 2.05 + 40, c1, size * 0.2);
-      drawLogo(g, d.logo, TW - 40, TH - 170, 300, 130, true);
+      endText(g, d);
     } else if (d.layout === 3) {
       const size = fitFont(g, lines, 760, 124);
       g.textAlign = 'left';
       strokeText(g, l1, 50, TH - 60 - size * 1.02, c2, size * 0.2);
       strokeText(g, l2, 50, TH - 60, c1, size * 0.2);
-      drawLogo(g, d.logo, 40, 36, 300, 140, false);
+      endText(g, d);
     } else {
       const size = fitFont(g, [lines.join(' ')], 1150, 96);
       g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, TH - size - 70, TW, size + 70);
@@ -311,9 +318,19 @@
       g.textAlign = 'left';
       strokeText(g, l1 + ' ', x0, TH - 45, c1, size * 0.16);
       strokeText(g, l2, x0 + w1, TH - 45, c2, size * 0.16);
-      drawLogo(g, d.logo, 40, 36, 300, 140, false);
+      endText(g, d);
     }
     if ($('th_frame').checked) drawFrame(g);
+  }
+  // Duzenin logo yeri; yazi cizimi bittikten sonra kaydirma geri alinip logo cizilir
+  const LOGO_SLOT = [
+    [40, 36, 330, 150, false], [TW - 40, 36, 300, 140, true], [TW - 40, TH - 170, 300, 130, true],
+    [40, 36, 300, 140, false], [40, 36, 300, 140, false]
+  ];
+  function endText(g, d) {
+    g.restore();
+    const s = LOGO_SLOT[d.layout] || LOGO_SLOT[0];
+    drawLogo(g, d, s[0], s[1], s[2], s[3], s[4]);
   }
 
   // ---------- arayuz ----------
@@ -326,11 +343,41 @@
       cv.width = TW; cv.height = TH; cv.className = 'thumb' + (k === selected ? ' on' : '');
       render(cv, d);
       cv.title = `${T('Öneri')} ${k + 1} · ${A.ytTime(d.t)}`;
-      cv.onclick = () => { selected = k; $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1]; renderList(); };
+      cv.onmousedown = (ev) => startDrag(ev, k);
       d.cv = cv;
       box.appendChild(cv);
     });
     $('th_edit').style.display = thumbs.length ? 'block' : 'none';
+  }
+  function select(k) {
+    selected = k;
+    const d = thumbs[k];
+    $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1];
+    thumbs.forEach((x, i) => x.cv && x.cv.classList.toggle('on', i === k));
+  }
+  // Kapagin ustunde surukle: logoya basilirsa logo, baska yere basilirsa yazi tasinir
+  function startDrag(ev, k) {
+    ev.preventDefault();
+    select(k);
+    const d = thumbs[k], cv = d.cv, r = cv.getBoundingClientRect(), sc = TW / r.width;
+    const px = (ev.clientX - r.left) * sc, py = (ev.clientY - r.top) * sc;
+    const b = d.lBox;
+    const key = b && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h ? 'lOff' : 'tOff';
+    const o0 = Object.assign({}, d[key]), x0 = ev.clientX, y0 = ev.clientY;
+    let moved = false;
+    const move = (e) => {
+      const dx = (e.clientX - x0) * sc, dy = (e.clientY - y0) * sc;
+      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+      d[key] = { x: Math.max(-TW, Math.min(TW, o0.x + dx)), y: Math.max(-TH, Math.min(TH, o0.y + dy)) };
+      render(cv, d);
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+      if (moved && thDir) saveThumb(d, k);
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
   }
   function saveThumb(d, k) {
     const data = d.cv.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
@@ -373,7 +420,7 @@
       $('info').textContent = `${T('Kare alınıyor')} ${k + 1}/${items.length}`;
       const t = loudestAt(items[k], vr);
       const img = await bestFrame(vr, t, path.join(thDir, `_kare_${k + 1}`));
-      thumbs.push({ t, img, logo, text: textFor(items[k], vr, k, topics), layout: k % 5 });
+      thumbs.push({ t, img, logo, text: textFor(items[k], vr, k, topics), layout: k % 5, tOff: { x: 0, y: 0 }, lOff: { x: 0, y: 0 } });
     }
     selected = 0;
     $('th_l1').value = thumbs[0].text[0]; $('th_l2').value = thumbs[0].text[1];
@@ -392,7 +439,14 @@
   };
   $('th_l1').oninput = applyEdit;
   $('th_l2').oninput = applyEdit;
-  $('th_layout').onclick = () => { const d = thumbs[selected]; if (d) { d.layout = (d.layout + 1) % 5; render(d.cv, d); } };
+  $('th_layout').onclick = () => {
+    const d = thumbs[selected];
+    if (d) { d.layout = (d.layout + 1) % 5; d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); }
+  };
+  $('th_posreset').onclick = () => {
+    const d = thumbs[selected];
+    if (d) { d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); if (thDir) saveThumb(d, selected); }
+  };
   $('th_frame').onchange = () => thumbs.forEach((d) => render(d.cv, d));
   const showLogoSize = () => { $('th_logosize_v').textContent = $('th_logosize').value + '%'; };
   $('th_logosize').value = localStorage.getItem(LOGO_SIZE_KEY) || LOGO_SIZE_DEF;

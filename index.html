@@ -149,14 +149,14 @@
   #edlist{flex:1;overflow:auto;min-height:120px;max-height:62vh}
   .thumbs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}
   .thumbs:empty{display:none}
-  canvas.thumb{width:100%;height:auto;margin:0;border:2px solid transparent;border-radius:4px;cursor:pointer}
+  canvas.thumb{width:100%;height:auto;margin:0;border:2px solid transparent;border-radius:4px;cursor:move}
   canvas.thumb:first-child{grid-column:1 / span 2}
   canvas.thumb.on{border-color:var(--accent)}
   .camrow{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;margin-top:4px;font-size:11px}
 </style>
 </head>
 <body>
-  <h1>Coliez AutoCut <small>v1.1.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1>Coliez AutoCut <small>v1.1.1</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -368,9 +368,10 @@
       <div id="th_list" class="thumbs"></div>
       <div id="th_edit" style="display:none">
         <div class="hint">Beğendiğin kapağa tıkla; yazıyı değiştir, düzeni çevir, kaydet.</div>
+        <div class="hint">Yazıyı ya da logoyu kapağın üstünde sürükleyerek yerini değiştir.</div>
         <input id="th_l1" type="text" placeholder="1. satır (beyaz)">
         <input id="th_l2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
-        <div class="mini"><button id="th_layout" class="sec">Düzeni değiştir</button><button id="th_save">Kaydet (PNG)</button><button id="th_open" class="sec">Klasörü aç</button></div>
+        <div class="mini"><button id="th_layout" class="sec">Düzeni değiştir</button><button id="th_posreset" class="sec" title="Yazı ve logoyu düzenin yerine geri koy">Konumu sıfırla</button><button id="th_save">Kaydet (PNG)</button><button id="th_open" class="sec">Klasörü aç</button></div>
       </div>
       <div id="th_stat" class="jobstat"></div>
     </details>
