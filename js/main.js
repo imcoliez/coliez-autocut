@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.0.5';
+  const VERSION = '1.0.6';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -725,7 +725,7 @@
   // ---------- analiz ----------
   $('analyze').onclick = async () => {
     if (busy) return;
-    busy = true; cancel = false; plan = null; state = null; resume = null; viewRange = null; excluded.clear(); setStage(1); clearCards();
+    busy = true; busyTitle = T('Analiz ediliyor'); cancel = false; plan = null; state = null; resume = null; viewRange = null; excluded.clear(); setStage(1); clearCards();
     setButtons(); $('info').textContent = ''; $('summary').textContent = ''; setProgress(0);
     $('stop').style.display = 'block';
     const anT0 = Date.now();
@@ -1006,6 +1006,7 @@
   }
 
   function modalOpen(job, fast) {
+    $('mlock').style.display = '';
     M.open = true; M.final = null; M.warn = []; M.note = ''; M.rate = 0; M.liveRemain = -1; M.liveAt = 0;
     M.title = job.doneCount ? 'Kesim sürdürülüyor' : 'Kesim yapılıyor';
     M.method = fast ? 'Yeni sequence (hızlı, XML)' : 'Premiere\'de yerinde kesme';
@@ -1069,6 +1070,7 @@
     clearInterval(M.timer);
     f.endedAt = Date.now();
     M.final = f;
+    $('mlock').style.display = 'none';
     M.title = f.type === 'ok' ? '✔ Tamamlandı' : f.type === 'paused' ? '⏸ Duraklatıldı' : '⚠ İşlem tamamlanamadı';
     $('mstop').style.display = 'none'; $('mclose').style.display = 'block';
     $('mreport').style.display = f.type === 'ok' && f.stats && f.stats.file ? 'block' : 'none';
@@ -1244,7 +1246,7 @@
 
   $('xmlseq').onclick = async () => {
     if (busy || !state || !plan || !plan.cuts.length || resume) return;
-    busy = true; cancel = false; setButtons();
+    busy = true; busyTitle = T('Yeni sequence oluşturuluyor'); cancel = false; setButtons();
     try {
       log(`Yeni sequence hazırlanıyor (${plan.cuts.length} kesim)...`);
       await buildAndImportXml(state.clips, plan.cuts, state.fps);
@@ -1766,21 +1768,74 @@
     } catch (e) { log('⚠ Ses çalınamadı: ' + e.message); }
   }
 
-  // Elle: secili kaynakta (kesmeden) altyazi / kufur bul
-  async function sourceJob(fn) {
+  // Kesmeden yapilan islerde (altyazi / sansur) ilerleme, isin baslatildigi sekmede de gorunsun:
+  // Kes sekmesindeki durum satirinin kopyasi + gecen sure + Durdur. Bitince sonuc ve toplam sure kalir.
+  const JOB_TICK_MS = 500;
+  // Uzun islemlerde paneli kapatan "timeline'a dokunma" katmani. busy bayragini izler; kisa islerde gorunmez.
+  const BUSY_SHOW_AFTER_MS = 700;
+  let busyTitle = '', busySince = 0;
+  function busyTick() {
+    const box = $('busy');
+    if (!busy) { busySince = 0; busyTitle = ''; box.classList.remove('show'); return; }
+    if (!busySince) busySince = Date.now();
+    const ms = Date.now() - busySince;
+    if ($('modal').classList.contains('show') || ms < BUSY_SHOW_AFTER_MS) { box.classList.remove('show'); return; }
+    const p = parseFloat($('prog').style.width) || 0;
+    $('btitle').textContent = busyTitle || T('İşlem sürüyor');
+    $('bstep').textContent = $('info').textContent.trim() || T('Hazırlanıyor...');
+    $('bwrap').classList.toggle('ind', p <= 0 || p >= 100);
+    $('bbar').style.width = p > 0 && p < 100 ? p + '%' : '';
+    $('btime').textContent = `${T('Geçen süre')}: ${fmt(ms / 1000)}`;
+    $('bstop').style.display = $('stop').style.display === 'block' ? 'block' : 'none';
+    box.classList.add('show');
+  }
+  setInterval(busyTick, 250);
+  $('bstop').onclick = () => $('stop').onclick();
+  function jobStatus(id) {
+    const el = $(id), t0 = Date.now();
+    let last = '';
+    const elapsed = () => fmt((Date.now() - t0) / 1000);
+    const stop = document.createElement('button');
+    stop.className = 'sec tiny'; stop.textContent = T('Durdur'); stop.style.marginLeft = '6px';
+    stop.onclick = () => $('stop').onclick();
+    const draw = () => {
+      const info = $('info').textContent.trim();
+      if (info) last = info;
+      el.className = 'jobstat';
+      el.textContent = `${last || T('Hazırlanıyor...')} · ${T('geçen')} ${elapsed()}`;
+      el.appendChild(stop);
+    };
+    draw();
+    const timer = setInterval(draw, JOB_TICK_MS);
+    return {
+      end(ok, msg) {
+        clearInterval(timer);
+        el.className = 'jobstat ' + (ok ? 'ok' : 'warn');
+        el.textContent = `${ok ? '✔' : '⚠'} ${msg} · ${T('toplam süre')} ${elapsed()}`;
+      }
+    };
+  }
+
+  // Elle: secili kaynakta (kesmeden) altyazi / kufur bul. fn false donerse sonuc "bulunamadi" sayilir.
+  async function sourceJob(fn, statId, okMsg, title) {
     if (busy) return;
-    busy = true; cancel = false;
+    busy = true; cancel = false; busyTitle = title || '';
     setButtons(); $('analyze').disabled = true; $('stop').style.display = 'block';
+    const js = statId ? jobStatus(statId) : null;
     try {
       const f = await fetchClips();
-      if (f) await fn(f);
-    } catch (e) { log('⚠ ' + e.message); }
-    finally {
+      if (!f) { if (js) js.end(false, T('Kaynak okunamadı, Kayıt sekmesine bak.')); return; }
+      const r = await fn(f);
+      if (js) js.end(r !== false, r === false ? T('Konuşma bulunamadı.') : (typeof r === 'string' ? r : okMsg || T('Bitti.')));
+    } catch (e) {
+      log('⚠ ' + e.message);
+      if (js) js.end(false, e.message);
+    } finally {
       busy = false; $('analyze').disabled = false; $('stop').style.display = 'none';
       $('info').textContent = ''; setButtons(); renderCensorList();
     }
   }
-  $('subonly').onclick = () => sourceJob((f) => generateSubtitles(f.clips, [], true, f.info.seqId, null, f.info.fps));
+  $('subonly').onclick = () => sourceJob((f) => generateSubtitles(f.clips, [], true, f.info.seqId, null, f.info.fps), 'substat', T('Altyazı eklendi.'), T('Altyazı üretiliyor'));
   // Zaman damgali duz metin: YouTube basligi / aciklamasi / bolumleri yazdirmak icin (panoya + dosyaya)
   const ytTime = (sec) => {
     const t = Math.max(0, Math.floor(sec)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = t % 60;
@@ -1797,7 +1852,7 @@
   }
   $('subexport').onclick = () => sourceJob(async (f) => {
     const tw = await timelineWords(f.clips, [], true, T('Altyazı'));
-    if (!tw.words.length) { log('⚠ Konuşma bulunamadı, altyazı üretilmedi.'); return; }
+    if (!tw.words.length) { log('⚠ Konuşma bulunamadı, altyazı üretilmedi.'); return false; }
     const lines = S.buildLines(tw.words, { maxChars: 110, maxDur: 15, gap: 1.2 });
     const end = lines[lines.length - 1].e;
     const text = [`# ${T('Video altyazısı')} (${T('süre')} ${ytTime(end)}) — ${T('zamanlar kesilmiş videoya göredir')}`, '']
@@ -1811,7 +1866,8 @@
     fs.writeFileSync(file, text, 'utf8');
     const ok = copyText(text);
     log(`✔ ${T('Altyazı metni çıkarıldı')} (${lines.length} ${T('satır')}): ${file}` + (ok ? ` · ${T('panoya da kopyalandı, Claude\'a yapıştırabilirsin.')}` : ''));
-  });
+    return `${T('Altyazı metni çıkarıldı')} (${lines.length} ${T('satır')})` + (ok ? ` · ${T('panoya kopyalandı')}` : '');
+  }, 'substat', null, T('Altyazı metni çıkarılıyor'));
   // Disa aktarma klasoru: varsayilan Masaustu (OneDrive'a tasinmis olsa bile gercek Masaustu), istenirse secilen klasor
   // Gercek Masaustu yolu (OneDrive'a tasinmis olabilir) panel acilisinda arka planda bulunur; paneli dondurmaz.
   let desktopCache = null;
@@ -1859,11 +1915,16 @@
     const items = await findCurses(tw, T('Sansür'));
     censorState = { seqId: f.info.seqId, fps: f.info.fps, items, tracks: f.tracks, media: [...new Set(f.clips.map((c) => c.media))], applied: false };
     log(items.length ? `${items.length} küfür bulundu. Listeyi kontrol et, sonra "Seçilenleri sansürle".` : 'Küfür bulunamadı.');
-  });
+    return items.length ? `${items.length} ${T('küfür bulundu')}` : T('Küfür bulunamadı.');
+  }, 'censstat', null, T('Küfürler aranıyor'));
   $('censapply').onclick = async () => {
     if (busy || !censorState) return;
-    busy = true; cancel = false; setButtons(); $('stop').style.display = 'block';
-    try { await applyCensor(censorState); } catch (e) { log('⚠ ' + e.message); }
+    busy = true; cancel = false; busyTitle = T('Sansür uygulanıyor'); setButtons(); $('stop').style.display = 'block';
+    const js = jobStatus('censstat');
+    try {
+      const ok = await applyCensor(censorState);
+      js.end(ok, ok ? T('Sansür uygulandı.') : T('Sansür tamamlanamadı, Kayıt sekmesine bak.'));
+    } catch (e) { log('⚠ ' + e.message); js.end(false, e.message); }
     finally { busy = false; $('stop').style.display = 'none'; $('info').textContent = ''; setButtons(); renderCensorList(); }
   };
 
@@ -2094,7 +2155,7 @@
   // ---------- diger dugmeler ----------
   $('mark').onclick = async () => {
     if (busy || !state || !plan || !plan.allCuts.length) return;
-    busy = true; setButtons();
+    busy = true; busyTitle = T('Marker ekleniyor'); setButtons();
     try {
       // onizleme: tum adaylar (onay bekleyen dolgular dahil) isaretlenir
       const cuts = plan.allCuts.map(([a, b], i) => [a, b, plan.kinds[i]]);
@@ -2322,22 +2383,7 @@
   $('toast').onclick = () => showTab('log');
   $('testsound').onclick = () => playDone(true, true);
 
-  // Premiere'nin panel rengine uyum (acik/koyu arayuz)
-  function applyTheme() {
-    try {
-      const env = JSON.parse(cep.getHostEnvironment());
-      const c = env.appSkinInfo.panelBackgroundColor.color;
-      const lum = (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) / 255, dark = lum < 0.5;
-      const sh = (d) => `rgb(${[c.red, c.green, c.blue].map((v) => Math.max(0, Math.min(255, Math.round(v + d)))).join(',')})`;
-      const st = document.documentElement.style;
-      st.setProperty('--bg', sh(0)); st.setProperty('--card', sh(dark ? 12 : -10)); st.setProperty('--input', sh(dark ? -12 : 14));
-      st.setProperty('--hover', sh(dark ? 24 : -22)); st.setProperty('--border', sh(dark ? 42 : -48));
-      st.setProperty('--fg', dark ? '#ddd' : '#1d1d1d'); st.setProperty('--muted', dark ? '#8a8a8a' : '#666');
-      st.setProperty('--info', dark ? '#7fb2ff' : '#1d4ed8'); st.setProperty('--ok', dark ? '#22c55e' : '#15803d'); st.setProperty('--warn', dark ? '#fbbf24' : '#b45309');
-    } catch (e) {}
-  }
-  try { cep.addEventListener('com.adobe.csxs.events.ThemeColorChanged', applyTheme); } catch (e) {}
-  applyTheme();
+  // Renkler index.html'deki koyu mavi temadan gelir (marka rengi); Premiere'nin panel rengi kullanilmaz.
   (async () => {
     try {
       let v;

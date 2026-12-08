@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <title>Coliez AutoCut</title>
 <style>
-  :root{--bg:#232323;--card:#2b2b2b;--input:#1a1a1a;--border:#444;--fg:#ddd;--muted:#8a8a8a;--accent:#3b82f6;--ok:#22c55e;--warn:#fbbf24;--hover:#3a3a3a;--onaccent:#fff;--info:#7fb2ff}
+  :root{--bg:#0b1428;--card:#111d38;--input:#070e1e;--border:#223459;--fg:#dce5f5;--muted:#8193b8;--accent:#2563eb;--ok:#22c55e;--warn:#fbbf24;--hover:#1a2a4f;--onaccent:#fff;--info:#7fb2ff;--brand:#0f2a6b}
   *{box-sizing:border-box}
   html{overflow-y:auto}
   body{margin:0;padding:10px 12px 0;background:var(--bg);color:var(--fg);font:12px/1.45 system-ui,Segoe UI,sans-serif}
-  h1{font-size:14px;margin:0;display:flex;align-items:center;gap:8px}
+  h1{font-size:14px;margin:-10px -12px 0;padding:9px 12px;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,var(--brand),var(--bg));border-bottom:1px solid var(--border)}
   h1 small{color:var(--muted);font-weight:400}
   .badge{margin-left:auto;font-size:10px;padding:2px 7px;border-radius:10px;background:var(--hover);color:var(--muted)}
   .badge.ok{background:#14532d;color:#bbf7d0}.badge.bad{background:#7f1d1d;color:#fecaca}
@@ -63,6 +63,9 @@
   .cardmini.gain b{color:var(--ok)}
   canvas{width:100%;height:64px;background:var(--input);border:1px solid var(--border);border-radius:4px;margin-top:8px;display:block}
   #info{margin-top:6px;color:var(--info);min-height:16px}
+  .jobstat{margin-top:6px;padding:6px 8px;border-radius:4px;background:var(--input);color:var(--info);font-size:11px;line-height:1.4}
+  .jobstat:empty{display:none}
+  .jobstat.ok{color:var(--ok)} .jobstat.warn{color:var(--warn)}
   #summary{margin-top:2px;color:var(--ok)}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}.two button{margin-top:6px}
   details{margin-top:8px;border:1px solid var(--border);border-radius:5px;padding:4px 8px}
@@ -96,7 +99,7 @@
   @keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
   .steps{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
   .st{font-size:11px;padding:2px 6px;border-radius:10px;background:var(--hover);color:var(--muted)}
-  .st.cur{background:#1d4ed8;color:#fff}.st.done{background:#14532d;color:#bbf7d0}
+  .st.cur{background:var(--accent);color:#fff}.st.done{background:#14532d;color:#bbf7d0}
   .ml{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px solid var(--border);font-size:12px}
   .ml span{color:var(--muted)}.ml b{text-align:right}
   .ml.big b{color:var(--ok);font-size:14px}
@@ -104,6 +107,16 @@
   .msep{height:8px}
   .mpath{margin-top:6px;color:var(--info);font-size:11px;word-break:break-all}
   .mbtns{display:flex;gap:6px;margin-top:10px}.mbtns button{margin-top:0}
+  .lockwarn{margin:0 0 8px;padding:6px 8px;border-left:3px solid var(--warn);background:rgba(251,191,36,.08);color:var(--warn);font-size:11px;line-height:1.4}
+
+  /* islem surerken paneli kilitleyen katman */
+  #busy{position:fixed;inset:0;background:rgba(5,10,22,.82);display:none;align-items:center;justify-content:center;z-index:40}
+  #busy.show{display:flex}
+  #busy .card{width:90%}
+  #bstep{color:var(--info);font-size:12px;min-height:17px;margin-bottom:6px;word-break:break-word}
+  #btime{font-size:11px;color:var(--muted);margin-bottom:8px}
+  #bwrap.ind #bbar{width:35%;animation:slide 1.3s ease-in-out infinite}
+  #bbar{height:100%;width:0;background:var(--accent);transition:width .3s}
 
   /* sade gorunum: ayrintilar katlanir bolumlerde */
   .iconbtn{flex:none;width:22px;height:22px;margin:0;padding:0;border-radius:50%;background:var(--hover);color:var(--fg);font-size:13px;font-weight:400;line-height:22px}
@@ -118,7 +131,7 @@
 </style>
 </head>
 <body>
-  <h1>Coliez AutoCut <small>v1.0.5</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1>Coliez AutoCut <small>v1.0.6</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -234,6 +247,7 @@
       <button id="subonly" class="sec">Sadece altyazı üret (seçili kaynak, kesmeden)</button>
       <button id="subexport" class="sec">📋 Altyazıyı dışarı çıkar (başlık / açıklama yazdırmak için)</button>
       <div class="row" style="margin-top:6px"><label>Kayıt yeri: <b id="subexportdir">Masaüstü</b></label><button id="subexportpick" class="sec tiny">📁 Seç</button><button id="subexportdesk" class="sec tiny">Masaüstü</button></div>
+      <div id="substat" class="jobstat"></div>
     </div>
     <details><summary>🎨 Görünüm</summary>
       <div id="subopts">
@@ -278,6 +292,7 @@
       <h3>Bul ve sansürle (şu anki timeline)</h3>
       <div class="hint">Kaynak: Kes sekmesindeki "Neyi analiz edeyim?" seçimi. Önce bul, listeyi dinleyip kontrol et, sonra uygula.</div>
       <div class="two"><button id="censfind" class="sec">🔍 Küfürleri bul</button><button id="censapply" disabled>🦆 Seçilenleri sansürle</button></div>
+      <div id="censstat" class="jobstat"></div>
       <div id="censinfo" class="hint"></div>
       <div id="censlist" style="max-height:220px;overflow:auto;font-family:Consolas,monospace;font-size:11px"></div>
     </div>
@@ -338,12 +353,23 @@
     <div class="card">
       <div id="mtitle" class="mt"></div>
       <div id="mbarwrap" class="mbarwrap"><div id="mbar"></div></div>
+      <div id="mlock" class="lockwarn">Bitene kadar Premiere'de timeline'a ve sequence'e dokunma. Araya giren düzenleme kesimleri kaydırabilir.</div>
       <div id="mbody"></div>
       <div class="mbtns">
         <button id="mstop" class="stop" style="display:none">Durdur</button>
         <button id="mreport" class="sec" style="display:none">Raporu aç</button>
         <button id="mclose" class="sec" style="display:none">Kapat</button>
       </div>
+    </div>
+  </div>
+  <div id="busy">
+    <div class="card">
+      <div id="btitle" class="mt"></div>
+      <div id="bwrap" class="mbarwrap"><div id="bbar"></div></div>
+      <div id="bstep"></div>
+      <div id="btime"></div>
+      <div class="lockwarn">Bitene kadar Premiere'de timeline'a ve sequence'e dokunma. Araya giren düzenleme sonucu bozabilir.</div>
+      <div class="mbtns"><button id="bstop" class="stop" style="display:block">Durdur</button></div>
     </div>
   </div>
   <script src="js/boot.js"></script>
