@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.0.6';
+  const VERSION = '1.1.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -152,7 +152,7 @@
   const SETTINGS_VER = 2;
   const FIELDS = ['src', 'testwin', 'auto', 'db', 'mind', 'pad', 'minsp', 'astream', 'backup', 'ripple',
     'method', 'localthr', 'usecache', 'fill', 'fillmode', 'breath', 'fillmin', 'fillsens', 'keephmm', 'fillreview', 'fillauto', 'fade', 'fadef', 'donesound', 'donevol',
-    'subs', 'submodel', 'sublang', 'submax', 'submask', 'substyle', 'subcolor', 'subsize', 'protect', 'protpad',
+    'subs', 'submodel', 'sublang', 'submax', 'submask', 'substyle', 'subcolor', 'subsize', 'subpreset', 'subpos', 'subedit', 'protect', 'protpad',
     'cens', 'censinsult', 'censreview', 'censmute', 'censduck', 'censmark', 'censpad'];
   function saveSettings() {
     try {
@@ -1570,12 +1570,17 @@
   // Kufurler her zaman; hakaretler sadece "Hakaretleri de sansurle" acikken
   const curseRules = () => S.parseRules(loadCurses() + ($('censinsult').checked ? '\n' + loadInsults() : ''));
 
-  async function generateSubtitles(clips, cuts, ripple, seqId, wordsIn, fps) {
+  // edit: kullanici satirlari eklemeden once duzenler (sadece 'Sadece altyazi uret'te)
+  async function generateSubtitles(clips, cuts, ripple, seqId, wordsIn, fps, edit) {
     const words = wordsIn || (await timelineWords(clips, cuts, ripple, T('Altyazı'))).words;
     if (!words.length) { log('⚠ Konuşma bulunamadı, altyazı üretilmedi.'); return false; }
     const flags = $('submask').checked ? S.findProfane(words, curseRules()) : null;
     const idx = new Map(words.map((w, i) => [w, i]));
-    const lines = S.buildLines(words, { maxChars: Math.round(num('submax', 38, 10)), mask: flags ? (w) => flags[idx.get(w)] : null });
+    let lines = S.buildLines(words, { maxChars: Math.round(num('submax', 38, 10)), mask: flags ? (w) => flags[idx.get(w)] : null });
+    if (edit && window.ACEDIT) {
+      lines = await window.ACEDIT(lines);
+      if (!lines) { log('ℹ ' + T('Altyazı eklenmedi (düzenleme iptal edildi).')); return T('İptal edildi.'); }
+    }
     const st = stamp(), style = $('substyle').value;
     const items = D.tidySubtitles(lines);
     const file = path.join(outDir(), `altyazi_${st}.srt`);
@@ -1603,7 +1608,7 @@
     const dur = Math.max(1, (endAt > 0 ? endAt : lines[lines.length - 1].e) + 0.5);
     const W = Math.round(fmtInfo.w / 2) * 2, H = Math.round(fmtInfo.h / 2) * 2; // qtrle cift boyut ister
     const ass = path.join(outDir(), `altyazi_vurgulu_${st}.ass`);
-    fs.writeFileSync(ass, S.buildAss(lines, { w: W, h: H, color: $('subcolor').value, size: parseFloat($('subsize').value) || 1 }), 'utf8');
+    fs.writeFileSync(ass, S.buildAss(lines, { w: W, h: H, color: $('subcolor').value, size: parseFloat($('subsize').value) || 1, preset: $('subpreset').value, pos: $('subpos').value }), 'utf8');
     const mov = path.join(outDir(), `altyazi_vurgulu_${st}.mov`);
     log(`${T('Vurgulu altyazı katmanı çiziliyor')} (${W}x${H}, ${fmt(dur)})...`);
     // ass filtresi Windows yolundaki ':' ve ters boluyle sorun cikarir: calisma klasoru ayarlanip goreli ad verilir
@@ -1817,14 +1822,15 @@
   }
 
   // Elle: secili kaynakta (kesmeden) altyazi / kufur bul. fn false donerse sonuc "bulunamadi" sayilir.
-  async function sourceJob(fn, statId, okMsg, title) {
+  // noFetch: kaynak klipleri okunmaz (fn(null)); Araclar sekmesindeki timeline islemleri icin
+  async function sourceJob(fn, statId, okMsg, title, noFetch) {
     if (busy) return;
     busy = true; cancel = false; busyTitle = title || '';
     setButtons(); $('analyze').disabled = true; $('stop').style.display = 'block';
     const js = statId ? jobStatus(statId) : null;
     try {
-      const f = await fetchClips();
-      if (!f) { if (js) js.end(false, T('Kaynak okunamadı, Kayıt sekmesine bak.')); return; }
+      const f = noFetch ? null : await fetchClips();
+      if (!f && !noFetch) { if (js) js.end(false, T('Kaynak okunamadı, Kayıt sekmesine bak.')); return; }
       const r = await fn(f);
       if (js) js.end(r !== false, r === false ? T('Konuşma bulunamadı.') : (typeof r === 'string' ? r : okMsg || T('Bitti.')));
     } catch (e) {
@@ -1835,7 +1841,7 @@
       $('info').textContent = ''; setButtons(); renderCensorList();
     }
   }
-  $('subonly').onclick = () => sourceJob((f) => generateSubtitles(f.clips, [], true, f.info.seqId, null, f.info.fps), 'substat', T('Altyazı eklendi.'), T('Altyazı üretiliyor'));
+  $('subonly').onclick = () => sourceJob((f) => generateSubtitles(f.clips, [], true, f.info.seqId, null, f.info.fps, $('subedit').checked), 'substat', T('Altyazı eklendi.'), T('Altyazı üretiliyor'));
   // Zaman damgali duz metin: YouTube basligi / aciklamasi / bolumleri yazdirmak icin (panoya + dosyaya)
   const ytTime = (sec) => {
     const t = Math.max(0, Math.floor(sec)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = t % 60;
@@ -2404,6 +2410,15 @@
 
   // host.jsx her panel acilisinda diskten yeniden yuklenir: guncellemeden sonra Premiere'i kapatip acmak gerekmez
   evalJSX('$.evalFile(' + JSON.stringify(path.join(extDir(), 'jsx', 'host.jsx').replace(/\\/g, '/')) + ')');
+  evalJSX('$.evalFile(' + JSON.stringify(path.join(extDir(), 'jsx', 'tools.jsx').replace(/\\/g, '/')) + ')');
+
+  // Araclar sekmesi (js/tools.js) bu yardimcilari kullanir
+  window.ACF = {
+    $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
+    evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
+    generateSubtitles, styledSubtitles, D, S, WIN,
+    isBusy: () => busy, isCancelled: () => cancel
+  };
 
   loadSettings();
   updateUi();

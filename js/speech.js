@@ -213,36 +213,83 @@
   };
   const assText = (t) => String(t).replace(/[{}]/g, '').replace(new RegExp('\\' + BS, 'g'), '/');
 
-  // lines: buildLines ciktisi (timeline zamani, words ile). o: {w, h, font, color, size}
-  // Her satir beyaz, kalin, siyah kenarli; o an soylenen kelime renkli. Satir yumusak buyuyerek belirir.
+  // Hazir altyazi stilleri. hi: aktif kelime vurgusu (color | glow | none), pop: belirme (line | word | none),
+  // chunk: satiri en fazla N kelimelik parcalara boler (1 = tek kelime), box: yari saydam kutu, pos: varsayilan konum
+  const ASS_PRESETS = {
+    klasik: { font: 'Segoe UI Black', size: 1, hi: 'color', pop: 'line', outline: 1 },
+    oyun: { font: 'Impact', size: 1.12, upper: true, hi: 'color', pop: 'word', outline: 1.7 },
+    tiktok: { font: 'Arial Black', size: 1.08, upper: true, hi: 'color', pop: 'word', outline: 1.3, chunk: 3, pos: 'orta' },
+    kutu: { font: 'Segoe UI Semibold', size: 0.9, hi: 'color', pop: 'none', box: true },
+    neon: { font: 'Segoe UI Black', size: 1, hi: 'glow', pop: 'line', outline: 1 },
+    sade: { font: 'Segoe UI Semibold', size: 0.85, hi: 'none', pop: 'none', outline: 0.6 },
+    tek: { font: 'Arial Black', size: 1.5, upper: true, hi: 'none', pop: 'word', chunk: 1, outline: 1.5, pos: 'orta' }
+  };
+  const trUpper = (t) => String(t).toLocaleUpperCase('tr');
+  // satiri kelime gruplarina bol (TikTok tarzi 2-3 kelime / tek kelime)
+  function chunkLines(lines, n) {
+    if (!n) return lines;
+    const out = [];
+    for (const l of lines) {
+      const ws = l.words && l.words.length ? l.words : [{ s: l.s, e: l.e, text: l.text }];
+      for (let i = 0; i < ws.length; i += n) {
+        const part = ws.slice(i, i + n), last = i + n >= ws.length;
+        out.push({ s: i === 0 ? l.s : part[0].s, e: last ? l.e : ws[i + n].s, text: part.map((w) => w.text).join(' '), words: part });
+      }
+    }
+    return out;
+  }
+
+  // lines: buildLines ciktisi (timeline zamani, words ile). o: {w, h, font, color, size, preset, pos}
   function buildAss(lines, o) {
+    const P = Object.assign({}, ASS_PRESETS.klasik, ASS_PRESETS[o.preset] || {});
     const W = Math.round(o.w || 1920), H = Math.round(o.h || 1080);
     const short = Math.min(W, H);
-    const size = Math.round((o.size || 1) * (H > W ? 0.075 * W : 0.062 * H));
-    const outline = Math.max(2, Math.round(short * 0.0045)), shadow = Math.max(1, Math.round(short * 0.002));
+    const size = Math.round((o.size || 1) * P.size * (H > W ? 0.075 * W : 0.062 * H));
+    const outline = P.box ? Math.max(4, Math.round(size * 0.22)) : Math.max(1, Math.round(short * 0.0045 * (P.outline || 1)));
+    const shadow = P.box ? 0 : Math.max(1, Math.round(short * 0.002));
     const hi = assColor(o.color);
-    const font = assText(o.font || 'Segoe UI Black');
+    const font = assText(o.font || P.font);
+    const pos = !o.pos || o.pos === 'auto' ? P.pos || 'alt' : o.pos;
+    const align = pos === 'ust' ? 8 : pos === 'orta' ? 5 : 2;
+    const marginV = pos === 'orta' ? (H > W ? Math.round(H * 0.18) : 0) : Math.round(H * (pos === 'ust' ? 0.06 : 0.085));
+    const outCol = P.box ? '&H60000000' : '&H00000000', backCol = P.box ? '&H60000000' : '&H64000000';
     const head = [
       '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
       '[V4+ Styles]',
       'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-      `Style: Coliez,${font},${size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${outline},${shadow},2,${Math.round(W * 0.06)},${Math.round(W * 0.06)},${Math.round(H * 0.085)},1`,
+      `Style: Coliez,${font},${size},&H00FFFFFF,&H00FFFFFF,${outCol},${backCol},-1,0,0,0,100,100,0,0,${P.box ? 3 : 1},${outline},${shadow},${align},${Math.round(W * 0.06)},${Math.round(W * 0.06)},${marginV},1`,
       '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
     ];
     const ev = [];
     const POP = BS + 'fscx88' + BS + 'fscy88' + BS + 't(0,140,' + BS + 'fscx100' + BS + 'fscy100)';
-    for (const l of lines) {
+    const WPOP = BS + 'fscx118' + BS + 'fscy118' + BS + 't(0,110,' + BS + 'fscx100' + BS + 'fscy100)';
+    const show = (t) => assText(P.upper ? trUpper(t) : t);
+    const mark = (t) => {
+      let on = '', off = '';
+      if (P.hi === 'color') { on += `${BS}1c${hi}&`; off += `${BS}1c&H00FFFFFF&`; }
+      if (P.hi === 'glow') { on += `${BS}1c${hi}&${BS}3c${hi}&${BS}blur4`; off += `${BS}1c&H00FFFFFF&${BS}3c&H00000000&${BS}blur0`; }
+      if (P.pop === 'word') { on += WPOP; off += `${BS}fscx100${BS}fscy100`; }
+      return on ? `{${on}}${show(t)}{${off}}` : show(t);
+    };
+    const src = chunkLines(lines, P.chunk);
+    for (const l of src) {
       const ws = l.words && l.words.length ? l.words : [{ s: l.s, e: l.e, text: l.text }];
+      // vurgu ve kelime animasyonu yoksa satir tek olay
+      if (P.hi === 'none' && P.pop !== 'word') {
+        const tags = BS + 'fad(70,90)' + (P.pop === 'line' ? POP : '');
+        ev.push(`Dialogue: 0,${assTime(l.s)},${assTime(l.e)},Coliez,,0,0,0,,{${tags}}${ws.map((w) => show(w.text)).join(' ')}`);
+        continue;
+      }
       // kelime i vurgulu: [kelime i baslangici, sonraki kelime baslangici) - satir basi/sonu satirin kendi zamanlarina uzar
       for (let i = 0; i < ws.length; i++) {
         const a = i === 0 ? l.s : ws[i].s;
         const b = i + 1 < ws.length ? ws[i + 1].s : l.e;
         if (b - a < 0.01) continue;
-        const txt = ws.map((w, j) => (j === i ? `{${BS}1c${hi}&}${assText(w.text)}{${BS}1c&H00FFFFFF&}` : assText(w.text))).join(' ');
+        const txt = ws.map((w, j) => (j === i ? mark(w.text) : show(w.text))).join(' ');
         let tags = '';
         const first = i === 0, last = i === ws.length - 1;
         if (first || last) tags += BS + `fad(${first ? 70 : 0},${last ? 90 : 0})`;
-        if (first) tags += POP;
+        if (first && P.pop === 'line') tags += POP;
         ev.push(`Dialogue: 0,${assTime(a)},${assTime(b)},Coliez,,0,0,0,,${tags ? '{' + tags + '}' : ''}${txt}`);
       }
     }
@@ -364,7 +411,7 @@
     return out;
   }
 
-  const api = { buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange };
+  const api = { ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange };
   root.ACSPEECH = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

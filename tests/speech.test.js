@@ -181,3 +181,20 @@ test('hakaret listesi kapaliyken hakaretler sansurlenmez', () => {
   const r = S.parseRules(S.DEFAULT_LIST);
   for (const w of ['salak', 'aptal', 'gerizekalı', 'mal', 'şerefsiz', 'bok']) assert.equal(S.isProfane(w, r), false, w);
 });
+
+test('buildAss presets: tek kelime, kutu, sade, konum', () => {
+  const words = [{ s: 0, e: 0.4, text: 'merhaba' }, { s: 0.5, e: 0.9, text: 'ilk' }, { s: 1, e: 1.5, text: 'video' }];
+  const lines = [{ s: 0, e: 1.6, text: 'merhaba ilk video', words }];
+  const dlg = (a) => a.split('\r\n').filter((l) => l.startsWith('Dialogue:'));
+  const tek = S.buildAss(lines, { w: 1080, h: 1920, preset: 'tek' });
+  assert.strictEqual(dlg(tek).length, 3);
+  assert.ok(dlg(tek)[1].includes('}İLK{'), dlg(tek)[1]);
+  assert.match(tek, /Style: Coliez,Arial Black,[^\r]*,1,\d+,\d+,5,/);
+  const kutu = S.buildAss(lines, { w: 1920, h: 1080, preset: 'kutu', pos: 'ust' });
+  assert.match(kutu, /,3,\d+,0,8,/);
+  const sade = S.buildAss(lines, { w: 1920, h: 1080, preset: 'sade' });
+  assert.strictEqual(dlg(sade).length, 1);
+  const klasik = S.buildAss(lines, { w: 1920, h: 1080, color: '#ff0000' });
+  assert.strictEqual(dlg(klasik).length, 3);
+  assert.ok(dlg(klasik)[0].toUpperCase().includes('&H000000FF&'));
+});

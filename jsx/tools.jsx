@@ -1,0 +1,339 @@
+// Coliez AutoCut - Araclar sekmesi (ExtendScript, ES3). host.jsx'ten sonra yuklenir ve onun yardimcilarini kullanir
+// (tc, razorCtx, isLocked, mkTime, ticksOf, esc, findItemByPath, lowerBound).
+
+function toolSeq(seqId) {
+  var seq = app.project.activeSequence;
+  if (!seq) throw new Error("Aktif sequence yok.");
+  if (seqId && seq.sequenceID !== seqId) throw new Error("Aktif sequence degisti.");
+  return seq;
+}
+
+// Oynatma kafasi ve In/Out (sn). Donus JSON
+function toolSeqInfo() {
+  try {
+    var seq = toolSeq(null), fps = 254016000000 / Number(seq.timebase), inn = -1, out = -1, ph = 0, w = 1920, h = 1080;
+    try { ph = Number(seq.getPlayerPosition().seconds); } catch (e0) {}
+    try { inn = Number(seq.getInPointAsTime().seconds); out = Number(seq.getOutPointAsTime().seconds); } catch (e1) {}
+    try { w = Number(seq.frameSizeHorizontal) || 1920; h = Number(seq.frameSizeVertical) || 1080; } catch (e2) {}
+    return '{"seqId":"' + esc(seq.sequenceID) + '","name":"' + esc(seq.name) + '","fps":' + fps + ',"playhead":' + ph +
+      ',"in":' + inn + ',"out":' + out + ',"end":' + (Number(seq.end) / 254016000000) + ',"w":' + w + ',"h":' + h +
+      ',"vtracks":' + seq.videoTracks.numTracks + ',"atracks":' + seq.audioTracks.numTracks + '}';
+  } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
+}
+
+// ---------- markerlar ----------
+// plan: {seqId, items:[{s, e, name, comment}], color (0-7)}
+function toolMarkers(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), i, n = 0;
+    for (i = 0; i < plan.items.length; i++) {
+      var it = plan.items[i], m = seq.markers.createMarker(it.s);
+      m.name = it.name || "";
+      if (it.comment) m.comments = it.comment;
+      if (it.e > it.s) { try { m.end = it.e; } catch (e1) {} }
+      try { m.setColorByIndex(plan.color || 0); } catch (e2) {}
+      n++;
+    }
+    return "OK|" + n;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// ---------- Motion (Olcek / Konum) ----------
+function motionOf(clip) {
+  var comps = clip.components, i;
+  for (i = 0; i < comps.numItems; i++) {
+    var mn = "";
+    try { mn = String(comps[i].matchName); } catch (e0) {}
+    if (mn === "AE.ADBE Motion") return comps[i];
+  }
+  return comps.numItems > 1 ? comps[1] : null; // 0: Opacity, 1: Motion (eski surumler)
+}
+function motionProps(clip) {
+  var m = motionOf(clip);
+  if (!m || m.properties.numItems < 2) return null;
+  return { pos: m.properties[0], scale: m.properties[1] };
+}
+// Konum degeri normalize (0..1) mi piksel mi: ikisini de destekle
+function setPosX(pos, x01, w) {
+  try {
+    var v = pos.getValue();
+    var norm = v && v.length === 2 && v[0] <= 2 && v[1] <= 2;
+    pos.setValue(norm ? [x01, v[1]] : [x01 * w, v[1]], 1);
+  } catch (e) {}
+}
+function focusPos(pos, fx, fy, z) {
+  // odak noktasi (0..1) yakinlasirken ekranda ayni yerde kalsin: konum = merkez + (merkez - odak) * (z - 1)
+  try {
+    var v = pos.getValue(), norm = v && v.length === 2 && v[0] <= 2 && v[1] <= 2;
+    var x = 0.5 + (0.5 - fx) * (z - 1), y = 0.5 + (0.5 - fy) * (z - 1);
+    if (norm) return [x, y];
+    var seq = app.project.activeSequence;
+    return [x * Number(seq.frameSizeHorizontal), y * Number(seq.frameSizeVertical)];
+  } catch (e) { return null; }
+}
+
+function clipsInRange(track, a, b) {
+  var out = [], cl = track.clips, i;
+  for (i = 0; i < cl.numItems; i++) {
+    var c = cl[i];
+    if (c.end.seconds <= a + 0.001 || c.start.seconds >= b - 0.001) continue;
+    out.push(c);
+  }
+  return out;
+}
+
+// Atlamali zoom: araliktaki kliplerin bir atlayarak (2., 4., ...) olcegini sabit z yapar (jump cut hissi)
+// plan: {seqId, track (0 tabanli V), a, b, zoom (yuzde, orn 115), fx, fy}
+function toolZoomJump(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), tr = seq.videoTracks[plan.track];
+    if (!tr) return "ERR|Video track yok.";
+    if (isLocked(tr)) return "ERR|Video track kilitli.";
+    var cl = clipsInRange(tr, plan.a, plan.b), i, n = 0, z = plan.zoom / 100;
+    for (i = 1; i < cl.length; i += 2) {
+      var p = motionProps(cl[i]);
+      if (!p) continue;
+      if (p.scale.isTimeVarying()) continue; // kullanicinin kendi animasyonuna dokunma
+      var base = 100;
+      try { base = Number(p.scale.getValue()) || 100; } catch (e0) {}
+      p.scale.setValue(base * z, 1);
+      var fp = focusPos(p.pos, plan.fx, plan.fy, z);
+      if (fp && !p.pos.isTimeVarying()) { try { p.pos.setValue(fp, 1); } catch (e1) {} }
+      n++;
+    }
+    return "OK|" + n + "|" + cl.length;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// Anahtar kareli zoom: her an icin olcek 100 -> z (giris), bekle, z -> 100 (cikis). Zamanlar timeline sn.
+// plan: {seqId, track, moments:[{s,e}], zoom, inDur, outDur, fx, fy}
+function toolZoomKeys(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), tr = seq.videoTracks[plan.track];
+    if (!tr) return "ERR|Video track yok.";
+    if (isLocked(tr)) return "ERR|Video track kilitli.";
+    var i, n = 0, skipped = 0, z = plan.zoom / 100;
+    for (i = 0; i < plan.moments.length; i++) {
+      var m = plan.moments[i], cl = clipsInRange(tr, m.s, m.s + 0.01);
+      if (!cl.length) { skipped++; continue; }
+      var c = cl[0], p = motionProps(c);
+      if (!p) { skipped++; continue; }
+      var st = c.start.seconds, en = c.end.seconds, ip = c.inPoint.seconds;
+      var A = Math.max(st, m.s - plan.inDur), B = Math.min(en, m.e + plan.outDur);
+      if (B - A < plan.inDur + 0.1) { skipped++; continue; }
+      var base = 100;
+      if (!p.scale.isTimeVarying()) {
+        try { base = Number(p.scale.getValue()) || 100; } catch (e0) {}
+        p.scale.setTimeVarying(true);
+      } else {
+        try { base = Number(p.scale.getValueAtTime(mkTime(ip + (A - st)))) || 100; } catch (e1) {}
+      }
+      var keys = [[A, base], [Math.min(B, A + plan.inDur), base * z], [Math.max(A + plan.inDur, B - plan.outDur), base * z], [B, base]], k;
+      for (k = 0; k < keys.length; k++) {
+        var mt = mkTime(ip + (keys[k][0] - st));
+        p.scale.addKey(mt);
+        p.scale.setValueAtKey(mt, keys[k][1], k === keys.length - 1 ? 1 : 0);
+        try { p.scale.setInterpolationTypeAtKey(mt, 5, 0); } catch (e2) {} // 5: Bezier (yumusak)
+      }
+      n++;
+    }
+    return "OK|" + n + "|" + skipped;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// Zoomlari temizle: araliktaki kliplerde olcek anahtar karelerini siler, olcegi 100, konumu merkeze alir
+// plan: {seqId, track, a, b}
+function toolZoomClear(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), tr = seq.videoTracks[plan.track];
+    if (!tr) return "ERR|Video track yok.";
+    var cl = clipsInRange(tr, plan.a, plan.b), i, n = 0;
+    for (i = 0; i < cl.length; i++) {
+      var p = motionProps(cl[i]);
+      if (!p) continue;
+      try { if (p.scale.isTimeVarying()) p.scale.setTimeVarying(false); p.scale.setValue(100, 1); n++; } catch (e0) {}
+      try { var fp = focusPos(p.pos, 0.5, 0.5, 1); if (fp && !p.pos.isTimeVarying()) p.pos.setValue(fp, 1); } catch (e1) {}
+    }
+    return "OK|" + n;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// ---------- alt sequence (In/Out araligindan) ----------
+// plan: {seqId, s, e, name}. Donus: OK|ad|id
+function toolSubseq(plan) {
+  try {
+    var seq = toolSeq(plan.seqId);
+    var oldIn = null, oldOut = null;
+    try { oldIn = seq.getInPointAsTime().seconds; oldOut = seq.getOutPointAsTime().seconds; } catch (e0) {}
+    seq.setInPoint(plan.s); seq.setOutPoint(plan.e);
+    var ns = seq.createSubsequence(false);
+    try { if (oldIn !== null) { seq.setInPoint(oldIn); seq.setOutPoint(oldOut); } } catch (e1) {}
+    if (!ns) return "ERR|Alt sequence olusturulamadi.";
+    try { ns.name = plan.name; } catch (e2) {}
+    return "OK|" + ns.name + "|" + ns.sequenceID;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// ---------- Shorts / dikey (9:16) ----------
+// plan: {seqId, w, h, fx, useInOut, name}. Aktif sequence'in kopyasini (ya da In/Out araligini) yeni boyuta tasir,
+// tum video kliplerini yeni kareyi dolduracak sekilde buyutur ve odak noktasina gore yatayda kaydirir.
+function toolShorts(plan) {
+  try {
+    var seq = toolSeq(plan.seqId);
+    var ow = Number(seq.frameSizeHorizontal), oh = Number(seq.frameSizeVertical);
+    var ns = null, oldIn = null, oldOut = null;
+    try { oldIn = seq.getInPointAsTime().seconds; oldOut = seq.getOutPointAsTime().seconds; } catch (e0) {}
+    if (!plan.useInOut) { seq.setInPoint(0); seq.setOutPoint(Number(seq.end) / 254016000000); }
+    ns = seq.createSubsequence(true);
+    try { if (oldIn !== null) { seq.setInPoint(oldIn); seq.setOutPoint(oldOut); } } catch (e1) {}
+    if (!ns) return "ERR|Kopya sequence olusturulamadi.";
+    try { ns.name = plan.name; } catch (e2) {}
+    var st = ns.getSettings();
+    st.videoFrameWidth = plan.w; st.videoFrameHeight = plan.h;
+    ns.setSettings(st);
+    var k = Math.max(plan.w / ow, plan.h / oh);
+    var imgW = (ow * k) / plan.w, lim = Math.max(0, (imgW - 1) / 2);
+    var dx = Math.max(-lim, Math.min(lim, (0.5 - plan.fx) * imgW));
+    var t, i, n = 0, vt = ns.videoTracks;
+    for (t = 0; t < vt.numTracks; t++) {
+      var cl = vt[t].clips;
+      for (i = 0; i < cl.numItems; i++) {
+        var p = motionProps(cl[i]);
+        if (!p || p.scale.isTimeVarying()) continue;
+        var base = 100;
+        try { base = Number(p.scale.getValue()) || 100; } catch (e3) {}
+        p.scale.setValue(base * k, 1);
+        if (!p.pos.isTimeVarying()) setPosX(p.pos, 0.5 + dx, plan.w);
+        n++;
+      }
+    }
+    try { app.project.openSequence(ns.sequenceID); } catch (e4) {}
+    return "OK|" + ns.name + "|" + n;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// ---------- kamera gecisi ----------
+// plan: {seqId, fps, cams:[vIdx...], wide: vIdx | -1, segs:[{s,e,cam}]}  cam: cams indeksi, -1 genis aci
+// Kamera track'lerini gecis noktalarindan keser, her parcada sadece secilen kamerayi acik birakir.
+function toolCamera(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), fps = plan.fps, i, k, t;
+    var tracks = plan.cams.slice(0);
+    if (plan.wide >= 0) tracks.push(plan.wide);
+    for (k = 0; k < tracks.length; k++) {
+      if (!seq.videoTracks[tracks[k]]) return "ERR|V" + (tracks[k] + 1) + " yok.";
+      if (isLocked(seq.videoTracks[tracks[k]])) return "ERR|V" + (tracks[k] + 1) + " kilitli.";
+    }
+    app.enableQE();
+    var qs = qe.project.getActiveSequence(), rc = razorCtx(seq, fps), cuts = 0;
+    try {
+      for (k = 0; k < tracks.length; k++) {
+        var qt = qs.getVideoTrackAt(tracks[k]);
+        for (i = 1; i < plan.segs.length; i++) {
+          if (needsRazor(seq.videoTracks[tracks[k]], plan.segs[i].s, 0.5 / fps)) { qt.razor(tc(plan.segs[i].s, fps, rc.df)); cuts++; }
+        }
+      }
+    } finally { rc.restore(); }
+    var on = 0, off = 0;
+    for (k = 0; k < tracks.length; k++) {
+      var want = k < plan.cams.length ? k : -1, cl = seq.videoTracks[tracks[k]].clips, j = 0;
+      for (i = 0; i < cl.numItems; i++) {
+        var c = cl[i], mid = (c.start.seconds + c.end.seconds) / 2;
+        while (j < plan.segs.length - 1 && plan.segs[j].e <= mid) j++;
+        if (j > 0 && plan.segs[j].s > mid) j--;
+        var seg = plan.segs[j];
+        if (!seg || mid < seg.s || mid >= seg.e + 0.001) continue;
+        var show = seg.cam === want;
+        c.disabled = !show;
+        if (show) on++; else off++;
+      }
+    }
+    return "OK|" + cuts + "|" + on + "|" + off;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// ---------- video gecisleri ----------
+// plan: {seqId, fps, track, frames, names:[...]} - V track'indeki her bitisik kesim noktasina gecis ekler
+function toolTransitions(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), tr = seq.videoTracks[plan.track];
+    if (!tr) return "ERR|Video track yok.";
+    if (isLocked(tr)) return "ERR|Video track kilitli.";
+    app.enableQE();
+    var trans = null, i;
+    for (i = 0; i < plan.names.length && !trans; i++) {
+      try { trans = qe.project.getVideoTransitionByName(plan.names[i]); } catch (e0) {}
+    }
+    if (!trans) return "ERR|Gecis bulunamadi: " + plan.names[0];
+    var qt = qe.project.getActiveSequence().getVideoTrackAt(plan.track), dur = tcFrames(plan.frames, plan.fps);
+    var cl = tr.clips, tol = 1 / plan.fps, joints = [];
+    for (i = 1; i < cl.numItems; i++) {
+      if (Math.abs(cl[i].start.seconds - cl[i - 1].end.seconds) < tol) joints.push(cl[i].start.seconds);
+    }
+    var added = 0, failed = 0, n, k;
+    var qstarts = [];
+    for (n = 0; n < qt.numItems; n++) { var s0 = -1; try { s0 = qt.getItemAt(n).start.secs; } catch (e1) {} qstarts.push(s0); }
+    for (i = joints.length - 1; i >= 0; i--) {
+      var qi = -1;
+      for (k = 0; k < qstarts.length; k++) { if (Math.abs(qstarts[k] - joints[i]) < tol / 2) { qi = k; break; } }
+      if (qi < 0) { failed++; continue; }
+      try { qt.getItemAt(qi).addTransition(trans, true, dur); added++; } catch (e2) { failed++; }
+    }
+    return "OK|" + added + "|" + failed;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// ---------- kutuphaneden oynatma kafasina ----------
+function libBin() {
+  var root = app.project.rootItem, i, name = "Coliez Kutuphane";
+  for (i = 0; i < root.children.numItems; i++) {
+    if (root.children[i].type === ProjectItemType.BIN && root.children[i].name === name) return root.children[i];
+  }
+  return root.createBin(name);
+}
+// plan: {seqId, path, kind: "audio" | "video", dur}. Oynatma kafasinda bos bir track'e koyar (yoksa yeni track ekler)
+function toolPlace(plan) {
+  try {
+    var seq = toolSeq(plan.seqId);
+    var f = new File(plan.path);
+    if (!f.exists) return "ERR|Dosya bulunamadi.";
+    var bin = libBin(), item = findItemByPath(bin, plan.path, 0);
+    if (!item) { app.project.importFiles([plan.path], true, bin, false); item = findItemByPath(bin, plan.path, 0); }
+    if (!item) return "ERR|Dosya projeye aktarilamadi.";
+    var ph = Number(seq.getPlayerPosition().seconds), rng = [[ph, ph + Math.max(0.5, plan.dur || 3)]];
+    var tracks = plan.kind === "audio" ? seq.audioTracks : seq.videoTracks, t, pick = -1;
+    for (t = (plan.kind === "audio" ? 0 : 1); t < tracks.numTracks; t++) {
+      if (!isLocked(tracks[t]) && trackFree(tracks[t], rng)) { pick = t; break; }
+    }
+    if (pick < 0) {
+      var before = tracks.numTracks;
+      try {
+        app.enableQE();
+        var qs = qe.project.getActiveSequence();
+        if (plan.kind === "audio") qs.addTracks(0, seq.videoTracks.numTracks, 1, 1, before, 0, 0);
+        else qs.addTracks(1, before, 0);
+      } catch (e1) {}
+      tracks = plan.kind === "audio" ? seq.audioTracks : seq.videoTracks;
+      if (tracks.numTracks > before) pick = tracks.numTracks - 1;
+    }
+    if (pick < 0) return "ERR|Bos track bulunamadi.";
+    tracks[pick].overwriteClip(item, ticksOf(ph));
+    return "OK|" + (plan.kind === "audio" ? "A" : "V") + (pick + 1);
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// Video track'indeki kliplerin listesi (kamera / zoom on izleme icin). Donus JSON
+function toolTrackClips(kind, ti) {
+  try {
+    var seq = toolSeq(null), tracks = kind === "v" ? seq.videoTracks : seq.audioTracks;
+    if (ti < 0 || ti >= tracks.numTracks) return '{"error":"Track yok."}';
+    var cl = tracks[ti].clips, i, out = [];
+    for (i = 0; i < cl.numItems; i++) {
+      var mp = "";
+      try { mp = cl[i].projectItem ? cl[i].projectItem.getMediaPath() : ""; } catch (e0) {}
+      out.push('{"media":"' + esc(mp) + '","start":' + cl[i].start.seconds + ',"end":' + cl[i].end.seconds +
+        ',"inPoint":' + cl[i].inPoint.seconds + ',"outPoint":' + cl[i].outPoint.seconds + '}');
+    }
+    return '{"clips":[' + out.join(",") + ']}';
+  } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
+}
