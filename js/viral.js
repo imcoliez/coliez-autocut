@@ -237,13 +237,16 @@
   // ---------- altyazi: klip icin dikkatli yeniden dinleme ----------
   // Secilen anlarin medya parcalari buyuk modelle tek seferde yeniden dinlenir; kelimeler cikti zamanina (0 = klip basi,
   // hiz oncesi) tasinir ve it.subWords'e yazilir. Motor yoksa ilk transkript kullanilir.
+  const SUB_PAD = 3;
   async function prepareSubs(items) {
     for (const it of items) { it.subWords = null; it.range = rangeOf(it); it.pieces = piecesOf(vrState.f.clips, it.range[0], it.range[1]); }
     if ($('vr_style').value === 'none' || !$('vr_relisten').checked || !A.relisten) return;
     const wins = [], owner = [];
     for (const it of items) {
       let off = 0;
-      for (const p of it.pieces) { wins.push({ media: p.media, stream: p.stream, lo: p.m0, hi: p.m0 + p.d }); owner.push({ it, off, p }); off += p.d; }
+      // Pay: kesim noktasinda yarim kalan kelime yanlis duyulmasin diye ses iki yandan SUB_PAD kadar genis dinlenir,
+      // sonra yalnizca klip icindeki kelimeler alinir
+      for (const p of it.pieces) { wins.push({ media: p.media, stream: p.stream, lo: Math.max(0, p.m0 - SUB_PAD), hi: p.m0 + p.d + SUB_PAD }); owner.push({ it, off, p }); off += p.d; }
     }
     if (!wins.length) return;
     const res = await A.relisten(wins, T('Shorts altyazısı'));

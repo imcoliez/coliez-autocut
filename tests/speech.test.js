@@ -198,3 +198,10 @@ test('buildAss presets: tek kelime, kutu, sade, konum', () => {
   assert.strictEqual(dlg(klasik).length, 3);
   assert.ok(dlg(klasik)[0].toUpperCase().includes('&H000000FF&'));
 });
+
+test('flattenWords joins split numbers and suffixes', () => {
+  const S = require('../js/speech.js');
+  const ws = [{ s: 0, e: 0.3, w: '10', p: 0.9 }, { s: 0.3, e: 0.6, w: '.000', p: 0.9 }, { s: 0.7, e: 1, w: 'Lester', p: 0.9 }, { s: 1, e: 1.1, w: "'i", p: 0.9 }, { s: 1.2, e: 1.4, w: 'arayıp', p: 0.9 }];
+  const out = S.flattenWords([{ t: 'x', words: ws }], 0).map((w) => w.text);
+  assert.deepStrictEqual(out, ['10.000', "Lester'i", 'arayıp']);
+});

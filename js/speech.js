@@ -144,8 +144,8 @@
       for (const w of ws) {
         if (!w.w || !(w.e > w.s - 1e-9)) continue;
         const s = w.s + off, e = Math.max(w.e, w.s + 0.02) + off, p = w.p === undefined ? 1 : w.p;
-        // Whisper "NPC" + "'ler", "n" + "'olur", "," gibi parcalari ayri verir: onceki kelimeye yapistir
-        if (prev && GLUE.test(w.w)) {
+        // "10" + ".000" de birlesir. Whisper "NPC" + "'ler", "n" + "'olur", "," gibi parcalari ayri verir: onceki kelimeye yapistir
+        if (prev && (GLUE.test(w.w) || (/\d$/.test(prev.text) && /^[.,]\d/.test(w.w)))) {
           prev.text += w.w; prev.e = Math.max(prev.e, e); prev.me = prev.e; prev.p = Math.min(prev.p, p);
           continue;
         }
