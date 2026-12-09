@@ -8,37 +8,34 @@
   const fs = require('fs');
   const os = require('os');
   const path = require('path');
-  const https = require('https');
 
   const TW = 1280, TH = 720, N_DEF = 5, FRAME_STEP = 1.5, YT_MAX_BYTES = 2 * 1024 * 1024, JPG_QUALITY = 0.92;
   const BORDER = 14, BORDER_IN = 3, BORDER_COLOR = '#FFD600';
+  const CAND_KEY = 'coliezautocut_logocands', CAND_MAX = 4, CAND_DAYS = 30;
   const SET_KEY = 'coliezautocut_thumb', GAME_KEY = 'coliezautocut_game', LOGO_KEY = 'coliezautocut_logos', LOGO_SIZE_KEY = 'coliezautocut_logosize';
   const LOGO_SIZE_MIN = 40, LOGO_SIZE_MAX = 200, LOGO_SIZE_DEF = 100;
   const logoDir = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'ColiezAutoCut', 'logos');
 
   // ---------- oyun adi + logo ----------
-  // Yaygin kisaltmalar -> Steam'deki ad
-  const ALIAS = {
-    'gta 5': 'Grand Theft Auto V', 'gta v': 'Grand Theft Auto V', 'gta5': 'Grand Theft Auto V', 'gta': 'Grand Theft Auto V',
-    'cs2': 'Counter-Strike 2', 'cs 2': 'Counter-Strike 2', 'csgo': 'Counter-Strike 2',
-    'pz': 'Project Zomboid', 'zomboid': 'Project Zomboid',
-    'bannerlord': 'Mount & Blade II: Bannerlord', 'warband': 'Mount & Blade: Warband',
-    'rdr2': 'Red Dead Redemption 2', 'ets2': 'Euro Truck Simulator 2', 'pubg': 'PUBG: BATTLEGROUNDS',
-    'aoh3': 'Age of History 3', 'skyrim': 'The Elder Scrolls V: Skyrim Special Edition'
-  };
+  const L = window.ACLOGO;
+  const ALIAS = (L && L.ALIAS) || {};
   const logoMap = () => { try { return JSON.parse(localStorage.getItem(LOGO_KEY) || '{}'); } catch (e) { return {}; } };
-  const gameKey = (g) => String(g || '').trim().toLocaleLowerCase('tr');
+  const gameKey = (g) => (L ? L.gameKey(g) : String(g || '').trim().toLocaleLowerCase('tr'));
 
   // Medya yolu / sequence adindan oyun adi tahmini (ShadowPlay / ReLive klasor adlari). Bulunamazsa son kullanilan oyun.
   function guessGame(media, seqName, noFallback) {
     const cands = [];
     if (media) { cands.push(path.basename(path.dirname(media))); cands.push(path.basename(media, path.extname(media))); }
     if (seqName) cands.push(seqName);
-    const SKIP = /^(desktop|masaüstü|videos?|videolar|captures?|recordings?|kayıtlar|replays?|clips?|obs|radeon relive|nvidia|shadowplay|downloads?|indirilenler)$/i;
-    for (const c of cands) {
-      const t = String(c).replace(/[_.]+/g, ' ').replace(/\b(replay|clip|instant|\d{2,4}([-.:]\d{1,2}){1,5})\b/gi, ' ')
-        .replace(/[\d-]+/g, ' ').replace(/\s+/g, ' ').trim();
-      if (t.length >= 3 && /\p{L}{3}/u.test(t) && !SKIP.test(t)) return t;
+    // once dosya adi (video basligi "GTA 5'TE ..." gibi), sonra klasor (ShadowPlay / ReLive oyun klasoru), sonra sequence adi
+    if (media) { cands.length = 0; cands.push(path.basename(media, path.extname(media)), path.basename(path.dirname(media))); if (seqName) cands.push(seqName); }
+    // 1. tur: bilinen oyun adi gecen aday; 2. tur: Turkce ekten onceki kisim / kisa temiz ad
+    for (const known of [true, false]) {
+      // sequence adi yalnizca bilinen oyun adi iceriyorsa kullanilir
+      for (const c of known ? cands : cands.slice(0, media ? 2 : 0)) {
+        const g = L ? L.gameFromName(c, known) : '';
+        if (g) return g;
+      }
     }
     return noFallback ? '' : localStorage.getItem(GAME_KEY) || '';
   }
@@ -57,70 +54,50 @@
     }
     return best;
   }
-  function getJson(url) {
-    return new Promise((resolve, reject) => {
-      https.get(url, { headers: { 'User-Agent': 'ColiezAutoCut' }, timeout: 15000 }, (res) => {
-        if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
-        let d = '';
-        res.setEncoding('utf8');
-        res.on('data', (c) => { d += c; });
-        res.on('end', () => { try { resolve(JSON.parse(d)); } catch (e) { reject(e); } });
-      }).on('error', reject).on('timeout', function () { this.destroy(new Error('zaman aşımı')); });
-    });
-  }
-  function download(url, file) {
-    return new Promise((resolve) => {
-      https.get(url, { headers: { 'User-Agent': 'ColiezAutoCut' }, timeout: 20000 }, (res) => {
-        if (res.statusCode !== 200 || !/image/.test(res.headers['content-type'] || '')) { res.resume(); return resolve(false); }
-        const tmp = file + '.part', w = fs.createWriteStream(tmp);
-        res.pipe(w);
-        w.on('finish', () => { w.close(() => { try { fs.renameSync(tmp, file); resolve(true); } catch (e) { resolve(false); } }); });
-        w.on('error', () => resolve(false));
-      }).on('error', () => resolve(false)).on('timeout', function () { this.destroy(); resolve(false); });
-    });
-  }
-  const STEAM_LOGO = (id) => [
-    `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/logo.png`,
-    `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${id}/logo.png`
-  ];
-  // Steam'de olmayan oyunlar (Minecraft vb.) icin Wikipedia / Wikimedia logo dosyasi (PNG onizlemesi)
-  const WIKI_BAD = /shirt|lego|pel[ií]cula|movie|film|marketplace|series/i;
-  async function wikiLogo(game, file) {
-    const words = String(game).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
-    const url = 'https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=10' +
-      `&gsrsearch=${encodeURIComponent(game + ' logo')}&prop=imageinfo&iiprop=url|mime&iiurlwidth=800`;
-    const d = await getJson(url);
-    const pages = Object.values((d.query && d.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
-    for (const pg of pages) {
-      const t = String(pg.title).toLowerCase(), ii = pg.imageinfo && pg.imageinfo[0];
-      if (!ii || !/logo/.test(t) || WIKI_BAD.test(t) || !/\.(svg|png)$/.test(t)) continue;
-      if (!words.every((w) => t.includes(w))) continue;
-      if (await download(ii.thumburl || ii.url, file)) return file;
-    }
-    return null;
-  }
-  // Oyunun seffaf logosu: kullanicinin sectigi dosya > onbellek > Steam > Wikipedia. Donus: dosya yolu ya da null
-  async function findLogo(game) {
+  // Logo adaylari (internetten bulunan dosyalar) oyun basina saklanir; "Baska logo" ile aralarinda gezilir
+  const candMap = () => { try { return JSON.parse(localStorage.getItem(CAND_KEY) || '{}'); } catch (e) { return {}; } };
+  const saveCand = (m) => localStorage.setItem(CAND_KEY, JSON.stringify(m));
+  // Donus: { files: [yol...], idx } - kullanicinin sectigi dosya her zaman ilk
+  async function logoCands(game, fresh) {
     const k = gameKey(game);
-    if (!k) return null;
+    if (!k) return { files: [], idx: 0 };
     const own = logoMap()[k];
-    if (own && fs.existsSync(own)) return own;
-    fs.mkdirSync(logoDir, { recursive: true });
-    const term = ALIAS[k] || game;
-    let res = {};
-    try { res = await getJson(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&cc=us&l=english`); } catch (e) { /* Wikipedia denenir */ }
-    const items = (res.items || []).filter((x) => x.type === 'app');
-    // ada en cok benzeyen once (ornek: "Grand Theft Auto V" -> "Grand Theft Auto V Enhanced")
-    const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    items.sort((a, b) => (norm(b.name).startsWith(norm(term)) ? 1 : 0) - (norm(a.name).startsWith(norm(term)) ? 1 : 0));
-    for (const it of items.slice(0, 4)) {
-      const file = path.join(logoDir, `${it.id}.png`);
-      if (fs.existsSync(file)) return file;
-      for (const u of STEAM_LOGO(it.id)) { if (await download(u, file)) return file; }
+    const m = candMap();
+    let c = m[k];
+    const ok = c && !fresh && Date.now() - c.at < CAND_DAYS * 864e5 && c.files.every((f) => fs.existsSync(f));
+    if (!ok) {
+      let found = [];
+      if (L) {
+        try {
+          found = await L.findLogos(game, { dir: logoDir, max: CAND_MAX, log: (t) => log('ℹ logo ' + t) });
+        } catch (e) { log('⚠ ' + T('Logo indirilemedi') + ': ' + e.message); }
+      }
+      c = { files: found.map((x) => x.file), src: found.map((x) => `${x.source}: ${x.title}`), idx: (c && c.idx) || 0, at: Date.now() };
+      if (c.idx >= c.files.length) c.idx = 0;
+      if (found.length) { m[k] = c; saveCand(m); }
     }
-    const wfile = path.join(logoDir, 'wiki_' + k.replace(/[^a-z0-9]+/g, '_') + '.png');
-    if (fs.existsSync(wfile)) return wfile;
-    try { return await wikiLogo(term, wfile); } catch (e) { return null; }
+    const files = (own && fs.existsSync(own) ? [own] : []).concat(c.files);
+    return { files, src: (own ? [T('senin seçtiğin')] : []).concat(c.src || []), idx: Math.min(c.idx || 0, files.length) };
+  }
+  // Hicbir kaynakta logo yoksa: oyunun adindan yazi logosu (her zaman bir logo olur)
+  function textLogo(game) {
+    const cv = document.createElement('canvas');
+    const words = String(game).trim().toLocaleUpperCase('tr').split(/\s+/);
+    const lines = words.length > 2 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [words.join(' ')];
+    const size = 110, pad = 24, g0 = cv.getContext('2d');
+    g0.font = `${size}px Impact, 'Arial Black', sans-serif`;
+    const w = Math.max(...lines.map((l) => g0.measureText(l).width));
+    cv.width = Math.ceil(w + pad * 2); cv.height = Math.ceil(lines.length * size * 1.02 + pad * 2);
+    const g = cv.getContext('2d');
+    g.font = `${size}px Impact, 'Arial Black', sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'top'; g.lineJoin = 'round';
+    lines.forEach((l, i) => {
+      const y = pad + i * size * 1.02;
+      g.lineWidth = size * 0.18; g.strokeStyle = '#000'; g.strokeText(l, cv.width / 2, y);
+      g.fillStyle = i ? '#FFD600' : '#FFFFFF'; g.fillText(l, cv.width / 2, y);
+    });
+    cv.isText = true;
+    return cv;
   }
 
   // ---------- kapak yazisi ----------
@@ -525,14 +502,52 @@
   let saveTimer = null;
   const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveAll, 700); };
   const rerenderAll = () => { readSettings(); thumbs.forEach((d) => render(d.cv, d)); saveSoon(); };
-  async function setLogo(game) {
-    let logo = null;
+  // step: 0 = kayitli secim, 1 = siradaki aday. Son secenek her zaman yazi logosu.
+  let logoState = null;
+  async function setLogo(game, step, fresh) {
+    if (!logoState || logoState.game !== gameKey(game) || fresh) {
+      $('th_logo').textContent = T('aranıyor...');
+      logoState = Object.assign({ game: gameKey(game) }, await logoCands(game, fresh));
+    }
+    const n = logoState.files.length + 1; // + yazi logosu
+    if (step) logoState.idx = (logoState.idx + step) % n;
+    for (let tries = 0; tries < n; tries++) {
+      const i = logoState.idx;
+      if (i >= logoState.files.length) {
+        $('th_logo').textContent = logoState.files.length ? T('yazı logosu') : T('bulunamadı, yazı logosu kullanılıyor');
+        rememberIdx(game, i);
+        return textLogo(game);
+      }
+      try {
+        const img = await loadImg(logoState.files[i]);
+        // otomatik secimde arka plani dolu (seffaf olmayan) logo atlanir; elle gezilirken gosterilir
+        if (!step && tries < n - 2 && i + 1 < logoState.files.length && opaqueCorners(img)) { logoState.idx = i + 1; continue; }
+        $('th_logo').textContent = `${i + 1}/${n} · ${logoState.src[i] || T('bulundu')}`;
+        rememberIdx(game, i);
+        return img;
+      } catch (e) { logoState.idx = (i + 1) % n; }
+    }
+    return textLogo(game);
+  }
+  // Dort kose de tamamen opaksa logonun arka plani doludur
+  function opaqueCorners(img) {
     try {
-      const f = await findLogo(game);
-      if (f) logo = await loadImg(f);
-      $('th_logo').textContent = f ? T('bulundu') : T('bulunamadı (Logo seç ile ekle)');
-    } catch (e) { $('th_logo').textContent = T('internete bağlanılamadı'); log('⚠ ' + T('Logo indirilemedi') + ': ' + e.message); }
-    return logo;
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const pts = [[1, 1], [img.width - 2, 1], [1, img.height - 2], [img.width - 2, img.height - 2]];
+      return pts.every(([x, y]) => g.getImageData(x, y, 1, 1).data[3] > 250);
+    } catch (e) { return false; }
+  }
+  function rememberIdx(game, i) {
+    const k = gameKey(game), m = candMap();
+    if (m[k]) { m[k].idx = logoMap()[k] ? Math.max(0, i - 1) : i; saveCand(m); }
+  }
+  async function applyLogo(step, fresh) {
+    const game = $('th_game').value.trim();
+    if (!game) { log('⚠ ' + T('Önce oyunun adını yaz.')); return; }
+    const logo = await setLogo(game, step, fresh);
+    thumbs.forEach((d) => { d.logo = logo; render(d.cv, d); });
+    if (thumbs.length) saveSoon();
   }
 
   $('th_go').onclick = () => sourceJob(async (f) => {
@@ -553,7 +568,7 @@
     }
     if (game) localStorage.setItem(GAME_KEY, game);
     $('info').textContent = T('Oyun logosu aranıyor...');
-    const logo = game ? await setLogo(game) : null;
+    const logo = game ? await setLogo(game, 0) : null;
     const safe = String(vr.name || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
     thDir = path.join(A.exportDir(), `${safe} Kapak`);
     fs.mkdirSync(thDir, { recursive: true });
@@ -647,8 +662,11 @@
     if (!r || !r.data || !r.data[0]) return;
     const m = logoMap(); m[gameKey(game)] = r.data[0];
     localStorage.setItem(LOGO_KEY, JSON.stringify(m));
-    const logo = await setLogo(game);
-    thumbs.forEach((d) => { d.logo = logo; render(d.cv, d); });
+    logoState = null;
+    await applyLogo(0);
   };
+  $('th_logonext').onclick = () => applyLogo(1);
+  $('th_logoretry').onclick = () => applyLogo(0, true);
+  $('th_game').addEventListener('change', () => { logoState = null; });
   $('th_game').value = localStorage.getItem(GAME_KEY) || '';
 })();

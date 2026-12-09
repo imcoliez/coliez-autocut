@@ -166,7 +166,7 @@
 </style>
 </head>
 <body>
-  <h1>Coliez AutoCut <small>v1.3.1</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1>Coliez AutoCut <small>v1.4.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -354,22 +354,30 @@
     <div class="hint">Konuşmayı kullanan araçlar Kes sekmesindeki kaynağı (A1 / seçili klipler) dinler. Transkript önbellekteyse anında çalışır.</div>
 
     <details class="tool hot" id="tl_vir" open><summary>🔥 Viral anlar → Shorts</summary>
-      <div class="hint">Heyecanın, kahkahanın, küfrün, yüksek sesin ve hızlı konuşmanın yoğun olduğu anları bulur; her ana 100 üzerinden viral skor verir ve hangisini kullanman gerektiğini söyler. Dikey (9:16), altyazısı gömülü MP4 olarak çıkarır.</div>
+      <div class="hint">Videonun en heyecanlı anlarını bulur, her birine 100 üzerinden viral skor verir ve dikey (9:16), altyazılı, zoom'lu MP4 olarak çıkarır.</div>
+      <div class="row"><label>Hazır ayar</label><select id="vr_preset"><option value="viral" selected>Viral (önerilen)</option><option value="enerjik">Enerjik (daha çok zoom, flaş)</option><option value="sade">Sade</option><option value="ozel">Özel (kendi ayarların)</option></select></div>
       <div class="grid2">
         <div><label>Klip uzunluğu</label><select id="vr_len"><option value="15">15 sn</option><option value="20">20 sn</option><option value="30" selected>30 sn</option><option value="45">45 sn</option><option value="60">60 sn</option><option value="90">90 sn</option></select></div>
         <div><label>Kaç tane</label><select id="vr_n"><option value="1">1</option><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option><option value="10">10</option><option value="15">15</option></select></div>
       </div>
-      <label class="chk"><input id="vr_onlyuse" type="checkbox"> Sadece "Bunu kesin kullan" olanları seç</label>
+      <button id="vr_auto" class="go">🔥 Viral Shorts çıkar (MP4)</button>
+      <button id="vr_find" class="sec">Sadece anları bul (önce bakayım)</button>
+      <details class="sub"><summary>Zoom ve efektler</summary>
+        <div class="hint">İzleyiciyi ekranda tutan editler: sesin patladığı anlarda zoom, sarsıntı, flaş.</div>
+        <div class="row"><label>Vurgu zoom'u</label><select id="vr_pz"><option value="0">Kapalı</option><option value="110">Hafif (%110)</option><option value="120" selected>Orta (%120)</option><option value="130">Güçlü (%130)</option><option value="140">Çok güçlü (%140)</option></select></div>
+        <label class="chk" title="Konuşma sakin giderken birkaç saniyede bir hafif yakınlaşır"><input id="vr_rhythm" type="checkbox" checked> Sakin yerlerde ritimli hafif zoom</label>
+        <label class="chk"><input id="vr_slowzoom" type="checkbox" checked> Baştan sona yavaş yakınlaşma</label>
+        <label class="chk"><input id="vr_shake" type="checkbox" checked> En sesli anda sarsıntı</label>
+        <label class="chk"><input id="vr_flash" type="checkbox"> En sesli anda flaş</label>
+      </details>
       <details class="sub"><summary>Görüntü</summary>
         <div class="row"><label>Arka plan</label><select id="vr_bg"><option value="crop" selected>Tam ekran (kırp)</option><option value="blur">Bulanık arka plan</option><option value="black">Siyah bant</option></select></div>
         <div class="row"><label>Odak</label><input id="vr_focus" type="range" min="0" max="100" step="1" value="50" title="Kırpılırken görüntünün hangi tarafı kalsın"><span id="vr_focus_v" class="val"></span></div>
         <div class="row"><label>Yakınlaştırma</label><input id="vr_zoom" type="range" min="100" max="160" step="5" value="100"><span id="vr_zoom_v" class="val"></span></div>
-        <div class="row"><label>Renk canlılığı</label><input id="vr_vivid" type="range" min="0" max="100" step="5" value="0"><span id="vr_vivid_v" class="val"></span></div>
-        <label class="chk"><input id="vr_sharp" type="checkbox"> Keskinleştir</label>
+        <div class="row"><label>Renk canlılığı</label><input id="vr_vivid" type="range" min="0" max="100" step="5" value="25"><span id="vr_vivid_v" class="val"></span></div>
+        <label class="chk"><input id="vr_sharp" type="checkbox" checked> Keskinleştir</label>
         <label class="chk"><input id="vr_mirror" type="checkbox"> Aynala (yatay çevir)</label>
-        <div class="row"><label>İlerleme çubuğu</label><select id="vr_bar"><option value="none" selected>Yok</option><option value="top">Üstte</option><option value="bottom">Altta</option></select><input id="vr_barcol" type="color" value="#ffd600" class="col"></div>
-        <div class="row"><label>Kare hızı</label><select id="vr_fps"><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></div>
-        <div class="row"><label>Kalite</label><select id="vr_q"><option value="high">Yüksek (yavaş)</option><option value="normal" selected>Normal</option><option value="fast">Hızlı (büyük dosya)</option></select></div>
+        <div class="row"><label>İlerleme çubuğu</label><select id="vr_bar"><option value="none">Yok</option><option value="top">Üstte</option><option value="bottom" selected>Altta</option></select><input id="vr_barcol" type="color" value="#ffd600" class="col"></div>
       </details>
       <details class="sub"><summary>Altyazı</summary>
         <div class="row"><label>Stil</label><select id="vr_style"><option value="tiktok" selected>TikTok (2-3 kelime)</option><option value="oyun">Oyun (Impact)</option><option value="tek">Tek kelime</option><option value="kutu">Kutulu</option><option value="neon">Neon</option><option value="klasik">Klasik</option><option value="none">Altyazısız</option></select></div>
@@ -380,31 +388,45 @@
         <label class="chk" title="Her Shorts'un sesi büyük modelle, kısa parçalar hâlinde baştan dinlenir: kelimeler ve zamanlamalar çok daha doğru olur. Biraz daha uzun sürer."><input id="vr_relisten" type="checkbox" checked> Altyazıyı dikkatlice yeniden dinle (daha doğru)</label>
         <label class="chk"><input id="vr_nofill" type="checkbox" checked> "eee", "ııı" gibi dolguları altyazıya yazma</label>
       </details>
-      <details class="sub"><summary>Başlık ve kanal yazısı</summary>
-        <label class="chk"><input id="vr_hook" type="checkbox"> Üstte başlık yazısı</label>
+      <details class="sub"><summary>Yazılar (başlık, kanal, bitiş)</summary>
+        <label class="chk"><input id="vr_hook" type="checkbox" checked> Üstte başlık yazısı</label>
         <div id="vr_hookbox_row">
           <input id="vr_hooktxt" type="text" placeholder="Boşsa anın en vurucu cümlesi yazılır">
-          <div class="row"><label>Süre</label><select id="vr_hookdur"><option value="0" selected>Baştan sona</option><option value="3">İlk 3 sn</option><option value="5">İlk 5 sn</option></select></div>
+          <div class="row"><label>Süre</label><select id="vr_hookdur"><option value="0">Baştan sona</option><option value="3" selected>İlk 3 sn</option><option value="5">İlk 5 sn</option></select></div>
           <div class="row"><label>Renk</label><input id="vr_hookcol" type="color" value="#ffffff" class="col"><label class="chk"><input id="vr_hookbox" type="checkbox" checked> Kutulu</label></div>
         </div>
         <div class="row"><label>Kanal yazısı</label><input id="vr_wm" type="text" placeholder="ör. @kanaladi" style="width:140px"></div>
-        <div class="row"><label>Bitiş yazısı <small>(son 2.5 sn)</small></label><input id="vr_end" type="text" placeholder="ör. Devamı kanalda!" style="width:140px"></div>
+        <label class="chk"><input id="vr_endon" type="checkbox" checked> Sonda bitiş yazısı (her Shorts'ta)</label>
+        <div id="vr_endbox">
+          <div class="row"><label>Yazı</label><select id="vr_endpre"><option value="Devamı kanalda!" selected>Devamı kanalda!</option><option value="Abone olmayı unutma!">Abone olmayı unutma!</option><option value="Sonu için kanala bak!">Sonu için kanala bak!</option><option value="Tamamı kanalda!">Tamamı kanalda!</option><option value="ozel">Kendim yazayım</option></select></div>
+          <input id="vr_end" type="text" placeholder="Bitiş yazın">
+          <div class="row"><label>Renk</label><input id="vr_endcol" type="color" value="#ffd600" class="col" title="Yazı rengi"><select id="vr_endstyle"><option value="kontur" selected>Kenarlı</option><option value="kutu">Kutulu</option><option value="serit">Şerit (tam genişlik)</option></select><input id="vr_endboxcol" type="color" value="#000000" class="col" title="Kutu rengi"></div>
+          <div class="row"><label>Konum</label><select id="vr_endpos"><option value="orta" selected>Orta</option><option value="ust">Üst</option><option value="alt">Alt</option></select></div>
+          <div class="row"><label>Animasyon</label><select id="vr_endanim"><option value="pop" selected>Büyüyerek</option><option value="bounce">Zıplayarak</option><option value="pulse">Nabız</option><option value="fade">Yavaşça belirsin</option></select></div>
+          <div class="row"><label>Süre</label><select id="vr_endsec"><option value="2">Son 2 sn</option><option value="2.5" selected>Son 2.5 sn</option><option value="3">Son 3 sn</option><option value="4">Son 4 sn</option></select></div>
+          <div class="row"><label>Boyut</label><input id="vr_endsize" type="range" min="60" max="160" step="5" value="100"><span id="vr_endsize_v" class="val"></span></div>
+          <label class="chk"><input id="vr_enddim" type="checkbox" checked> Yazı çıkınca görüntüyü hafif karart</label>
+        </div>
       </details>
-      <details class="sub"><summary>Zamanlama ve ses</summary>
-        <div class="row"><label>Başa pay</label><input id="vr_lead" type="range" min="0" max="3" step="0.5" value="0.5" title="Anın başından önce eklenecek süre"><span id="vr_lead_v" class="val"></span></div>
-        <div class="row"><label>Sona pay</label><input id="vr_tail" type="range" min="0" max="3" step="0.5" value="1" title="Anın sonundan sonra eklenecek süre"><span id="vr_tail_v" class="val"></span></div>
-        <div class="row"><label>Hız</label><select id="vr_speed"><option value="1" selected>Normal</option><option value="1.1">1.1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option></select></div>
+      <details class="sub"><summary>Ses ve müzik</summary>
         <div class="row"><label>Arka plan müziği: <b id="vr_musicname">yok</b></label><button id="vr_musicpick" class="sec tiny">Seç</button><button id="vr_musicclear" class="sec tiny">Kaldır</button></div>
         <input id="vr_music" type="hidden" value="">
         <div class="row"><label>Müzik sesi</label><input id="vr_musicvol" type="range" min="0" max="100" step="5" value="15"><span id="vr_musicvol_v" class="val"></span></div>
-        <label class="chk" title="Klip cümlenin ya da kahkahanın ortasında başlamaz / bitmez"><input id="vr_snap" type="checkbox" checked> Cümleyi ve kahkahayı yarıda kesme</label>
-        <label class="chk"><input id="vr_norm" type="checkbox" checked> Sesi Shorts seviyesine eşitle (-14 LUFS, iki geçiş)</label>
-        <label class="chk" title="Uğultuyu keser, sesi hafifçe sıkıştırır: konuşma telefonda daha net duyulur"><input id="vr_clean" type="checkbox" checked> Konuşmayı netleştir</label>
         <label class="chk"><input id="vr_duck" type="checkbox" checked> Konuşurken müziği kıs</label>
+        <label class="chk" title="Uğultuyu keser, sesi hafifçe sıkıştırır: konuşma telefonda daha net duyulur"><input id="vr_clean" type="checkbox" checked> Konuşmayı netleştir</label>
+        <label class="chk"><input id="vr_norm" type="checkbox" checked> Sesi Shorts seviyesine eşitle (-14 LUFS, iki geçiş)</label>
         <label class="chk"><input id="vr_fade" type="checkbox" checked> Başta ve sonda yumuşak geçiş</label>
       </details>
-      <button id="vr_auto" class="go">🔥 Viral Shorts çıkar (MP4)</button>
-      <button id="vr_find" class="sec">Sadece anları bul (önce bakayım)</button>
+      <details class="sub"><summary>Gelişmiş</summary>
+        <label class="chk"><input id="vr_onlyuse" type="checkbox"> Sadece "Bunu kesin kullan" olanları seç</label>
+        <label class="chk" title="Klip cümlenin ya da kahkahanın ortasında başlamaz / bitmez"><input id="vr_snap" type="checkbox" checked> Cümleyi ve kahkahayı yarıda kesme</label>
+        <div class="row"><label>Başa pay</label><input id="vr_lead" type="range" min="0" max="3" step="0.5" value="0.5" title="Anın başından önce eklenecek süre"><span id="vr_lead_v" class="val"></span></div>
+        <div class="row"><label>Sona pay</label><input id="vr_tail" type="range" min="0" max="3" step="0.5" value="1" title="Anın sonundan sonra eklenecek süre"><span id="vr_tail_v" class="val"></span></div>
+        <div class="row"><label>Hız</label><select id="vr_speed"><option value="1" selected>Normal</option><option value="1.1">1.1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option></select></div>
+        <div class="row"><label>Kare hızı</label><select id="vr_fps"><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></div>
+        <div class="row"><label>Kalite</label><select id="vr_q"><option value="high">Yüksek (yavaş)</option><option value="normal" selected>Normal</option><option value="fast">Hızlı (büyük dosya)</option></select></div>
+        <button id="vr_setreset" class="sec tiny">Ayarları varsayılana döndür</button>
+      </details>
       <div id="vr_list" class="tlist"></div>
       <video id="vr_prev" controls style="display:none;width:100%;max-height:380px;margin-top:6px;background:#000;border-radius:4px"></video>
       <div class="mini" id="vr_acts" style="display:none"><button id="vr_expall">Seçilenleri MP4 çıkar</button><button id="vr_markall" class="sec">Marker</button><button id="vr_open" class="sec">Klasörü aç</button></div>
@@ -415,7 +437,8 @@
       <div class="hint">Altyazıyı okuyup videonun en heyecanlı anlarından kare alır, oyunun logosunu internetten bulur, kapak yazısını kendisi yazar ve kapak önerir. Ayarlar bütün kapaklara anında uygulanır ve hatırlanır.</div>
       <div class="row"><label>Oyun <small>(boşsa kendisi bulur)</small></label><input id="th_game" type="text" placeholder="ör. Minecraft" style="width:140px"></div>
       <div class="row"><label>Kaç öneri</label><select id="th_n"><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option></select></div>
-      <div class="row"><label>Logo: <b id="th_logo">aranmadı</b></label><button id="th_logopick" class="sec tiny">Logo seç</button></div>
+      <div class="row"><label>Logo: <b id="th_logo">aranmadı</b></label></div>
+      <div class="row"><button id="th_logonext" class="sec tiny" title="Bulunan diğer logolara ve yazı logosuna geçer">Başka logo</button><button id="th_logoretry" class="sec tiny" title="İnternette yeniden arar">Yeniden ara</button><button id="th_logopick" class="sec tiny">Dosyadan seç</button></div>
       <button id="th_go" class="go">🖼 Kapak önerileri yap</button>
       <details class="sub"><summary>Yazı</summary>
         <div class="row"><label>Yazı tipi</label><select id="th_font"><option value="impact" selected>Impact</option><option value="arialblack">Arial Black</option><option value="bahnschrift">Bahnschrift</option><option value="segoe">Segoe UI Black</option></select></div>
@@ -626,6 +649,7 @@
   <script src="js/tools-core.js"></script>
   <script src="js/tools.js"></script>
   <script src="js/viral.js"></script>
+  <script src="js/logo-finder.js"></script>
   <script src="js/thumb.js"></script>
 </body>
 </html>

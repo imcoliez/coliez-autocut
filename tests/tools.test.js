@@ -141,3 +141,41 @@ test('snapClip: starts at a sentence start, ends at sentence end and after loud 
   const r3 = X.snapClip(W, 6.2, 8.2, { pre: 0, post: 0, loudAt: (t) => t < 10.6 });
   assert.ok(r3.e >= 10.6 && r3.e < 10.8, 'loud end ' + r3.e);
 });
+
+test('punchMoments finds loud onsets, skips edges, keeps a gap', () => {
+  const lv = new Float32Array(600).fill(-30);
+  for (let i = 150; i < 170; i++) lv[i] = -8;   // 7.5 sn
+  for (let i = 200; i < 210; i++) lv[i] = -9;   // 10 sn (7.5'e cok yakin degil)
+  for (let i = 160 + 20 * 15; i < 190 + 20 * 15; i++) lv[i] = -12;
+  for (let i = 101; i < 104; i++) lv[i] = -5;   // 5.05 sn: klip basina cok yakin
+  const p = X.punchMoments(lv, 20, 5, 25, { gap: 2 });
+  assert.ok(p.length >= 2, JSON.stringify(p));
+  assert.ok(p.every((x) => x.t >= 0.8 && x.t <= 19.2));
+  for (let i = 1; i < p.length; i++) assert.ok(p[i].t - p[i - 1].t >= 2);
+  assert.ok(p.some((x) => Math.abs(x.t - 2.5) < 0.2), 'peak at 7.5s -> 2.5');
+  assert.deepStrictEqual(X.punchMoments(new Float32Array(10).fill(-100), 20, 0, 0.4), []);
+});
+
+test('zoomPlan and zoomFilter: speed, no overlap, valid expression', () => {
+  const ev = X.zoomPlan([{ t: 2.5, strong: true }, { t: 8, strong: false }], 8, { amount: 1.2, shake: true, rhythm: 2, speed: 1.25 });
+  assert.ok(Math.abs(ev[0].t0 - (2.5 / 1.25 - 0.04)) < 1e-6);
+  assert.ok(ev[0].shake && !ev.find((e) => e.t0 > 6 && e.z === 1.2 && e.shake));
+  for (let i = 1; i < ev.length; i++) assert.ok(ev[i].t0 >= ev[i - 1].t1 - 0.2 || ev[i].z !== ev[i - 1].z);
+  const f = X.zoomFilter(ev, 8, { slow: 0.05, w: 1080, h: 1920, fps: 30 });
+  assert.match(f, /^zoompan=z='max\(1,1\+0\.050\*it\/8\.000/);
+  assert.ok(!/\d\.\d{4,}/.test(f), 'sayilar 3 basamak');
+  assert.ok(f.includes(':d=1:s=1080x1920:fps=30'));
+  assert.strictEqual(X.zoomFilter([], 8, { slow: 0, w: 1080, h: 1920, fps: 30 }), '');
+  assert.deepStrictEqual(X.zoomPlan([{ t: 2 }], 8, { amount: 1 }), []);
+});
+
+test('overlayAss end text options and flashes', () => {
+  const a = X.overlayAss({ w: 1080, h: 1920, dur: 10, end: 'Devamı kanalda!', endColor: '#FF0000', endStyle: 'serit', endPos: 'alt', endSec: 4, endDim: true, endAnim: 'pulse', flashes: [3, 20] });
+  assert.match(a, /Style: End,Impact,\d+,&H000000FF,/);
+  assert.match(a, /Dialogue: 2,0:00:06\.00,0:00:10\.00,End/);
+  assert.match(a, /Dialogue: 1,0:00:06\.00,0:00:10\.00,Dim/);
+  assert.strictEqual((a.match(/1c&HFFFFFF&/g) || []).length, 1, 'ekran disi flas yok');
+  assert.match(a, /\\pos\(540,1382\)/, 'alt konum (0.72 H)');
+  assert.match(a, /\\1c&H000000&\\1a&H18&\\p1}m 0 0 l 1080 0/, 'serit bandi');
+  assert.ok(X.overlayAss({ w: 1080, h: 1920, dur: 5, flashes: [1] }));
+});

@@ -393,9 +393,29 @@
   };
   const END_SEC = 2.5;
   // o: {w, h, dur, hook, hookDur (0 = butun klip), hookColor, hookBox, wm, end (son 2.5 sn yazisi)}. Yazi yoksa null
+  // Bitis yazisi: renk, stil (kontur | kutu | serit), konum (orta | alt | ust), animasyon
+  const END_ANIM = {
+    pop: '{\\fad(200,0)\\fscx70\\fscy70\\t(0,250,\\fscx100\\fscy100)}',
+    bounce: '{\\fad(120,0)\\fscx40\\fscy40\\t(0,180,\\fscx118\\fscy118)\\t(180,320,\\fscx100\\fscy100)}',
+    fade: '{\\fad(450,0)}',
+    pulse: '{\\fad(150,0)\\t(0,400,\\fscx110\\fscy110)\\t(400,800,\\fscx100\\fscy100)\\t(800,1200,\\fscx110\\fscy110)\\t(1200,1600,\\fscx100\\fscy100)}'
+  };
+  // Yazi her zaman acik konumla (\pos) yerlestirilir: altyaziyla cakismasin diye viral.js endY verir
+  const END_Y_DEF = { ust: 0.2, orta: 0.5, alt: 0.72 };
+  const endSize = (o, hs) => Math.round(hs * 1.1 * (+o.endSize || 100) / 100);
+  function endStyle(o, W, H, hs) {
+    const size = endSize(o, hs);
+    const col = assCol(o.endColor || '#FFD600');
+    if (o.endStyle === 'kutu') {
+      const back = assCol(o.endBoxColor || '#000000', '30');
+      return `Style: End,Impact,${size},${col},&H00FFFFFF,${back},&H00000000,-1,0,0,0,100,100,0,0,3,${Math.round(size * 0.25)},0,5,0,0,0,1`;
+    }
+    // kenarli; serit stilinde arkadaki tam genislik bant ayrica cizilir
+    return `Style: End,Impact,${size},${col},&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${Math.round(size * 0.1)},${o.endStyle === 'serit' ? 0 : 2},5,0,0,0,1`;
+  }
   function overlayAss(o) {
     const W = o.w, H = o.h, hook = String(o.hook || '').trim(), wm = String(o.wm || '').trim(), endTxt = String(o.end || '').trim();
-    if (!hook && !wm && !endTxt) return null;
+    if (!hook && !wm && !endTxt && !(o.flashes && o.flashes.length)) return null;
     const hs = Math.round(W * 0.082), ws = Math.round(W * 0.036);
     const box = o.hookBox !== false;
     const head = [
@@ -403,7 +423,8 @@
       '[V4+ Styles]',
       'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
       `Style: Hook,Impact,${hs},${assCol(o.hookColor)},&H00FFFFFF,${box ? '&H30000000' : '&H00000000'},&H30000000,-1,0,0,0,100,100,0,0,${box ? 3 : 1},${box ? Math.round(hs * 0.25) : Math.round(hs * 0.09)},0,8,${Math.round(W * 0.07)},${Math.round(W * 0.07)},${Math.round(H * 0.085)},1`,
-      `Style: End,Impact,${Math.round(hs * 1.1)},&H0000D6FF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${Math.round(hs * 0.1)},2,5,${Math.round(W * 0.07)},${Math.round(W * 0.07)},0,1`,
+      endStyle(o, W, H, hs),
+      `Style: Dim,Arial,10,&H00000000,&H00000000,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1`,
       `Style: Wm,Arial,${ws},&H40FFFFFF,&H00FFFFFF,&H80000000,&H00000000,-1,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(ws * 0.08))},0,2,20,20,${Math.round(H * 0.23)},1`,
       '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
     ];
@@ -414,8 +435,102 @@
       ev.push(`Dialogue: 1,${assT(0)},${assT(he)},Hook,,0,0,0,,{\\fad(150,200)}${assEsc(hook)}`);
     }
     if (wm) ev.push(`Dialogue: 0,${assT(0)},${assT(end)},Wm,,0,0,0,,${assEsc(wm)}`);
-    if (endTxt) ev.push(`Dialogue: 2,${assT(Math.max(0, end - END_SEC))},${assT(end)},End,,0,0,0,,{\\fad(200,0)\\fscx70\\fscy70\\t(0,250,\\fscx100\\fscy100)}${assEsc(endTxt)}`);
+    if (endTxt) {
+      const es = Math.min(end, Math.max(1, +o.endSec || END_SEC)), t0 = Math.max(0, end - es);
+      // goruntuyu hafif karart: yazi one ciksin
+      // flas: vurgu anlarinda bir anlik beyaz parlama
+    for (const t of o.flashes || []) {
+      if (t < 0 || t >= end) continue;
+      ev.push(`Dialogue: 3,${assT(t)},${assT(Math.min(end, t + 0.25))},Dim,,0,0,0,,{\\fad(0,220)\\1c&HFFFFFF&\\1a&H50&\\p1}m 0 0 l ${W} 0 ${W} ${H} 0 ${H}{\\p0}`);
+    }
+    if (o.endDim) ev.push(`Dialogue: 1,${assT(t0)},${assT(end)},Dim,,0,0,0,,{\\fad(250,0)\\1a&H88&\\p1}m 0 0 l ${W} 0 ${W} ${H} 0 ${H}{\\p0}`);
+      const y = Math.round(H * (o.endY > 0 ? o.endY : END_Y_DEF[o.endPos] || END_Y_DEF.orta));
+      const pos = `{\\an5\\pos(${Math.round(W / 2)},${y})}`;
+      if (o.endStyle === 'serit') {
+        const bh = Math.round(endSize(o, hs) * 1.7), by = Math.round(y - bh / 2);
+        ev.push(`Dialogue: 2,${assT(t0)},${assT(end)},Dim,,0,0,0,,{\\an7\\pos(0,${by})\\fad(150,0)\\1c&H${assCol(o.endBoxColor || '#000000').slice(4)}&\\1a&H18&\\p1}m 0 0 l ${W} 0 ${W} ${bh} 0 ${bh}{\\p0}`);
+      }
+      ev.push(`Dialogue: 2,${assT(t0)},${assT(end)},End,,0,0,0,,${pos}${END_ANIM[o.endAnim] || END_ANIM.pop}${assEsc(endTxt)}`);
+    }
     return head.concat(ev).join('\n') + '\n';
+  }
+
+  // ---------- izleyiciyi tutan editler: vurgu zoom'u, sarsinti, flas ----------
+  // lv: dB dizisi (saniyede perSec deger, timeline zamani). s..e: klip araligi (timeline). Donus: klibin en vurucu anlari
+  // [{t (klip basindan sn, hiz oncesi), db, strong}] zamana gore sirali. Baslangic / bitise yakin anlar alinmaz.
+  function punchMoments(lv, perSec, s, e, opts) {
+    const o = Object.assign({ max: 4, gap: 2.5, pct: 0.85, edge: 0.8, minDb: -40 }, opts || {});
+    const i0 = Math.max(0, Math.floor(s * perSec)), i1 = Math.min(lv.length, Math.ceil(e * perSec));
+    if (i1 - i0 < 3) return [];
+    const half = Math.max(1, Math.round(0.12 * perSec));
+    const sm = [];
+    for (let i = i0; i < i1; i++) {
+      let m = -Infinity;
+      for (let k = Math.max(i0, i - half); k <= Math.min(i1 - 1, i + half); k++) if (lv[k] > m) m = lv[k];
+      sm.push(m);
+    }
+    const sorted = sm.filter((v) => v > -70).sort((a, b) => a - b);
+    if (!sorted.length) return [];
+    const thr = Math.max(o.minDb, sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * o.pct))]);
+    const top = sorted[sorted.length - 1];
+    const cands = [];
+    for (let j = 1; j < sm.length - 1; j++) {
+      // yukselen kenar: sesin patladigi an (bir onceki degerden belirgin yuksek)
+      if (sm[j] >= thr && sm[j] >= sm[j - 1] && sm[j] > sm[Math.max(0, j - half * 2)] + 1) cands.push({ j, db: sm[j] });
+    }
+    cands.sort((a, b) => b.db - a.db);
+    const dur = (i1 - i0) / perSec, out = [];
+    for (const c of cands) {
+      // ses tepesinin basi: zoom patlamayla ayni anda baslasin
+      let j = c.j;
+      while (j > 0 && sm[j - 1] >= c.db - 3 && c.j - j < half * 3) j--;
+      const t = j / perSec;
+      if (t < o.edge || t > dur - o.edge) continue;
+      if (out.some((x) => Math.abs(x.t - t) < o.gap)) continue;
+      out.push({ t, db: c.db, strong: c.db >= top - 2 });
+      if (out.length >= o.max) break;
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+  // Zoom olaylari: vurgu anlarinda ani yakinlasma (amount), istenirse ritimli hafif zoom degisimi (rhythm sn)
+  // Donus: [{t0, t1, z, shake}] cikti zamaninda (hiz uygulanmis), cakismasiz
+  function zoomPlan(peaks, dur, opts) {
+    const o = Object.assign({ amount: 1.2, hold: 1.1, shake: false, rhythm: 0, speed: 1 }, opts || {});
+    const sp = o.speed || 1, ev = [];
+    if (o.amount > 1.001) {
+      for (const p of peaks) {
+        const t0 = Math.max(0, p.t / sp - 0.04), t1 = Math.min(dur, t0 + o.hold);
+        if (t1 - t0 > 0.3) ev.push({ t0, t1, z: o.amount, shake: !!(o.shake && p.strong) });
+      }
+    }
+    if (o.rhythm > 0) {
+      const z = 1 + Math.max(0.06, (o.amount - 1) * 0.4);
+      for (let t = o.rhythm; t < dur - 1; t += o.rhythm * 2) {
+        const t1 = Math.min(dur - 0.3, t + o.rhythm);
+        if (!ev.some((x) => x.t0 < t1 + 0.2 && x.t1 > t - 0.2) && t1 - t > 0.8) ev.push({ t0: t, t1, z, shake: false });
+      }
+    }
+    return ev.sort((a, b) => a.t0 - b.t0).slice(0, 24);
+  }
+  // ffmpeg zoompan ifadeleri ('it' = giris zamani sn). slow: tum klip boyunca yavas yakinlasma orani (0.06 = %6)
+  const ZOOM_EASE = 0.1, SHAKE_SEC = 0.35;
+  function zoomFilter(events, dur, o) {
+    const f = (v) => (+v).toFixed(3);
+    let z = o.slow > 0 ? `1+${f(o.slow)}*it/${f(Math.max(0.1, dur))}` : '1';
+    for (const e of events) {
+      z += `+${f(e.z - 1)}*between(it,${f(e.t0)},${f(e.t1)})*min(1,(it-${f(e.t0)})/${ZOOM_EASE})*min(1,(${f(e.t1)}-it)/${f(ZOOM_EASE * 1.5)})`;
+    }
+    let sx = '', sy = '';
+    const amp = Math.round(o.w * 0.012);
+    for (const e of events) {
+      if (!e.shake) continue;
+      const g = `between(it,${f(e.t0)},${f(e.t0 + SHAKE_SEC)})*(1-(it-${f(e.t0)})/${SHAKE_SEC})`;
+      sx += `+${amp}*sin(it*71)*${g}`;
+      sy += `+${amp}*cos(it*53)*${g}`;
+    }
+    if (z === '1' && !sx) return '';
+    return `zoompan=z='max(1,${z})':x='max(0,min(iw-iw/zoom,iw/2-iw/zoom/2${sx}))':y='max(0,min(ih-ih/zoom,ih/2-ih/zoom/2${sy}))'` +
+      `:d=1:s=${o.w}x${o.h}:fps=${o.fps}`;
   }
 
   // ---------- Shorts goruntu filtresi (ffmpeg) ----------
@@ -434,7 +549,7 @@
     return `[${o.input}]scale=w='if(gt(a,${W}/${H}),-2,${wz})':h='if(gt(a,${W}/${H}),${hz},-2)',crop=${W}:${H}:'(iw-${W})*${fx}':'(ih-${H})/2',setsar=1`;
   }
 
-  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip };
+  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, punchMoments, zoomPlan, zoomFilter };
   root.ACTOOLS = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

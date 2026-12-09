@@ -19,11 +19,51 @@
   const FADE_IN = 0.25, FADE_OUT = 0.4;
   const PREF_IDS = ['vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
     'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean', 'vr_duck',
-    'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicvol', 'vr_q', 'vr_fps'];
-  const BAR_H = 14;
+    'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicvol', 'vr_q', 'vr_fps',
+    'vr_preset', 'vr_pz', 'vr_shake', 'vr_flash', 'vr_slowzoom', 'vr_rhythm',
+    'vr_endon', 'vr_endpre', 'vr_endcol', 'vr_endstyle', 'vr_endboxcol', 'vr_endpos', 'vr_endanim', 'vr_endsec', 'vr_enddim', 'vr_endsize'];
+  // Hazir ayarlar: tek secimle bircok ayari birden degistirir (sonra istenen ayar tek tek degistirilebilir)
+  const PRESETS = {
+    viral: { vr_bg: 'crop', vr_zoom: '100', vr_vivid: '25', vr_sharp: true, vr_style: 'tiktok', vr_subpos: 'orta', vr_pz: '120', vr_shake: true, vr_flash: false,
+      vr_slowzoom: true, vr_rhythm: true, vr_bar: 'bottom', vr_endon: true, vr_hook: true, vr_hookdur: '3', vr_speed: '1', vr_snap: true, vr_norm: true, vr_clean: true },
+    enerjik: { vr_bg: 'crop', vr_zoom: '105', vr_vivid: '40', vr_sharp: true, vr_style: 'oyun', vr_subpos: 'orta', vr_pz: '130', vr_shake: true, vr_flash: true,
+      vr_slowzoom: true, vr_rhythm: true, vr_bar: 'bottom', vr_endon: true, vr_hook: true, vr_hookdur: '3', vr_speed: '1.1', vr_snap: true, vr_norm: true, vr_clean: true },
+    sade: { vr_bg: 'blur', vr_zoom: '100', vr_vivid: '0', vr_sharp: false, vr_style: 'klasik', vr_subpos: 'alt', vr_pz: '0', vr_shake: false, vr_flash: false,
+      vr_slowzoom: false, vr_rhythm: false, vr_bar: 'none', vr_endon: false, vr_hook: false, vr_hookdur: '0', vr_speed: '1', vr_snap: true, vr_norm: true, vr_clean: true }
+  };
+  function applyPreset(name) {
+    const p = PRESETS[name];
+    if (!p) return;
+    for (const [id, v] of Object.entries(p)) {
+      const e = $(id);
+      if (!e) continue;
+      if (e.type === 'checkbox') e.checked = v; else e.value = v;
+      e.dispatchEvent(new Event(e.type === 'checkbox' || e.tagName === 'SELECT' ? 'change' : 'input'));
+    }
+    $('vr_preset').value = name;
+  }
+  const BAR_H = 14, PREF_KEY = 'coliezautocut_viral';
   let vrState = null;
 
-  U.bindPrefs('coliezautocut_viral', PREF_IDS, (id) => { if (id === 'vr_hook') hookUi(); });
+  let applying = false;
+  // 1.3.x kayitlari: hazir ayar yoktu (kullanicinin ayarlari "ozel" sayilir), bitis yazisi serbest metindi
+  (function migrate() {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(PREF_KEY) || 'null'); } catch (e) { o = null; }
+    if (!o || 'vr_preset' in o) return;
+    o.vr_preset = 'ozel';
+    const old = String(o.vr_end || '').trim();
+    // bitis yazisi artik her Shorts'ta varsayilan olarak acik ("Devamı kanalda!")
+    o.vr_endon = true;
+    o.vr_endpre = !old ? 'Devamı kanalda!' : ['Devamı kanalda!', 'Abone olmayı unutma!', 'Sonu için kanala bak!', 'Tamamı kanalda!'].includes(old) ? old : 'ozel';
+    localStorage.setItem(PREF_KEY, JSON.stringify(o));
+  })();
+  U.bindPrefs(PREF_KEY, PREF_IDS, (id) => {
+    if (id === 'vr_hook') hookUi();
+    if (id === 'vr_endon' || id === 'vr_endpre' || id === 'vr_endstyle') endUi();
+    // sifirlama sirasinda (applying) hazir ayar yeniden uygulanmaz; varsayilan degerler zaten "viral"
+    if (id === 'vr_preset') { if (!applying) { applying = true; applyPreset($('vr_preset').value); applying = false; } } else if (!applying && PRESETS.viral[id] !== undefined) $('vr_preset').value = 'ozel';
+  });
   U.showVal('vr_focus', (v) => focusName(+v));
   U.showVal('vr_subsize', (v) => v + '%');
   U.showVal('vr_zoom', (v) => v + '%');
@@ -31,6 +71,18 @@
   U.showVal('vr_tail', (v) => (+v).toFixed(1) + ' sn');
   U.showVal('vr_vivid', (v) => v + '%');
   U.showVal('vr_musicvol', (v) => v + '%');
+  U.showVal('vr_endsize', (v) => v + '%');
+  $('vr_setreset').onclick = () => {
+    applying = true;
+    for (const id of PREF_IDS) {
+      const e = $(id);
+      if (e.type === 'checkbox') e.checked = e.defaultChecked;
+      else if (e.tagName === 'SELECT') { const d = [...e.options].find((x) => x.defaultSelected) || e.options[0]; e.value = d.value; } else e.value = e.defaultValue;
+      e.dispatchEvent(new Event(e.type === 'checkbox' || e.tagName === 'SELECT' ? 'change' : 'input'));
+    }
+    applying = false;
+    hookUi(); endUi(); showMusic();
+  };
   const showMusic = () => { const m = $('vr_music').value; $('vr_musicname').textContent = m ? path.basename(m) : T('yok'); };
   showMusic();
   $('vr_musicpick').onclick = () => {
@@ -43,6 +95,18 @@
   $('vr_musicclear').onclick = () => { $('vr_music').value = ''; $('vr_music').dispatchEvent(new Event('input')); showMusic(); };
   function hookUi() { $('vr_hookbox_row').style.display = $('vr_hook').checked ? 'block' : 'none'; }
   hookUi();
+  function endUi() {
+    $('vr_endbox').style.display = $('vr_endon').checked ? 'block' : 'none';
+    $('vr_end').style.display = $('vr_endpre').value === 'ozel' ? '' : 'none';
+    $('vr_endboxcol').style.display = $('vr_endstyle').value === 'kontur' ? 'none' : '';
+  }
+  endUi();
+  // Bitis yazisi: hazir metin ya da kullanicinin yazdigi
+  const endText = () => {
+    if (!$('vr_endon').checked) return '';
+    const v = $('vr_endpre').value;
+    return v === 'ozel' ? $('vr_end').value.trim() : T(v);
+  };
 
   const VERDICT = { use: 'Bunu kesin kullan', ok: 'Kullanılabilir', weak: 'Zayıf' };
   const PART_NAMES = [['hook', 'Kanca', 25], ['energy', 'Enerji', 20], ['react', 'Tepki', 20], ['pace', 'Tempo', 15], ['flow', 'Akış', 10], ['length', 'Uzunluk', 10]];
@@ -234,13 +298,28 @@
     fs.writeFileSync(file, S.buildAss(lines, Object.assign({ w: SHORT_W, h: SHORT_H, color: $('vr_subcol').value, size, preset: style, pos }, safeMargins(pos))), 'utf8');
     return file;
   }
+  // Bitis yazisi altyaziyla ayni yerdeyse altyazinin ustune kaydirilir (yazilar ust uste binmesin)
+  const END_Y = { ust: 0.2, orta: 0.5, alt: 0.72 }, END_Y_AWAY = { ust: 0.4, orta: 0.34, alt: 0.56 };
+  function endY() {
+    const p = $('vr_endpos').value;
+    return $('vr_style').value !== 'none' && $('vr_subpos').value === p ? END_Y_AWAY[p] : END_Y[p];
+  }
+  // Klibin vurgu anlari (ses patlamalari): zoom / sarsinti / flas buraya gelir
+  function punchOf(it) {
+    const [s, e] = it.range;
+    const dur = e - s;
+    return X.punchMoments(vrState.lv, 1 / A.WIN, s, e, { max: Math.max(1, Math.round(dur / 6)), gap: 3, minDb: vrState.loudThr - 4 });
+  }
   function overlayFile(it, dir, tag) {
     const [s, e] = it.range;
     let hook = '';
     if ($('vr_hook').checked) hook = $('vr_hooktxt').value.trim() || momentLine(vrState, it.s, it.e, HOOK_MAX) || '';
     const txt = X.overlayAss({
       w: SHORT_W, h: SHORT_H, dur: (e - s) / speed(), hook: hook.toLocaleUpperCase('tr'), hookDur: +$('vr_hookdur').value,
-      hookColor: $('vr_hookcol').value, hookBox: $('vr_hookbox').checked, wm: $('vr_wm').value, end: $('vr_end').value
+      hookColor: $('vr_hookcol').value, hookBox: $('vr_hookbox').checked, wm: $('vr_wm').value, end: endText(),
+      endColor: $('vr_endcol').value, endStyle: $('vr_endstyle').value, endBoxColor: $('vr_endboxcol').value, endPos: $('vr_endpos').value,
+      endAnim: $('vr_endanim').value, endSec: +$('vr_endsec').value, endDim: $('vr_enddim').checked, endSize: +$('vr_endsize').value, endY: endY(),
+      flashes: $('vr_flash').checked ? (it.punch || []).filter((p) => p.strong).map((p) => p.t / speed()) : []
     });
     if (!txt) return null;
     const file = path.join(dir, `${tag}_ust.ass`);
@@ -299,7 +378,7 @@
 
   // ---------- goruntu ----------
   const ffColor = (hex) => '0x' + String(hex || '#FFD600').replace('#', '').toUpperCase();
-  function videoChains(pieces, dur, subs, over) {
+  function videoChains(pieces, dur, subs, over, punch) {
     const fps = +$('vr_fps').value || 30, sp = speed();
     const out = pieces.map((p, i) => `[${i}:v:0]setpts=PTS-STARTPTS,fps=${fps}[v${i}]`);
     out.push(pieces.map((p, i) => `[v${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=0[cv0]`);
@@ -309,6 +388,11 @@
     const vivid = (+$('vr_vivid').value || 0) / 100;
     if (vivid > 0) vf += `,eq=saturation=${(1 + vivid * 0.6).toFixed(2)}:contrast=${(1 + vivid * 0.15).toFixed(3)}`;
     if ($('vr_sharp').checked) vf += ',unsharp=5:5:0.7';
+    // izleyiciyi tutan zoom: vurgu anlarinda ani yakinlasma, ritimli hafif zoom, yavas yakinlasma, sarsinti (altyazidan once: yazilar sabit kalir)
+    const pz = (+$('vr_pz').value || 0) / 100;
+    const zev = X.zoomPlan(punch || [], dur, { amount: pz || 1, shake: $('vr_shake').checked, rhythm: $('vr_rhythm').checked ? RHYTHM_SEC : 0, speed: sp });
+    const zf = X.zoomFilter(zev, dur, { slow: $('vr_slowzoom').checked ? SLOW_ZOOM : 0, w: SHORT_W, h: SHORT_H, fps });
+    if (zf) vf += ',' + zf;
     // ass filtresi Windows yolunda ':' ile bozulur: calisma klasoru + goreli ad
     if (subs) vf += `,ass=${path.basename(subs)}`;
     if (over) vf += `,ass=${path.basename(over)}`;
@@ -323,8 +407,9 @@
     return out;
   }
   // DOM'suz test icin disari acik
-  function filterGraph(pieces, dur, subs, over, music, ln) {
-    return videoChains(pieces, dur, subs, over).concat(audioChains(pieces, dur, music, ln)).join(';');
+  const RHYTHM_SEC = 3.5, SLOW_ZOOM = 0.07;
+  function filterGraph(pieces, dur, subs, over, music, ln, punch) {
+    return videoChains(pieces, dur, subs, over, punch).concat(audioChains(pieces, dur, music, ln)).join(';');
   }
 
   async function exportOne(it, k, dir, pos) {
@@ -350,8 +435,9 @@
       if (A.isCancelled()) throw new Error(T('İptal edildi.'));
       if (!ln) log('ℹ ' + T('Ses ölçülemedi, tek geçişli ses eşitleme kullanılıyor.'));
     }
+    it.punch = punchOf(it);
     const subs = shortAss(it, dir, tag), over = overlayFile(it, dir, tag);
-    let graph = filterGraph(pieces, dur, subs, over, music, ln);
+    let graph = filterGraph(pieces, dur, subs, over, music, ln, it.punch);
     if ($('vr_norm').checked && !ln) graph = graph.replace(/\[oa\]$/, `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA},aresample=48000[oa]`);
     const args = ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
       '-c:v', 'libx264', ...(QUALITY[$('vr_q').value] || QUALITY.normal), '-pix_fmt', 'yuv420p',
