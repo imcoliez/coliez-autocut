@@ -166,7 +166,7 @@
 </style>
 </head>
 <body>
-  <h1>Coliez AutoCut <small>v1.3.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1>Coliez AutoCut <small>v1.3.1</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -426,6 +426,8 @@
         <label class="chk"><input id="th_upper" type="checkbox" checked> BÜYÜK HARF</label>
         <div class="row"><label class="chk" style="flex:1"><input id="th_tbox" type="checkbox"> Yazı kutusu</label><input id="th_tboxcol" type="color" value="#000000" class="col"></div>
         <label class="chk"><input id="th_glow" type="checkbox"> Parlama</label>
+        <div class="row"><label>Parlama şiddeti</label><input id="th_glowsize" type="range" min="10" max="100" step="5" value="50"><span id="th_glowsize_v" class="val"></span></div>
+        <div class="row"><label class="chk" style="flex:1"><input id="th_glowauto" type="checkbox" checked> Yazı rengiyle parlasın</label><input id="th_glowcol" type="color" value="#ffd600" class="col" title="Parlama rengi"></div>
         <label class="chk"><input id="th_shadow" type="checkbox" checked> Gölge</label>
       </details>
       <details class="sub"><summary>Görüntü</summary>

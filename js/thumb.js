@@ -209,11 +209,12 @@
     bahnschrift: '"Bahnschrift SemiBold Condensed", Bahnschrift, Impact, sans-serif',
     segoe: '"Segoe UI Black", "Arial Black", sans-serif'
   };
-  const SET_IDS = ['th_n', 'th_font', 'th_tsize', 'th_c1', 'th_c2', 'th_stroke', 'th_tilt', 'th_glow', 'th_shadow',
+  const SET_IDS = ['th_n', 'th_font', 'th_tsize', 'th_c1', 'th_c2', 'th_stroke', 'th_tilt', 'th_glow', 'th_glowsize', 'th_glowcol', 'th_glowauto', 'th_shadow',
     'th_upper', 'th_tbox', 'th_tboxcol', 'th_bright', 'th_contrast', 'th_sat', 'th_zoom', 'th_vigs', 'th_tint',
     'th_mark', 'th_mcol', 'th_msize', 'th_logosize', 'th_logoalpha', 'th_frame', 'th_fcol', 'th_fw', 'th_fmt'];
   const num = (id, def) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : def; };
   let ST = null;
+  const GLOW_MAX_BLUR = 70;
   function readSettings() {
     ST = {
       font: FONTS[$('th_font').value] || FONTS.impact,
@@ -221,7 +222,8 @@
       c1: $('th_c1').value || '#FFFFFF', c2: $('th_c2').value || '#FFD600',
       stroke: num('th_stroke', 100) / 100,
       tilt: (num('th_tilt', 0) * Math.PI) / 180,
-      glow: $('th_glow').checked, shadow: $('th_shadow').checked,
+      glow: $('th_glow').checked ? num('th_glowsize', 50) / 100 : 0, glowAuto: $('th_glowauto').checked,
+      glowCol: $('th_glowcol').value || '#FFD600', shadow: $('th_shadow').checked,
       filter: `brightness(${num('th_bright', 100)}%) contrast(${num('th_contrast', 100)}%) saturate(${num('th_sat', 100)}%)`,
       zoom: num('th_zoom', 100) / 100, vig: num('th_vigs', 60) / 100, tint: num('th_tint', 0) / 100,
       upper: $('th_upper').checked, tbox: $('th_tbox').checked, tboxcol: $('th_tboxcol').value || '#000000',
@@ -248,10 +250,17 @@
       g.fillRect(x0 - pad, y - fs * 0.86, w + 2 * pad, fs * 1.0); g.restore();
     }
     if (sw > 0) { g.lineWidth = sw; g.strokeStyle = '#000'; g.strokeText(t, x, y); }
-    g.save();
-    if (ST.glow) { g.shadowColor = fill; g.shadowBlur = 30; }
+    // parlama: siddet 0..1 -> bulaniklik ve kat sayisi; renk yazi rengi ya da secilen renk
+    if (ST.glow > 0) {
+      g.save();
+      g.shadowColor = ST.glowAuto ? fill : ST.glowCol;
+      g.shadowBlur = GLOW_MAX_BLUR * ST.glow;
+      g.fillStyle = g.shadowColor;
+      const passes = 1 + Math.round(ST.glow * 2);
+      for (let i = 0; i < passes; i++) g.fillText(t, x, y);
+      g.restore();
+    }
     g.fillStyle = fill; g.fillText(t, x, y);
-    g.restore();
   }
   function fitFont(g, lines, maxW, start) {
     const mw = Math.min(TW - 80, maxW * ST.ts);
@@ -590,6 +599,7 @@
   U.showVal('th_tilt', (v) => v + '°');
   U.showVal('th_fw', (v) => v + ' px');
   U.showVal('th_vigs', pct);
+  U.showVal('th_glowsize', pct);
   U.showVal('th_msize', pct);
   U.showVal('th_tint', (v) => (+v > 0 ? T('sıcak') + ' ' : +v < 0 ? T('soğuk') + ' ' : '') + Math.abs(+v));
   readSettings();
