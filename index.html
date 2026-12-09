@@ -152,11 +152,21 @@
   canvas.thumb{width:100%;height:auto;margin:0;border:2px solid transparent;border-radius:4px;cursor:move}
   canvas.thumb:first-child{grid-column:1 / span 2}
   canvas.thumb.on{border-color:var(--accent)}
+  details.sub{margin-top:6px;padding:3px 8px;background:rgba(255,255,255,.02)}
+  details.sub>summary{font-size:11.5px;color:var(--fg);opacity:.9}
+  details.sub .row{margin-top:4px}
+  .row input[type=range]{flex:1.4;min-width:70px}
+  .val{min-width:40px;text-align:right;font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}
+  input[type=color].col{width:34px;height:22px;padding:0;border:1px solid var(--border);border-radius:3px;background:none}
+  .vs{min-width:30px;text-align:center;font-weight:700;border-radius:4px;padding:1px 4px;font-size:11px;color:#fff}
+  .vs.use{background:#15803d}.vs.ok{background:#b45309}.vs.weak{background:#6b7280}
+  .why{font-size:10.5px;opacity:.85;margin:-2px 0 6px 22px;line-height:1.3}
+  .why b{margin-right:2px}.why.use b{color:#4ade80}.why.ok b{color:#fbbf24}.why.weak b{color:#9ca3af}
   .camrow{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;margin-top:4px;font-size:11px}
 </style>
 </head>
 <body>
-  <h1>Coliez AutoCut <small>v1.1.1</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1>Coliez AutoCut <small>v1.2.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -344,13 +354,50 @@
     <div class="hint">Konuşmayı kullanan araçlar Kes sekmesindeki kaynağı (A1 / seçili klipler) dinler. Transkript önbellekteyse anında çalışır.</div>
 
     <details class="tool hot" id="tl_vir" open><summary>🔥 Viral anlar → Shorts</summary>
-      <div class="hint">Heyecanın, kahkahanın, küfrün, yüksek sesin ve hızlı konuşmanın yoğun olduğu anları puanlar; her birini dikey (9:16), altyazısı gömülü MP4 olarak çıkarır.</div>
+      <div class="hint">Heyecanın, kahkahanın, küfrün, yüksek sesin ve hızlı konuşmanın yoğun olduğu anları bulur; her ana 100 üzerinden viral skor verir ve hangisini kullanman gerektiğini söyler. Dikey (9:16), altyazısı gömülü MP4 olarak çıkarır.</div>
       <div class="grid2">
-        <div><label>Klip uzunluğu</label><select id="vr_len"><option value="20">20 sn</option><option value="30" selected>30 sn</option><option value="45">45 sn</option><option value="60">60 sn</option></select></div>
-        <div><label>Kaç tane</label><select id="vr_n"><option value="3">3</option><option value="5" selected>5</option><option value="10">10</option></select></div>
-        <div><label>Altyazı</label><select id="vr_style"><option value="tiktok" selected>TikTok (2-3 kelime)</option><option value="oyun">Oyun (Impact)</option><option value="tek">Tek kelime</option><option value="klasik">Klasik</option><option value="none">Altyazısız</option></select></div>
-        <div><label>Odak: <b id="vr_fval">Orta</b></label><input id="vr_focus" type="range" min="0" max="100" step="1" value="50"></div>
+        <div><label>Klip uzunluğu</label><select id="vr_len"><option value="15">15 sn</option><option value="20">20 sn</option><option value="30" selected>30 sn</option><option value="45">45 sn</option><option value="60">60 sn</option><option value="90">90 sn</option></select></div>
+        <div><label>Kaç tane</label><select id="vr_n"><option value="1">1</option><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option><option value="10">10</option><option value="15">15</option></select></div>
       </div>
+      <label class="chk"><input id="vr_onlyuse" type="checkbox"> Sadece "Bunu kesin kullan" olanları seç</label>
+      <details class="sub"><summary>Görüntü</summary>
+        <div class="row"><label>Arka plan</label><select id="vr_bg"><option value="crop" selected>Tam ekran (kırp)</option><option value="blur">Bulanık arka plan</option><option value="black">Siyah bant</option></select></div>
+        <div class="row"><label>Odak</label><input id="vr_focus" type="range" min="0" max="100" step="1" value="50" title="Kırpılırken görüntünün hangi tarafı kalsın"><span id="vr_focus_v" class="val"></span></div>
+        <div class="row"><label>Yakınlaştırma</label><input id="vr_zoom" type="range" min="100" max="160" step="5" value="100"><span id="vr_zoom_v" class="val"></span></div>
+        <div class="row"><label>Renk canlılığı</label><input id="vr_vivid" type="range" min="0" max="100" step="5" value="0"><span id="vr_vivid_v" class="val"></span></div>
+        <label class="chk"><input id="vr_sharp" type="checkbox"> Keskinleştir</label>
+        <label class="chk"><input id="vr_mirror" type="checkbox"> Aynala (yatay çevir)</label>
+        <div class="row"><label>İlerleme çubuğu</label><select id="vr_bar"><option value="none" selected>Yok</option><option value="top">Üstte</option><option value="bottom">Altta</option></select><input id="vr_barcol" type="color" value="#ffd600" class="col"></div>
+        <div class="row"><label>Kare hızı</label><select id="vr_fps"><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></div>
+        <div class="row"><label>Kalite</label><select id="vr_q"><option value="high">Yüksek (yavaş)</option><option value="normal" selected>Normal</option><option value="fast">Hızlı (büyük dosya)</option></select></div>
+      </details>
+      <details class="sub"><summary>Altyazı</summary>
+        <div class="row"><label>Stil</label><select id="vr_style"><option value="tiktok" selected>TikTok (2-3 kelime)</option><option value="oyun">Oyun (Impact)</option><option value="tek">Tek kelime</option><option value="kutu">Kutulu</option><option value="neon">Neon</option><option value="klasik">Klasik</option><option value="none">Altyazısız</option></select></div>
+        <div class="row"><label>Boyut</label><input id="vr_subsize" type="range" min="60" max="180" step="5" value="100"><span id="vr_subsize_v" class="val"></span></div>
+        <div class="row"><label>Konum</label><select id="vr_subpos"><option value="ust">Üst</option><option value="orta" selected>Orta</option><option value="alt">Alt</option></select></div>
+        <div class="row"><label>Vurgu rengi</label><input id="vr_subcol" type="color" value="#ffd400" class="col"></div>
+        <label class="chk"><input id="vr_mask" type="checkbox" checked> Küfürleri maskele (a**)</label>
+      </details>
+      <details class="sub"><summary>Başlık ve kanal yazısı</summary>
+        <label class="chk"><input id="vr_hook" type="checkbox"> Üstte başlık yazısı</label>
+        <div id="vr_hookbox_row">
+          <input id="vr_hooktxt" type="text" placeholder="Boşsa anın en vurucu cümlesi yazılır">
+          <div class="row"><label>Süre</label><select id="vr_hookdur"><option value="0" selected>Baştan sona</option><option value="3">İlk 3 sn</option><option value="5">İlk 5 sn</option></select></div>
+          <div class="row"><label>Renk</label><input id="vr_hookcol" type="color" value="#ffffff" class="col"><label class="chk"><input id="vr_hookbox" type="checkbox" checked> Kutulu</label></div>
+        </div>
+        <div class="row"><label>Kanal yazısı</label><input id="vr_wm" type="text" placeholder="ör. @kanaladi" style="width:140px"></div>
+        <div class="row"><label>Bitiş yazısı <small>(son 2.5 sn)</small></label><input id="vr_end" type="text" placeholder="ör. Devamı kanalda!" style="width:140px"></div>
+      </details>
+      <details class="sub"><summary>Zamanlama ve ses</summary>
+        <div class="row"><label>Başa pay</label><input id="vr_lead" type="range" min="0" max="3" step="0.5" value="0.5" title="Anın başından önce eklenecek süre"><span id="vr_lead_v" class="val"></span></div>
+        <div class="row"><label>Sona pay</label><input id="vr_tail" type="range" min="0" max="3" step="0.5" value="1" title="Anın sonundan sonra eklenecek süre"><span id="vr_tail_v" class="val"></span></div>
+        <div class="row"><label>Hız</label><select id="vr_speed"><option value="1" selected>Normal</option><option value="1.1">1.1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option></select></div>
+        <div class="row"><label>Arka plan müziği: <b id="vr_musicname">yok</b></label><button id="vr_musicpick" class="sec tiny">Seç</button><button id="vr_musicclear" class="sec tiny">Kaldır</button></div>
+        <input id="vr_music" type="hidden" value="">
+        <div class="row"><label>Müzik sesi</label><input id="vr_musicvol" type="range" min="0" max="100" step="5" value="15"><span id="vr_musicvol_v" class="val"></span></div>
+        <label class="chk"><input id="vr_norm" type="checkbox" checked> Sesi Shorts seviyesine eşitle (-14 LUFS)</label>
+        <label class="chk"><input id="vr_fade" type="checkbox" checked> Başta ve sonda yumuşak geçiş</label>
+      </details>
       <button id="vr_auto" class="go">🔥 Viral Shorts çıkar (MP4)</button>
       <button id="vr_find" class="sec">Sadece anları bul (önce bakayım)</button>
       <div id="vr_list" class="tlist"></div>
@@ -359,19 +406,54 @@
     </details>
 
     <details class="tool hot" id="tl_th" open><summary>🖼 Kapak yapıcı (1280x720)</summary>
-      <div class="hint">Altyazıyı okuyup videonun en heyecanlı 5 anından kare alır, oyunun logosunu internetten bulur, kapak yazısını kendisi yazar ve 5 farklı kapak önerir.</div>
+      <div class="hint">Altyazıyı okuyup videonun en heyecanlı anlarından kare alır, oyunun logosunu internetten bulur, kapak yazısını kendisi yazar ve kapak önerir. Ayarlar bütün kapaklara anında uygulanır ve hatırlanır.</div>
       <div class="row"><label>Oyun <small>(boşsa kendisi bulur)</small></label><input id="th_game" type="text" placeholder="ör. Minecraft" style="width:140px"></div>
+      <div class="row"><label>Kaç öneri</label><select id="th_n"><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option></select></div>
       <div class="row"><label>Logo: <b id="th_logo">aranmadı</b></label><button id="th_logopick" class="sec tiny">Logo seç</button></div>
-      <div class="row"><label>Logo boyutu</label><input id="th_logosize" type="range" min="40" max="200" step="5" value="100" title="Logonun kapaktaki büyüklüğü (%)"><span id="th_logosize_v" class="val">100%</span></div>
-      <label class="chk"><input id="th_frame" type="checkbox" checked> Sarı çerçeve</label>
-      <button id="th_go" class="go">🖼 5 kapak önerisi yap</button>
+      <button id="th_go" class="go">🖼 Kapak önerileri yap</button>
+      <details class="sub"><summary>Yazı</summary>
+        <div class="row"><label>Yazı tipi</label><select id="th_font"><option value="impact" selected>Impact</option><option value="arialblack">Arial Black</option><option value="bahnschrift">Bahnschrift</option><option value="segoe">Segoe UI Black</option></select></div>
+        <div class="row"><label>Boyut</label><input id="th_tsize" type="range" min="60" max="150" step="5" value="100"><span id="th_tsize_v" class="val"></span></div>
+        <div class="row"><label>Renkler</label><input id="th_c1" type="color" value="#ffffff" class="col" title="1. satır"><input id="th_c2" type="color" value="#ffd600" class="col" title="2. satır"></div>
+        <div class="row"><label>Kenar kalınlığı</label><input id="th_stroke" type="range" min="0" max="200" step="10" value="100"><span id="th_stroke_v" class="val"></span></div>
+        <div class="row"><label>Eğim</label><input id="th_tilt" type="range" min="-15" max="15" step="1" value="0"><span id="th_tilt_v" class="val"></span></div>
+        <label class="chk"><input id="th_upper" type="checkbox" checked> BÜYÜK HARF</label>
+        <div class="row"><label class="chk" style="flex:1"><input id="th_tbox" type="checkbox"> Yazı kutusu</label><input id="th_tboxcol" type="color" value="#000000" class="col"></div>
+        <label class="chk"><input id="th_glow" type="checkbox"> Parlama</label>
+        <label class="chk"><input id="th_shadow" type="checkbox" checked> Gölge</label>
+      </details>
+      <details class="sub"><summary>Görüntü</summary>
+        <div class="row"><label>Parlaklık</label><input id="th_bright" type="range" min="60" max="150" step="5" value="100"><span id="th_bright_v" class="val"></span></div>
+        <div class="row"><label>Kontrast</label><input id="th_contrast" type="range" min="60" max="170" step="5" value="110"><span id="th_contrast_v" class="val"></span></div>
+        <div class="row"><label>Renk doygunluğu</label><input id="th_sat" type="range" min="0" max="200" step="5" value="125"><span id="th_sat_v" class="val"></span></div>
+        <div class="row"><label>Yakınlaştırma</label><input id="th_zoom" type="range" min="100" max="170" step="5" value="100"><span id="th_zoom_v" class="val"></span></div>
+        <div class="row"><label>Kenar karartma</label><input id="th_vigs" type="range" min="0" max="100" step="5" value="60"><span id="th_vigs_v" class="val"></span></div>
+        <div class="row"><label>Renk tonu</label><input id="th_tint" type="range" min="-50" max="50" step="5" value="0" title="Sola soğuk (mavi), sağa sıcak (turuncu)"><span id="th_tint_v" class="val"></span></div>
+      </details>
+      <details class="sub"><summary>İşaret (daire / ok)</summary>
+        <div class="hint">Kapağın üstünde sürükleyerek yerleştir.</div>
+        <div class="row"><label>Şekil</label><select id="th_mark"><option value="none" selected>Yok</option><option value="circle">Daire</option><option value="arrow">Ok</option></select><input id="th_mcol" type="color" value="#ff2a2a" class="col"></div>
+        <div class="row"><label>Boyut</label><input id="th_msize" type="range" min="50" max="200" step="5" value="100"><span id="th_msize_v" class="val"></span></div>
+      </details>
+      <details class="sub"><summary>Logo ve çerçeve</summary>
+        <div class="row"><label>Logo boyutu</label><input id="th_logosize" type="range" min="40" max="200" step="5" value="100" title="Logonun kapaktaki büyüklüğü (%)"><span id="th_logosize_v" class="val"></span></div>
+        <div class="row"><label>Logo saydamlığı</label><input id="th_logoalpha" type="range" min="20" max="100" step="5" value="100"><span id="th_logoalpha_v" class="val"></span></div>
+        <label class="chk"><input id="th_frame" type="checkbox" checked> Çerçeve</label>
+        <div class="row"><label>Çerçeve rengi</label><input id="th_fcol" type="color" value="#ffd600" class="col"></div>
+        <div class="row"><label>Çerçeve kalınlığı</label><input id="th_fw" type="range" min="0" max="30" step="1" value="14"><span id="th_fw_v" class="val"></span></div>
+      </details>
+      <details class="sub"><summary>Kaydetme</summary>
+        <div class="row"><label>Biçim</label><select id="th_fmt"><option value="png" selected>PNG</option><option value="jpg">JPG (küçük dosya)</option></select></div>
+        <button id="th_setreset" class="sec tiny">Ayarları varsayılana döndür</button>
+      </details>
       <div id="th_list" class="thumbs"></div>
       <div id="th_edit" style="display:none">
         <div class="hint">Beğendiğin kapağa tıkla; yazıyı değiştir, düzeni çevir, kaydet.</div>
         <div class="hint">Yazıyı ya da logoyu kapağın üstünde sürükleyerek yerini değiştir.</div>
         <input id="th_l1" type="text" placeholder="1. satır (beyaz)">
         <input id="th_l2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
-        <div class="mini"><button id="th_layout" class="sec">Düzeni değiştir</button><button id="th_posreset" class="sec" title="Yazı ve logoyu düzenin yerine geri koy">Konumu sıfırla</button><button id="th_save">Kaydet (PNG)</button><button id="th_open" class="sec">Klasörü aç</button></div>
+        <div class="mini"><button id="th_prev" class="sec" title="Biraz önceki kareyi al">◀ Kare</button><button id="th_next" class="sec" title="Biraz sonraki kareyi al">Kare ▶</button><button id="th_layout" class="sec">Düzeni değiştir</button><button id="th_posreset" class="sec" title="Yazı ve logoyu düzenin yerine geri koy">Konumu sıfırla</button></div>
+        <div class="mini"><button id="th_save">Kaydet</button><button id="th_open" class="sec">Klasörü aç</button></div>
       </div>
       <div id="th_stat" class="jobstat"></div>
     </details>
@@ -535,6 +617,7 @@
   <script src="js/main.js"></script>
   <script src="js/tools-core.js"></script>
   <script src="js/tools.js"></script>
+  <script src="js/viral.js"></script>
   <script src="js/thumb.js"></script>
 </body>
 </html>

@@ -85,3 +85,41 @@ test('zoomMoments respects spacing', () => {
   const z = X.zoomMoments(lines, 10);
   assert.deepStrictEqual(z.map((m) => m.s), [0, 15]);
 });
+
+test('punchLine: skips profane lines, strips filler, prefers short hype lines', () => {
+  const out = X.punchLine([
+    { text: 'oğlum bu adam nereden çıktı şimdi tam ortada', bad: false },
+    { text: 'lan oha yok artık!', bad: false },
+    { text: 'çok kötü bir şey söyledim', bad: true }
+  ], 18);
+  assert.strictEqual(out, 'OHA YOK ARTIK!');
+  assert.strictEqual(X.punchLine([{ text: 'tek', bad: false }], 18), null);
+  assert.ok(X.isSlang('Lan,'));
+  assert.ok(!X.isSlang('araba'));
+  assert.strictEqual(X.trimWords('bir iki üç dört', 7), 'bir iki');
+});
+
+test('viralScore: lively moment scores high and says use it, dead moment is weak', () => {
+  const hot = [];
+  for (let i = 0; i < 90; i++) hot.push({ s: i * 0.3, e: i * 0.3 + 0.25, text: i % 6 === 0 ? 'oha!' : 'gel' });
+  const a = X.viralScore({ words: hot, s: 0, e: 27, loud: () => 0.5, curse: () => false });
+  assert.strictEqual(a.verdict, 'use');
+  assert.ok(a.score >= 75 && a.score <= 100);
+  assert.ok(a.good.some((g) => g.t === 'Güçlü başlangıç (ilk 3 sn)'));
+  const dead = [{ s: 10, e: 10.5, text: 'evet' }, { s: 20, e: 20.4, text: 'tamam' }];
+  const b = X.viralScore({ words: dead, s: 0, e: 30, loud: () => 0 });
+  assert.strictEqual(b.verdict, 'weak');
+  assert.ok(b.bad.some((x) => x.t === 'Sessiz boşluk var'));
+  const c = X.viralScore({ words: hot, s: 0, e: 27, loud: () => 0.5, curse: (w) => w.text === 'oha!' });
+  assert.ok(c.bad.some((x) => x.t === 'Küfür var: altyazıda maskele' && x.x === '15'));
+});
+
+test('overlayAss and shortsFilter build valid pieces', () => {
+  assert.strictEqual(X.overlayAss({ w: 1080, h: 1920, dur: 10 }), null);
+  const ass = X.overlayAss({ w: 1080, h: 1920, dur: 10, hook: 'A{B}', hookDur: 3, wm: '@kanal' });
+  assert.match(ass, /Dialogue: 1,0:00:00\.00,0:00:03\.00,Hook,.*AB/);
+  assert.match(ass, /Wm,,0,0,0,,@kanal/);
+  assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'black', zoom: 1, fx: 0.5, input: 'cv' }), /pad=1080:1920/);
+  assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'blur', zoom: 1, fx: 0.5, input: 'cv' }), /boxblur/);
+  assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'crop', zoom: 1.2, fx: 0, input: 'cv' }), /2304/);
+});

@@ -173,6 +173,45 @@
     });
   }
 
+  // ---------- viral skor (Shorts icin mutlak puan + karar + nedenler) ----------
+  // Puan parcalari (toplam 100): kanca 25, enerji 20, tepki 20, tempo 15, akis (olu an yok) 10, uzunluk 10.
+  const VS_HOOK_SEC = 3, VS_USE = 75, VS_OK = 55, VS_GAP = 2;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const isHype = (t) => { const w = trLower(t).replace(/[^\p{L}]/gu, ''); return HYPE.has(w) || /^(a?ha){2,}$/.test(w); };
+  // o: {words (bu anin kelimeleri, timeline zamani), s, e, loud(t0,t1) -> 0..1, curse(w) -> bool}
+  // Donus: {score, verdict: 'use'|'ok'|'weak', parts: {hook, energy, react, pace, flow, length}, good: [{t, x}], bad: [{t, x}]} (t: sabit metin, x: sayi)
+  function viralScore(o) {
+    const ws = o.words || [], dur = Math.max(0.1, o.e - o.s), loud = o.loud || (() => 0);
+    const good = [], bad = [];
+    const first = ws.filter((w) => w.s < o.s + VS_HOOK_SEC);
+    const hookHit = first.some((w) => isHype(w.text) || /[!?]/.test(w.text));
+    const hookLoud = loud(o.s, o.s + VS_HOOK_SEC);
+    const hook = Math.round(25 * clamp01((hookHit ? 0.55 : 0) + (first.length >= 4 ? 0.2 : first.length / 20) + hookLoud * 0.6));
+    if (hook >= 18) good.push({ t: 'Güçlü başlangıç (ilk 3 sn)' }); else if (hook < 10) bad.push({ t: 'İlk 3 saniye zayıf' });
+    const en = loud(o.s, o.e);
+    const energy = Math.round(20 * clamp01(en * 2.5));
+    if (energy >= 14) good.push({ t: 'Yüksek ses / tepki enerjisi' }); else if (energy < 6) bad.push({ t: 'Sesi sakin' });
+    const hype = ws.filter((w) => isHype(w.text)).length, perMin = (hype * 60) / dur;
+    const react = Math.round(20 * clamp01(perMin / 10));
+    if (react >= 14) good.push({ t: 'Çok heyecan / kahkaha' }); else if (react < 5) bad.push({ t: 'Az tepki' });
+    const rate = ws.length / dur;
+    const pace = Math.round(15 * (rate >= 2 && rate <= 4.2 ? 1 : rate < 2 ? clamp01(rate / 2) : clamp01(1 - (rate - 4.2) / 3)));
+    if (pace >= 12) good.push({ t: 'Akıcı konuşma temposu' }); else if (rate < 1.2) bad.push({ t: 'Konuşma az' });
+    let gap = 0;
+    for (let i = 1; i < ws.length; i++) gap = Math.max(gap, ws[i].s - ws[i - 1].e);
+    if (ws.length) gap = Math.max(gap, ws[0].s - o.s, o.e - ws[ws.length - 1].e);
+    const flow = Math.round(10 * clamp01(1 - Math.max(0, gap - VS_GAP) / 4));
+    if (flow < 6) bad.push({ t: 'Sessiz boşluk var', x: `${Math.round(gap)} sn` });
+    const length = dur <= 35 ? 10 : dur <= 60 ? 6 : 3;
+    if (dur > 60) bad.push({ t: 'Shorts için uzun (60 sn üstü)' });
+    const curse = o.curse ? ws.filter((w) => o.curse(w)).length : 0;
+    if (curse) bad.push({ t: 'Küfür var: altyazıda maskele', x: String(curse) });
+    const parts = { hook, energy, react, pace, flow, length };
+    const score = Math.max(0, Math.min(100, hook + energy + react + pace + flow + length));
+    const verdict = score >= VS_USE ? 'use' : score >= VS_OK ? 'ok' : 'weak';
+    return { score, verdict, parts, good, bad };
+  }
+
   // ---------- zoom anlari ----------
   // lines: satirlar; gapSec: iki zoom arasi en az sure. Vurgulu satir: heyecan kelimesi, unlem, kufur ya da hizli konusma.
   function zoomMoments(lines, gapSec, curse) {
@@ -275,7 +314,93 @@
     return { scaleMul: k, posX: 0.5 + dx };
   }
 
-  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs };
+  // ---------- vurucu cumle (kapak yazisi, Shorts basligi) ----------
+  // Kufur listesi disinda kalan argo; hitaplar ve dolgu kelimeleri satir basindan atilir
+  const SLANG_RE = /^(lan|ulan|la|sıç|sıçt|sıçar|sik|amk|aq|amq|mk|oç|piç|yarr|göt|bok|sg|siktir|hassiktir)/;
+  const LEAD_RE = /^((oğlum|olum|lan|ulan|ya|yaa|aga|abi|kanka|şey|ee+|hadi|tamam|evet|hayır|ama|ve|bir)\s+)+/i;
+  const HYPE_RE = /(^|\s)(oha|vay|yok artık|olamaz|efsane|inanılmaz|nasıl|kaç|öldü|öldüm|gel|helal|eyvah|aman|yuh)(\s|$|[!?.,])/i;
+  const isSlang = (w) => SLANG_RE.test(String(w).toLocaleLowerCase('tr').replace(/[^\p{L}]/gu, ''));
+  function trimWords(t, max) {
+    const ws = String(t).split(/\s+/);
+    let out = '';
+    for (const w of ws) { if ((out + ' ' + w).trim().length > max) break; out = (out + ' ' + w).trim(); }
+    return out || ws[0].slice(0, max);
+  }
+  // lines: [{text, bad}] (bad: kufur/argo iceriyor). Kisa, tam ve heyecanli satiri secer; BUYUK HARF, sonu ! ya da ?
+  function punchLine(lines, maxLen) {
+    let best = null, bs = -Infinity;
+    for (const l of lines) {
+      if (l.bad) continue;
+      const text = String(l.text).replace(LEAD_RE, '').replace(/[.,;:]+$/, '').trim();
+      const n = text ? text.split(/\s+/).length : 0, len = text.length;
+      if (n < 2) continue;
+      // uzun satir kesilince yarim cumle olur: ceza
+      const sc = (HYPE_RE.test(text) ? 3 : 0) + (/[!?]/.test(text) ? 1.5 : 0) + (len <= maxLen ? 3 : -2 - (len - maxLen) / 6) + Math.min(1.5, n / 3);
+      if (sc > bs) { bs = sc; best = text; }
+    }
+    if (!best) return null;
+    let out = (best.length <= maxLen ? best : trimWords(best, maxLen)).toLocaleUpperCase('tr');
+    if (!/[!?]$/.test(out)) out += '!';
+    return out;
+  }
+
+  // ---------- Shorts ust yazi + kanal yazisi (ASS) ----------
+  const assT = (t) => {
+    const cs = Math.max(0, Math.round(t * 100));
+    const h = Math.floor(cs / 360000), m = Math.floor(cs / 6000) % 60, sec = Math.floor(cs / 100) % 60, c = cs % 100;
+    return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
+  };
+  const assEsc = (t) => String(t).replace(/[{}\\]/g, '').replace(/\r?\n/g, '\\N');
+  // #RRGGBB -> ASS &HAABBGGRR
+  const assCol = (hex, alpha) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    const c = m ? m[1] : 'FFFFFF';
+    return `&H${(alpha || '00')}${c.slice(4, 6)}${c.slice(2, 4)}${c.slice(0, 2)}`.toUpperCase();
+  };
+  const END_SEC = 2.5;
+  // o: {w, h, dur, hook, hookDur (0 = butun klip), hookColor, hookBox, wm, end (son 2.5 sn yazisi)}. Yazi yoksa null
+  function overlayAss(o) {
+    const W = o.w, H = o.h, hook = String(o.hook || '').trim(), wm = String(o.wm || '').trim(), endTxt = String(o.end || '').trim();
+    if (!hook && !wm && !endTxt) return null;
+    const hs = Math.round(W * 0.082), ws = Math.round(W * 0.036);
+    const box = o.hookBox !== false;
+    const head = [
+      '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+      '[V4+ Styles]',
+      'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+      `Style: Hook,Impact,${hs},${assCol(o.hookColor)},&H00FFFFFF,${box ? '&H30000000' : '&H00000000'},&H30000000,-1,0,0,0,100,100,0,0,${box ? 3 : 1},${box ? Math.round(hs * 0.25) : Math.round(hs * 0.09)},0,8,${Math.round(W * 0.07)},${Math.round(W * 0.07)},${Math.round(H * 0.085)},1`,
+      `Style: End,Impact,${Math.round(hs * 1.1)},&H0000D6FF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${Math.round(hs * 0.1)},2,5,${Math.round(W * 0.07)},${Math.round(W * 0.07)},0,1`,
+      `Style: Wm,Arial,${ws},&H40FFFFFF,&H00FFFFFF,&H80000000,&H00000000,-1,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(ws * 0.08))},0,2,20,20,${Math.round(H * 0.23)},1`,
+      '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
+    ];
+    const ev = [];
+    const end = Math.max(0.1, o.dur);
+    if (hook) {
+      const he = o.hookDur > 0 ? Math.min(end, o.hookDur) : end;
+      ev.push(`Dialogue: 1,${assT(0)},${assT(he)},Hook,,0,0,0,,{\\fad(150,200)}${assEsc(hook)}`);
+    }
+    if (wm) ev.push(`Dialogue: 0,${assT(0)},${assT(end)},Wm,,0,0,0,,${assEsc(wm)}`);
+    if (endTxt) ev.push(`Dialogue: 2,${assT(Math.max(0, end - END_SEC))},${assT(end)},End,,0,0,0,,{\\fad(200,0)\\fscx70\\fscy70\\t(0,250,\\fscx100\\fscy100)}${assEsc(endTxt)}`);
+    return head.concat(ev).join('\n') + '\n';
+  }
+
+  // ---------- Shorts goruntu filtresi (ffmpeg) ----------
+  // mode: crop (tam ekran kirp) | blur (bulanik arka plan, goruntunun tamami) | black (siyah bant). zoom >= 1, fx 0..1
+  const even = (v) => Math.max(2, Math.round(v / 2) * 2);
+  function shortsFilter(o) {
+    const W = o.w, H = o.h, z = Math.max(1, o.zoom || 1), fx = Math.min(1, Math.max(0, o.fx == null ? 0.5 : o.fx)).toFixed(3);
+    if (o.mode === 'blur' || o.mode === 'black') {
+      const fw = even(W * z);
+      const fg = `scale=${fw}:-2,crop='min(iw,${W})':'min(ih,${H})':'(iw-min(iw,${W}))*${fx}':'(ih-min(ih,${H}))/2'`;
+      if (o.mode === 'black') return `[${o.input}]${fg},pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
+      return `[${o.input}]split[vb][vf];[vb]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:2,eq=brightness=-0.07[vbg];` +
+        `[vf]${fg}[vfg];[vbg][vfg]overlay=(W-w)/2:(H-h)/2,setsar=1`;
+    }
+    const wz = even(W * z), hz = even(H * z);
+    return `[${o.input}]scale=w='if(gt(a,${W}/${H}),-2,${wz})':h='if(gt(a,${W}/${H}),${hz},-2)',crop=${W}:${H}:'(iw-${W})*${fx}':'(ih-${H})/2',setsar=1`;
+  }
+
+  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore };
   root.ACTOOLS = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

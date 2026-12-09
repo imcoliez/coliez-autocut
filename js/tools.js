@@ -235,167 +235,35 @@
     return `${T('Dikey sequence oluşturuldu')}: ${q[0]}`;
   }, 'sh_stat', null, T('Dikey kopya oluşturuluyor'), true);
 
-  // ---------- viral anlar -> dikey Shorts MP4 ----------
-  // Anlar timeline zamaninda bulunur; MP4 ffmpeg ile dogrudan kaynak medyadan cikarilir (timeline'daki kesimler korunur):
-  // aralik klip parcalarina bolunur, parcalar birlestirilir, 9:16 doldurulup odak noktasina gore kirpilir, altyazi gomulur.
-  let vrState = null;
-  const SHORT_W = 1080, SHORT_H = 1920, SHORT_SUB_SIZE = 1.3;
-  $('vr_focus').oninput = () => { $('vr_fval').textContent = focusName(+$('vr_focus').value); };
-  function renderVr() {
-    const box = $('vr_list');
-    box.textContent = '';
-    if (!vrState || !vrState.items.length) { $('vr_acts').style.display = 'none'; return; }
-    vrState.items.forEach((it, k) => {
-      const row = el('div', 'trow');
-      const cb = el('input'); cb.type = 'checkbox'; cb.checked = it.on !== false; cb.onchange = () => { it.on = cb.checked; };
-      row.appendChild(cb);
-      row.appendChild(el('span', 'sc', '%' + it.score));
-      row.appendChild(timeCell(vrState.seqId, it.s));
-      const tx = el('span', 'tx', it.file ? '✔ ' + path.basename(it.file) : it.text);
-      tx.title = `${ytTime(it.s)} - ${ytTime(it.e)}\n${it.text}` + (it.file ? '\n' + it.file : '');
-      row.appendChild(tx);
-      row.appendChild(btn('MP4', () => exportVr([it]), T('Bu anı dikey MP4 olarak çıkar')));
-      row.appendChild(btn(T('Seq'), () => shortsVr(it, k), T('Bu andan Premiere\'de dikey sequence oluştur')));
-      box.appendChild(row);
-    });
-    $('vr_acts').style.display = 'flex';
-  }
-  const markVr = (items) => sourceJob(async () => {
-    const q = await jsx('toolMarkers', { seqId: vrState.seqId, items: items.map((x) => ({ s: x.s, e: x.e, name: `Viral %${x.score}`, comment: x.text })), color: 5 });
-    return `${q[0]} ${T('marker eklendi')}`;
-  }, 'vr_stat', null, T('Marker ekleniyor'), true);
-  const shortsVr = (it, k) => sourceJob(async () => {
-    const info = await seqInfo();
-    const base = `${info.name} - Viral ${k + 1}`;
-    const q = await jsx('toolSubseq', { seqId: vrState.seqId, s: it.s, e: it.e, name: base + ` (${T('yatay')})` });
-    await A.evalJSX(`app.project.openSequence(${JSON.stringify(q[1])})`);
-    const sub = await seqInfo();
-    const v = await jsx('toolShorts', { seqId: sub.seqId, w: SHORT_W, h: SHORT_H, fx: +$('vr_focus').value / 100, useInOut: false, name: base });
-    return `${T('Dikey sequence oluşturuldu')}: ${v[0]}`;
-  }, 'vr_stat', null, T('Shorts oluşturuluyor'), true);
-
-  async function findVr(f, opts) {
-    const tw = await timelineWords(f.clips, [], true, T('Viral anlar'));
-    if (!tw.words.length) return null;
-    const info = await seqInfo();
-    const lv = await timelineLevels(f.clips, info.end, T('Ses seviyesi'));
-    const loudThr = percentile(lv, 0.9, -70);
-    const step = 1 / A.WIN;
-    const loud = (t0, t1) => {
-      let n = 0, hit = 0;
-      for (let i = Math.floor(t0 * step); i < Math.min(lv.length, Math.ceil(t1 * step)); i += 5) { n++; if (lv[i] >= loudThr) hit++; }
-      return n ? hit / n : 0;
+  // Viral anlar (js/viral.js) ve kapak (js/thumb.js) bu ortak yardimcilari kullanir
+  // Bolum ayarlarini hatirlar: ids'deki alanlar localStorage[key]'e yazilir; degisince onChange(id) cagrilir
+  function bindPrefs(key, ids, onChange) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { saved = {}; }
+    const save = () => {
+      const o = {};
+      ids.forEach((id) => { const e = $(id); o[id] = e.type === 'checkbox' ? e.checked : e.value; });
+      try { localStorage.setItem(key, JSON.stringify(o)); } catch (e) { /* dolu */ }
     };
-    const flags = S.findProfane(tw.words, A.curseRules());
-    const idx = new Map(tw.words.map((w, i) => [w, i]));
-    const items = X.highlights(tw.words, info.end, { len: (opts && opts.len) || +$('vr_len').value, n: (opts && opts.n) || +$('vr_n').value, loud, curse: (w) => !!flags[idx.get(w)] });
-    if (!items.length) throw new Error(T('Video bu klip uzunluğu için çok kısa.'));
-    vrState = { seqId: f.info.seqId, name: info.name, f, lv, words: tw.words, flags: new Set(tw.words.filter((w, i) => flags[i])), items };
-    renderVr();
-    return items;
-  }
-
-  // Timeline araligi -> medya parcalari (bitisik parcalar birlesir)
-  function piecesOf(clips, s, e) {
-    const out = [];
-    for (const c of clips.slice().sort((a, b) => a.start - b.start)) {
-      const a = Math.max(s, c.start), b = Math.min(e, c.end);
-      if (b - a < 0.04) continue;
-      const m0 = c.inPoint + (a - c.start), d = b - a, p = out[out.length - 1];
-      if (p && p.media === c.media && Math.abs(p.m0 + p.d - m0) < 0.02) p.d += d;
-      else out.push({ media: c.media, stream: c.stream || 1, m0, d });
-    }
-    return out;
-  }
-  function shortAss(it, dir, tag) {
-    const style = $('vr_style').value;
-    if (style === 'none') return null;
-    const ws = vrState.words.filter((w) => w.s >= it.s - 0.01 && w.e <= it.e + 0.3)
-      .map((w) => ({ ...w, s: Math.max(0, w.s - it.s), e: Math.max(0, w.e - it.s) }));
-    if (!ws.length) return null;
-    const masked = $('submask').checked;
-    const orig = vrState.words.filter((w) => w.s >= it.s - 0.01 && w.e <= it.e + 0.3);
-    const lines = S.buildLines(ws, { maxChars: 28, mask: masked ? (w) => vrState.flags.has(orig[ws.indexOf(w)]) : null });
-    const file = path.join(dir, `${tag}.ass`);
-    fs.writeFileSync(file, S.buildAss(lines, { w: SHORT_W, h: SHORT_H, color: $('subcolor').value, size: SHORT_SUB_SIZE, preset: style, pos: 'orta' }), 'utf8');
-    return file;
-  }
-  async function exportOne(it, k, dir, pos) {
-    const pieces = piecesOf(vrState.f.clips, it.s, it.e);
-    if (!pieces.length) throw new Error(T('Bu aralıkta klip yok.'));
-    const tag = `viral_${k + 1}_${it.score}`;
-    const out = path.join(dir, `${tag}.mp4`);
-    const ass = shortAss(it, dir, tag);
-    const args = ['-y', '-v', 'error', '-progress', 'pipe:1'];
-    pieces.forEach((p) => args.push('-ss', p.m0.toFixed(3), '-t', p.d.toFixed(3), '-i', p.media));
-    const fx = (+$('vr_focus').value / 100).toFixed(3);
-    const parts = pieces.map((p, i) => `[${i}:v:0]setpts=PTS-STARTPTS,fps=30[v${i}];[${i}:a:${p.stream - 1}]asetpts=PTS-STARTPTS,aresample=48000[a${i}]`);
-    const cat = pieces.map((p, i) => `[v${i}][a${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=1[cv][ca]`;
-    // dolduracak sekilde olcekle, odak noktasina gore kirp
-    let vf = `[cv]scale=w='if(gt(a,${SHORT_W}/${SHORT_H}),-2,${SHORT_W})':h='if(gt(a,${SHORT_W}/${SHORT_H}),${SHORT_H},-2)',` +
-      `crop=${SHORT_W}:${SHORT_H}:'(iw-${SHORT_W})*${fx}':'(ih-${SHORT_H})/2',setsar=1`;
-    if (ass) vf += `,ass=${path.basename(ass)}`; // ass filtresi Windows yolunda ':' ile bozulur: calisma klasoru + goreli ad
-    vf += '[ov]';
-    args.push('-filter_complex', parts.concat([cat, vf]).join(';'), '-map', '[ov]', '-map', '[ca]',
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out);
-    const dur = pieces.reduce((a, p) => a + p.d, 0);
-    const r = await A.runProc(A.ffmpegPath(), args, {
-      spawn: { cwd: dir },
-      onText: (t) => {
-        const m = t.match(/out_time_us=(\d+)/g);
-        if (!m) return;
-        const sec = parseInt(m[m.length - 1].split('=')[1], 10) / 1e6;
-        $('info').textContent = `Shorts ${k + 1} (${T('sıra')} ${pos}): %${Math.min(99, Math.round((100 * sec) / dur))}`;
+    ids.forEach((id) => {
+      const e = $(id);
+      if (!e) throw new Error('bindPrefs: #' + id);
+      if (id in saved) {
+        if (e.type === 'checkbox') e.checked = !!saved[id];
+        else if (e.tagName !== 'SELECT' || [...e.options].some((x) => x.value === String(saved[id]))) e.value = saved[id];
       }
+      e.addEventListener(e.type === 'checkbox' || e.tagName === 'SELECT' ? 'change' : 'input', () => { save(); if (onChange) onChange(id); });
     });
-    if (A.isCancelled()) throw new Error(T('İptal edildi.'));
-    if (ass) { try { fs.unlinkSync(ass); } catch (e) { /* kalabilir */ } }
-    if (r.code !== 0 || !fs.existsSync(out)) throw new Error(T('MP4 çıkarılamadı: ') + String(r.text).slice(-300));
-    it.file = out;
-    return out;
   }
-  function shortsDir() {
-    const safe = String(vrState.name || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
-    const dir = path.join(A.exportDir(), `${safe} Shorts`);
-    fs.mkdirSync(dir, { recursive: true });
-    return dir;
+  // Kaydiricinin yanindaki deger etiketi (#id_v)
+  function showVal(id, fmtFn) {
+    const e = $(id), v = $(id + '_v');
+    if (!e || !v) return;
+    const upd = () => { v.textContent = fmtFn ? fmtFn(e.value) : e.value; };
+    e.addEventListener('input', upd);
+    upd();
   }
-  async function exportList(items) {
-    const dir = shortsDir(), t0 = Date.now();
-    for (let i = 0; i < items.length; i++) {
-      const k = vrState.items.indexOf(items[i]);
-      A.setProgress(i / items.length);
-      const out = await exportOne(items[i], k, dir, `${i + 1}/${items.length}`);
-      log(`✔ Shorts ${k + 1} (%${items[i].score}, ${ytTime(items[i].s)}): ${out}`);
-      renderVr();
-    }
-    A.setProgress(1);
-    vrState.dir = dir;
-    log(`✔ ${items.length} ${T('dikey Shorts çıkarıldı')} (${fmt((Date.now() - t0) / 1000)}): ${dir}`);
-    return `${items.length} ${T('Shorts MP4 hazır')} · ${T('klasörü aç ile bak')}`;
-  }
-  const exportVr = (items) => sourceJob(async () => {
-    if (!vrState) throw new Error(T('Önce anları bul.'));
-    const sel = items.filter((x) => x.on !== false);
-    if (!sel.length) throw new Error(T('Seçili an yok.'));
-    return exportList(sel);
-  }, 'vr_stat', null, T('Shorts çıkarılıyor'), true);
-  $('vr_expall').onclick = () => { if (vrState) exportVr(vrState.items); };
-  $('vr_markall').onclick = () => { if (vrState) markVr(vrState.items.filter((x) => x.on !== false)); };
-  $('vr_open').onclick = () => { const d = vrState && (vrState.dir || shortsDir()); if (d) A.evalJSX('openFolder(' + JSON.stringify(d) + ')'); };
-  $('vr_find').onclick = () => sourceJob(async (f) => {
-    const items = await findVr(f);
-    if (!items) return false;
-    return `${items.length} ${T('an bulundu')} · ${T('en iyisi')} %${items[0].score}`;
-  }, 'vr_stat', null, T('Viral anlar aranıyor'));
-  $('vr_auto').onclick = () => sourceJob(async (f) => {
-    const items = await findVr(f);
-    if (!items) return false;
-    return exportList(items);
-  }, 'vr_stat', null, T('Viral Shorts çıkarılıyor'));
-
-  // Kapak bolumu (js/thumb.js) viral anlari ve yardimcilari kullanir
-  window.ACTOOLS_UI = { findVr, getVr: () => vrState, piecesOf, timelineLevels, seqInfo, el, btn, focusName };
+  window.ACTOOLS_UI = { jsx, seqInfo, el, btn, timeCell, focusName, timelineLevels, percentile, bindPrefs, showVal };
 
   // ---------- konusana gore kamera ----------
   const CAM_ROWS = 3, CAM_STEP = 0.1;
