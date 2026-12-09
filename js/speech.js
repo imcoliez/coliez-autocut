@@ -454,7 +454,8 @@
       }
       if (!hit) { out.push(words[i]); i++; continue; }
       const n = hit.from.length, first = words[i], last = words[i + n - 1], lp = parts[i + n - 1];
-      const to = /['’]/.test(hit.to) ? hit.to : hit.to + lp.suffix;
+      let to = /['’]/.test(hit.to) ? hit.to : hit.to + lp.suffix;
+      if (/^\p{Lu}/u.test(first.text) && /^\p{Ll}/u.test(to)) to = to.charAt(0).toLocaleUpperCase('tr') + to.slice(1);
       const w = Object.assign({}, first, { e: last.e, text: to + lp.tail, p: 1, fixed: true });
       if (last.me !== undefined) w.me = last.me;
       out.push(w);
@@ -464,6 +465,22 @@
   }
   let DICT = [];
   const setDict = (text) => { DICT = parseDict(text); return DICT.length; };
+  // Iki kelimenin harf farki (Levenshtein)
+  function editDistance(a, b) {
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  // Sozluk yalnizca yanlis duyulan OZEL ISIMLERI ogrenir (Zannet -> Samet, Koreyiz -> Coliez): duzeltilen kelime buyuk
+  // harfle yazilmissa. Kucuk harfli degisiklikler (ve -> ama, oluyor -> duruyor) o cumleye ozeldir, her videoya
+  // uygulanacak kurala donusmemeli. Satirin ilk kelimesi cumle basi oldugu icin zaten buyuk yazilir: orada ayrica
+  // harf benzerligi aranir.
+  const LEARN_MIN_LEN = 3, LEARN_MAX_DIFF = 0.6;
+  const soundsAlike = (a, b) => editDistance(a, b) / Math.max(a.length, b.length) <= LEARN_MAX_DIFF;
   // Duzeltme ekraninda degistirilen tek kelimeler sozluge eklenecek ciftler olarak doner
   function learnPairs(oldWords, newText) {
     const nw = String(newText).split(/\s+/).filter(Boolean);
@@ -471,7 +488,8 @@
     const out = [];
     oldWords.forEach((w, i) => {
       const a = splitWord(w.text), b = splitWord(nw[i]);
-      if (a.base.length < 2 || !b.base || a.base === b.base || /\d/.test(a.base)) return;
+      if (a.base.length < LEARN_MIN_LEN || !b.base || a.base === b.base || /[\d*]/.test(a.base + b.base)) return;
+      if (!/^\p{Lu}/u.test(nw[i]) || (i === 0 && !soundsAlike(a.base, b.base))) return;
       // ek eskide de varsa (Zannet'e -> Samet'e) govde ogrenilir; yoksa yazilan hali (listeri -> Lester'i)
       let to = nw[i].replace(/[^\p{L}\p{N}'’]+$/u, '');
       if (a.suffix) to = to.replace(/['’][\p{L}]+$/u, '');

@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.5.1';
+  const VERSION = '1.5.2';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');

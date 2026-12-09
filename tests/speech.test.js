@@ -222,5 +222,10 @@ test('learnPairs learns single-word fixes only when word count matches', () => {
   const W = (t) => ({ s: 0, e: 1, text: t });
   assert.deepStrictEqual(S.learnPairs([W("Zannet'e"), W('bak'), W('listeri')], "Samet'e bak Lester'i"), ['zannet = Samet', "listeri = Lester'i"]);
   assert.deepStrictEqual(S.learnPairs([W('a'), W('b')], 'tek'), []);
+  // cumleye ozel kucuk harfli degisiklikler ve sansurlu kelimeler ogrenilmez
+  assert.deepStrictEqual(S.learnPairs([W('o'), W('oluyor')], 'o duruyor'), []);
+  assert.deepStrictEqual(S.learnPairs([W('ve'), W('bu')], 'Ama bu'), []);
+  assert.deepStrictEqual(S.learnPairs([W('**k')], 'Sik'), []);
+  assert.deepStrictEqual(S.learnPairs([W('ben'), W('Koreyiz')], 'ben Coliez'), ['koreyiz = Coliez']);
   assert.strictEqual(S.addToDict('Zannet = Samet\n', ['zannet = Samet', 'x = y']), 'Zannet = Samet\nx = y\n');
 });

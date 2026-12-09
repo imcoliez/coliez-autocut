@@ -10,12 +10,12 @@
   const os = require('os');
 
   const MAX_ERRORS = 60;
-  const errors = [];
+  const errors = window.__acErrors || [];
   const keep = (kind, msg) => {
     errors.push(`${new Date().toISOString()} [${kind}] ${String(msg).slice(0, 800)}`);
     if (errors.length > MAX_ERRORS) errors.shift();
   };
-  window.addEventListener('error', (e) => keep('error', `${e.message} @ ${e.filename || ''}:${e.lineno || ''}`));
+  if (!window.__acErrors) window.addEventListener('error', (e) => keep('error', `${e.message} @ ${e.filename || ''}:${e.lineno || ''}`));
   window.addEventListener('unhandledrejection', (e) => keep('promise', e.reason && (e.reason.stack || e.reason.message) || e.reason));
   const origErr = console.error.bind(console);
   console.error = (...a) => { keep('console', a.map(String).join(' ')); origErr(...a); };

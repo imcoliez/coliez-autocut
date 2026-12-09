@@ -276,6 +276,7 @@
     "Logo indirilemedi": "Couldn't download the logo",
     "Kapak kaydedildi": "Thumbnail saved",
     "Logo boyutu": "Logo size",
+    "Timeline'a ekle": "Add to timeline",
     "dosya": "files",
     "Masaüstüne SRT + zaman damgalı metin (YouTube'a yüklenebilir)": "SRT + timestamped text to the desktop (can be uploaded to YouTube)",
     "Shorts sekmesindeki ayarlarla": "With the Shorts tab settings",

@@ -2,6 +2,9 @@
 // Her acilista sayac artar; main.js basariyla acilinca sayaci siler. Bir guncellemeden sonra panel
 // ust uste 2 kez acilamazsa (3. acilista sayac hala duruyorsa) onceki surume otomatik geri donulur.
 (function () {
+  // hata kaydi (diag.js) icin: panel acilirken olan hatalar da toplanir
+  var errs = window.__acErrors = [];
+  window.addEventListener('error', function (e) { if (errs.length < 60) errs.push(new Date().toISOString() + ' [error] ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')); });
   var KEY = 'coliezautocut_boot';
   var FAILS_BEFORE_ROLLBACK = 2;
   try {
