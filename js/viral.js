@@ -17,7 +17,7 @@
     fast: ['-preset', 'ultrafast', '-crf', '23']
   };
   const FADE_IN = 0.25, FADE_OUT = 0.4;
-  const PREF_IDS = ['vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
+  const PREF_IDS = ['vr_subedit', 'vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
     'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean', 'vr_duck',
     'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicvol', 'vr_q', 'vr_fps',
     'vr_preset', 'vr_pz', 'vr_shake', 'vr_flash', 'vr_slowzoom', 'vr_rhythm',
@@ -257,7 +257,7 @@
       const flat = S.flattenWords([{ t: ws.map((w) => w.w).join(' '), words: ws }], 0);
       for (const w of flat) {
         if (w.e <= p.m0 + 0.02 || w.s >= p.m0 + p.d - 0.02) continue; // parca disi (kesilen yer)
-        it.subWords.push({ ...w, s: off + Math.max(0, w.s - p.m0), e: off + Math.min(p.d, w.e - p.m0) });
+        it.subWords.push({ ...w, media: p.media, stream: p.stream, s: off + Math.max(0, w.s - p.m0), e: off + Math.min(p.d, w.e - p.m0) });
       }
     });
     for (const it of items) it.subWords.sort((x, y) => x.s - y.s);
@@ -466,10 +466,23 @@
     fs.mkdirSync(dir, { recursive: true });
     return dir;
   }
-  async function exportList(items) {
+  // Shorts altyazisini cikarmadan once kontrol ekrani (Altyazi > "Cikarmadan once kontrol edeyim")
+  async function reviewSubs(items) {
+    for (const it of items) {
+      if (it.subWords && it.subWords.length) continue;
+      const [s, e] = it.range;
+      it.subWords = vrState.words.filter((w) => w.e > s + 0.05 && w.s < e - 0.05).map((w) => ({ ...w, s: Math.max(0, w.s - s), e: Math.min(e - s, w.e - s) }));
+    }
+    const groups = items.map((it) => ({ title: `Shorts ${vrState.items.indexOf(it) + 1} · ${ytTime(it.s)}`, words: it.subWords }));
+    const r = await window.ACEDITWORDS(groups, { okText: T('Shorts çıkar') });
+    if (!r) throw new Error(T('İptal edildi.'));
+    items.forEach((it, i) => { it.subWords = r[i]; });
+  }
+  async function exportList(items, review) {
     const dir = shortsDir(), t0 = Date.now();
     await prepareSubs(items);
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
+    if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
     for (let i = 0; i < items.length; i++) {
       const k = vrState.items.indexOf(items[i]);
       A.setProgress(i / items.length);
@@ -504,5 +517,5 @@
   }, 'vr_stat', null, T('Viral Shorts çıkarılıyor'));
 
   // Kapak bolumu (js/thumb.js) viral anlari kullanir
-  Object.assign(U, { findVr, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
+  Object.assign(U, { findVr, exportList, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
 })();

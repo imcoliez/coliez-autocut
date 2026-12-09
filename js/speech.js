@@ -153,7 +153,7 @@
         out.push(prev);
       }
     });
-    return out;
+    return DICT.length ? applyDict(out, DICT) : out;
   }
 
   const GLUE = /^(['’][\p{L}]|[.,!?;:…)\]]+$)/u;
@@ -195,7 +195,7 @@
       lines[i].e = Math.max(lines[i].e, Math.min(want, next - 0.02));
     }
     // words: satirda gorunen haliyle (maskeli / buyuk harfli) kelimeler ve zamanlari - vurgulu altyazi icin
-    return lines.map((l) => ({ s: l.s, e: l.e, text: l.text, words: l.parts.map((w, i) => ({ s: w.s, e: w.e, text: l.shown[i] })) }));
+    return lines.map((l) => ({ s: l.s, e: l.e, text: l.text, src: l.parts, words: l.parts.map((w, i) => ({ s: w.s, e: w.e, text: l.shown[i], p: w.p })) }));
   }
 
   // ---------- vurgulu / animasyonlu altyazi (ASS, libass ile seffaf videoya cizilir) ----------
@@ -413,7 +413,80 @@
   }
 
   const isFillerWord = (t) => FILLER_WORD.test(cleanWord(t));
-  const api = { isFillerWord, ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange };
+
+  // ---------- duzeltme sozlugu ("Zannet = Samet") ----------
+  // Her satir: yanlis = dogru (ayrac: =, =>, ->, →). Sol taraf bir ya da birkac kelime olabilir.
+  // Eslesme buyuk/kucuk harf ve noktalama duyarsiz; kelimenin eki ve noktalamasi korunur (Zannet'e! -> Samet'e!).
+  // # ile baslayan satir aciklamadir.
+  const DICT_SPLIT = /\s*(?:=>|->|→|=)\s*/;
+  function parseDict(text) {
+    const out = [];
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line[0] === '#') continue;
+      const m = line.split(DICT_SPLIT);
+      if (m.length !== 2 || !m[0].trim() || !m[1].trim()) continue;
+      const from = m[0].trim().split(/\s+/).map(cleanWord).filter(Boolean);
+      if (from.length) out.push({ from, to: m[1].trim() });
+    }
+    return out.sort((a, b) => b.from.length - a.from.length); // uzun ifade once
+  }
+  // Kelimeyi govde + kesmeli ek + sondaki noktalama olarak ayirir
+  function splitWord(text) {
+    const m = /^(.*?)(['’][\p{L}]+)?([^\p{L}\p{N}*]*)$/u.exec(String(text));
+    return { base: cleanWord(m[1]), suffix: m[2] || '', tail: m[3] || '' };
+  }
+  function applyDict(words, dict) {
+    if (!dict || !dict.length || !words.length) return words;
+    const parts = words.map((w) => splitWord(w.text));
+    const out = [];
+    for (let i = 0; i < words.length;) {
+      let hit = null;
+      for (const r of dict) {
+        const n = r.from.length;
+        if (i + n > words.length) continue;
+        let ok = true;
+        for (let k = 0; k < n && ok; k++) {
+          // ara kelimelerde ek / noktalama olmamali, sadece sondakinde olabilir
+          ok = parts[i + k].base === r.from[k] && (k === n - 1 || (!parts[i + k].suffix && !parts[i + k].tail));
+        }
+        if (ok) { hit = r; break; }
+      }
+      if (!hit) { out.push(words[i]); i++; continue; }
+      const n = hit.from.length, first = words[i], last = words[i + n - 1], lp = parts[i + n - 1];
+      const to = /['’]/.test(hit.to) ? hit.to : hit.to + lp.suffix;
+      const w = Object.assign({}, first, { e: last.e, text: to + lp.tail, p: 1, fixed: true });
+      if (last.me !== undefined) w.me = last.me;
+      out.push(w);
+      i += n;
+    }
+    return out;
+  }
+  let DICT = [];
+  const setDict = (text) => { DICT = parseDict(text); return DICT.length; };
+  // Duzeltme ekraninda degistirilen tek kelimeler sozluge eklenecek ciftler olarak doner
+  function learnPairs(oldWords, newText) {
+    const nw = String(newText).split(/\s+/).filter(Boolean);
+    if (nw.length !== oldWords.length) return [];
+    const out = [];
+    oldWords.forEach((w, i) => {
+      const a = splitWord(w.text), b = splitWord(nw[i]);
+      if (a.base.length < 2 || !b.base || a.base === b.base || /\d/.test(a.base)) return;
+      // ek eskide de varsa (Zannet'e -> Samet'e) govde ogrenilir; yoksa yazilan hali (listeri -> Lester'i)
+      let to = nw[i].replace(/[^\p{L}\p{N}'’]+$/u, '');
+      if (a.suffix) to = to.replace(/['’][\p{L}]+$/u, '');
+      if (to) out.push(`${a.base} = ${to}`);
+    });
+    return out;
+  }
+  function addToDict(text, pairs) {
+    const have = new Set(parseDict(text).map((r) => r.from.join(' ')));
+    const add = pairs.filter((p) => { const k = parseDict(p)[0]; return k && !have.has(k.from.join(' ')) && have.add(k.from.join(' ')); });
+    if (!add.length) return text;
+    return (String(text || '').replace(/\s+$/, '') + (text && text.trim() ? '\n' : '') + add.join('\n') + '\n');
+  }
+
+  const api = { parseDict, applyDict, setDict, learnPairs, addToDict, isFillerWord, ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange };
   root.ACSPEECH = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

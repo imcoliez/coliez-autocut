@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.4.1';
+  const VERSION = '1.5.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -1107,7 +1107,7 @@
     try { tw = await timelineWords(job.clips, applied, job.ripple, wantSubs ? T('Altyazı') : T('Sansür')); }
     catch (e) { log('⚠ Konuşma tanınamadı: ' + e.message); return; }
     if (wantSubs) {
-      try { await generateSubtitles(job.clips, applied, job.ripple, seqId, tw.words, job.fps); } catch (e) { log('⚠ Altyazı: ' + e.message); }
+      try { await generateSubtitles(job.clips, applied, job.ripple, seqId, tw.words, job.fps, $('subedit').checked); } catch (e) { log('⚠ Altyazı: ' + e.message); }
     }
     if (wantCens) {
       mStepTo('Sansür');
@@ -1236,6 +1236,7 @@
         log(`⏱ ${T('Elle yapsaydın')} ~${fmt(e.manual)} ${T('sürerdi; Coliez AutoCut ile')} ${fmt(e.auto)} ${T('sürdü')} → ~${fmt(e.gain)} ${T('kazandın')} (${e.times}× ${T('daha hızlı')}).`);
         addHistoryEffort(e.manual, e.auto);
       }
+      lastOutcome = outcome;
       modalFinish(outcome);
       $('analyze').disabled = false; $('stop').style.display = 'none';
       if (!resume) { state = null; plan = null; excluded.clear(); decided.clear(); $('info').textContent = ''; renderCutList(); setStage(1); clearCards(); }
@@ -1608,15 +1609,17 @@
 
   // edit: kullanici satirlari eklemeden once duzenler (sadece 'Sadece altyazi uret'te)
   async function generateSubtitles(clips, cuts, ripple, seqId, wordsIn, fps, edit) {
-    const words = wordsIn || (await timelineWords(clips, cuts, ripple, T('Altyazı'))).words;
+    let words = wordsIn || (await timelineWords(clips, cuts, ripple, T('Altyazı'))).words;
     if (!words.length) { log('⚠ Konuşma bulunamadı, altyazı üretilmedi.'); return false; }
+    if (edit && window.ACEDITWORDS) {
+      const r = await window.ACEDITWORDS([{ words }], { okText: T("Timeline'a ekle") });
+      if (!r) { log('ℹ ' + T('Altyazı eklenmedi (düzenleme iptal edildi).')); return T('İptal edildi.'); }
+      words = r[0];
+      if (!words.length) return false;
+    }
     const flags = $('submask').checked ? S.findProfane(words, curseRules()) : null;
     const idx = new Map(words.map((w, i) => [w, i]));
-    let lines = S.buildLines(words, { maxChars: Math.round(num('submax', 38, 10)), mask: flags ? (w) => flags[idx.get(w)] : null });
-    if (edit && window.ACEDIT) {
-      lines = await window.ACEDIT(lines);
-      if (!lines) { log('ℹ ' + T('Altyazı eklenmedi (düzenleme iptal edildi).')); return T('İptal edildi.'); }
-    }
+    const lines = S.buildLines(words, { maxChars: Math.round(num('submax', 38, 10)), mask: flags ? (w) => flags[idx.get(w)] : null });
     const st = stamp(), style = $('substyle').value;
     const items = D.tidySubtitles(lines);
     const file = path.join(outDir(), `altyazi_${st}.srt`);
@@ -2215,6 +2218,13 @@
     finally { busy = false; updateInfo(); setButtons(); }
   };
 
+  // "Hepsini yap" (js/allinone.js) kesimin sonucunu buradan okur
+  let lastOutcome = null;
+  async function runOneClick() {
+    lastOutcome = null;
+    await $('oneclick').onclick();
+    return lastOutcome;
+  }
   $('oneclick').onclick = async () => {
     if (busy) return;
     if (resume) { await $('apply').onclick(); return; }
@@ -2417,12 +2427,15 @@
   } catch (e) {}
   // ---------- sekmeler / tema / rozet ----------
   function showTab(name) {
+    if (!document.querySelector(`.tabpane[data-pane="${name}"]`)) name = 'home'; // eski surumden kalan (Dolgu) sekme
+    document.body.dataset.tab = name;
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
     document.querySelectorAll('.tabpane').forEach((q) => q.classList.toggle('on', q.dataset.pane === name));
     try { localStorage.setItem('coliezautocut_tab', name); } catch (e) {}
   }
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('toast').onclick = () => showTab('log');
+  document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
   $('testsound').onclick = () => playDone(true, true);
 
   // Renkler index.html'deki koyu mavi temadan gelir (marka rengi); Premiere'nin panel rengi kullanilmaz.
@@ -2453,13 +2466,19 @@
     $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
     evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
     generateSubtitles, styledSubtitles, relisten, D, S, WIN,
+    VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, closeModal: () => $('mclose').onclick(),
+    stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
     isBusy: () => busy, isCancelled: () => cancel
   };
 
   loadSettings();
   updateUi();
   setButtons();
-  try { showTab(localStorage.getItem('coliezautocut_tab') || 'cut'); } catch (e) {}
+  // v1.5: yeni ana sayfa bir kere one cikar
+  try {
+    if (!localStorage.getItem('coliezautocut_ui2')) { localStorage.setItem('coliezautocut_ui2', '1'); showTab('home'); }
+    else showTab(localStorage.getItem('coliezautocut_tab') || 'home');
+  } catch (e) {}
   log(`Coliez AutoCut v${VERSION} hazır.`);
   // acilis basarili: boot.js'in "acilamadi" sayacini sifirla
   try {

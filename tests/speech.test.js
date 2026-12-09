@@ -205,3 +205,22 @@ test('flattenWords joins split numbers and suffixes', () => {
   const out = S.flattenWords([{ t: 'x', words: ws }], 0).map((w) => w.text);
   assert.deepStrictEqual(out, ['10.000', "Lester'i", 'arayıp']);
 });
+
+test('correction dictionary replaces words, keeps suffix and punctuation, merges phrases', () => {
+  const S = require('../js/speech.js');
+  const d = S.parseDict("# not\nZannet = Samet\nliste ri => Lester'i\nbozuk satir");
+  assert.strictEqual(d.length, 2);
+  const W = (t, i) => ({ s: i, e: i + 0.5, text: t, p: 0.3 });
+  const out = S.applyDict(["Zannet'e!", 'liste', 'ri', 'arayıp', 'ZANNET'].map(W), d);
+  assert.deepStrictEqual(out.map((w) => w.text), ["Samet'e!", "Lester'i", 'arayıp', 'Samet']);
+  assert.deepStrictEqual([out[1].s, out[1].e], [1, 2.5]);
+  assert.strictEqual(out[0].fixed, true);
+});
+
+test('learnPairs learns single-word fixes only when word count matches', () => {
+  const S = require('../js/speech.js');
+  const W = (t) => ({ s: 0, e: 1, text: t });
+  assert.deepStrictEqual(S.learnPairs([W("Zannet'e"), W('bak'), W('listeri')], "Samet'e bak Lester'i"), ['zannet = Samet', "listeri = Lester'i"]);
+  assert.deepStrictEqual(S.learnPairs([W('a'), W('b')], 'tek'), []);
+  assert.strictEqual(S.addToDict('Zannet = Samet\n', ['zannet = Samet', 'x = y']), 'Zannet = Samet\nx = y\n');
+});

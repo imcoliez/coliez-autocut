@@ -187,6 +187,22 @@
 
   // ---------- otomatik zoom ----------
   const ZOOM_SMOOTH = { inDur: 0.35, outDur: 0.45 }, ZOOM_SNAP = { inDur: 0.05, outDur: 0.08 };
+  // Ses patlamasi zoom'u (uzun video): hizli yakinlasma, kisa bekleme, yumusak geri donus. Abartmamak icin
+  // sikliga gore en az PUNCH_SPACING sn arayla ve sadece videonun en yuksek seslerinde.
+  const ZOOM_PUNCH = { inDur: 0.12, outDur: 0.7, hold: 0.9 };
+  const PUNCH_SPACING = { 20: 60, 10: 30, 5: 15 };
+  async function punchZoom(f, o) {
+    const info = await seqInfo(), [a, b] = rangeOf(info);
+    const lv = await timelineLevels(f.clips, info.end, T('Ses seviyesi'));
+    const spacing = PUNCH_SPACING[o.freq] || 30;
+    const loudThr = percentile(lv, 0.9, -70);
+    const peaks = X.punchMoments(lv, 1 / A.WIN, a, b, { max: Math.max(1, Math.round((b - a) / spacing)), gap: spacing * 0.5, pct: 0.92, edge: 1, minDb: loudThr - 1 });
+    if (!peaks.length) throw new Error(T('Vurgulu an bulunamadı.'));
+    const moments = peaks.map((p) => ({ s: a + p.t, e: a + p.t + ZOOM_PUNCH.hold })).sort((x, y) => x.s - y.s);
+    if (o.backup !== false) await backupIfWanted(info.seqId);
+    const q = await jsx('toolZoomKeys', { seqId: info.seqId, track: o.track, moments, zoom: o.zoom, inDur: ZOOM_PUNCH.inDur, outDur: ZOOM_PUNCH.outDur, fx: o.fx, fy: o.fy });
+    return { n: +q[0], skipped: +q[1] };
+  }
   $('zm_amt').oninput = () => { $('zm_val').textContent = $('zm_amt').value + '%'; };
   const focusOf = () => $('zm_focus').value.split(',').map(Number);
   $('zm_go').onclick = () => {
@@ -200,6 +216,12 @@
         if (+q[1] < 2) throw new Error(T('V track\'inde kesim yok: önce sessizlikleri kes, atlamalı zoom kesimler arasında çalışır.'));
         return `${q[0]}/${q[1]} ${T('klibe zoom eklendi')}`;
       }, 'zm_stat', null, T('Zoom ekleniyor'), true);
+    }
+    if (mode === 'punch') {
+      return sourceJob(async (f) => {
+        const r = await punchZoom(f, { track, zoom, fx, fy, freq: +$('zm_freq').value });
+        return `${r.n} ${T('zoom eklendi')}` + (r.skipped ? ` · ${r.skipped} ${T('atlandı (klip sınırı)')}` : '');
+      }, 'zm_stat', null, T('Zoom ekleniyor'));
     }
     return sourceJob(async (f) => {
       const r = await sourceLines(f, T('Zoom'), { maxChars: 60, maxDur: 6, gap: 0.7 });
@@ -263,7 +285,7 @@
     e.addEventListener('input', upd);
     upd();
   }
-  window.ACTOOLS_UI = { jsx, seqInfo, el, btn, timeCell, focusName, timelineLevels, percentile, bindPrefs, showVal };
+  window.ACTOOLS_UI = { punchZoom, jsx, seqInfo, el, btn, timeCell, focusName, timelineLevels, percentile, bindPrefs, showVal };
 
   // ---------- konusana gore kamera ----------
   const CAM_ROWS = 3, CAM_STEP = 0.1;
@@ -397,34 +419,141 @@
 
   // ---------- altyazi: duzenleyici, stil onizleme, SRT'den ekleme ----------
   // Satirlari eklemeden once duzenlet. Donus: yeni satirlar ya da null (iptal)
-  window.ACEDIT = (lines) => new Promise((resolve) => {
-    const box = $('edlist'), inputs = [];
-    box.textContent = '';
-    lines.forEach((l) => {
-      const row = el('div', 'trow');
-      row.appendChild(el('span', 'tm', ytTime(l.s)));
-      const inp = el('input'); inp.type = 'text'; inp.value = l.text;
-      row.appendChild(inp); inputs.push(inp);
-      box.appendChild(row);
+  // ---------- altyazi duzeltme ekrani ----------
+  // groups: [{ title, words }] (kelime listeleri). Satir satir gosterilir; guveni dusuk kelimeler isaretlenir,
+  // satira tiklayinca o yerin sesi calar. Ayni sayida kelimeyle duzeltilen satirda kelime zamanlari korunur.
+  // Sonuc: her grup icin yeni kelime listesi (iptalde null). "Duzelttiklerimi sozluge ekle" acikken degisen
+  // tek kelimeler duzeltme sozlugune eklenir, sonraki videolarda kendiliginden duzelir.
+  const DOUBT_P = 0.5, EDIT_LINE_CHARS = 42;
+  const DICT_KEY = 'coliezautocut_dict';
+  const isDoubt = (w) => !w.fixed && w.p !== undefined && w.p < DOUBT_P;
+  function spreadOver(src, tokens) {
+    const first = src[0], last = src[src.length - 1];
+    const total = tokens.reduce((x, t) => x + t.length + 1, 0) || 1;
+    const d = Math.max(0.05, last.e - first.s), md = (last.me !== undefined && first.ms !== undefined) ? last.me - first.ms : d;
+    let acc = 0;
+    return tokens.map((t) => {
+      const a = acc / total; acc += t.length + 1; const b = acc / total;
+      const w = Object.assign({}, first, { s: first.s + d * a, e: first.s + d * b, text: t, p: 1, fixed: true });
+      if (first.ms !== undefined) { w.ms = first.ms + md * a; w.me = first.ms + md * b; }
+      return w;
     });
+  }
+  window.ACEDITWORDS = (groups, opts) => new Promise((resolve) => {
+    const o = opts || {};
+    const box = $('edlist'), rows = [];
+    box.textContent = '';
+    $('edok').textContent = o.okText || T('Tamam');
+    let doubtCount = 0;
+    groups.forEach((g, gi) => {
+      if (g.title) box.appendChild(el('div', 'hd', g.title));
+      const lines = S.buildLines(g.words, { maxChars: EDIT_LINE_CHARS, maxDur: 6 });
+      lines.forEach((l) => {
+        const doubt = l.src.filter(isDoubt);
+        const row = el('div', 'trow edrow' + (doubt.length ? ' doubt' : ''));
+        const tm = el('span', 'tm', ytTime(l.s + (o.offset || 0)));
+        tm.title = T('Bu satırı dinle');
+        const inp = el('input'); inp.type = 'text'; inp.value = l.text;
+        const play = el('button', '', '▶'); play.title = T('Bu satırı dinle');
+        const first = l.src[0], last = l.src[l.src.length - 1];
+        const listen = () => {
+          if (first.media === undefined || first.ms === undefined) return;
+          const t0 = Math.max(0, first.ms - 0.25), dur = Math.min(20, (last.me !== undefined ? last.me : first.ms + (l.e - l.s)) - t0 + 0.35);
+          A.playMedia(first.media, first.stream || 1, t0, dur);
+        };
+        tm.onclick = listen; play.onclick = listen;
+        if (first.media === undefined) play.disabled = true;
+        inp.onkeydown = (ev) => {
+          if (ev.key !== 'Enter') return;
+          ev.preventDefault();
+          const k = rows.findIndex((r) => r.inp === inp);
+          const nx = rows.slice(k + 1).find((r) => r.row.style.display !== 'none');
+          if (nx) nx.inp.focus(); else $('edok').focus();
+        };
+        row.appendChild(tm); row.appendChild(inp); row.appendChild(play);
+        box.appendChild(row);
+        if (doubt.length) {
+          doubtCount++;
+          const hint = el('div', 'edhint', T('Emin olunamayan') + ': ' + doubt.map((w) => w.text).join(', '));
+          box.appendChild(hint);
+          row.hint = hint;
+        }
+        rows.push({ gi, l, inp, row });
+      });
+    });
+    $('ed_count').textContent = doubtCount ? `${doubtCount} ${T('satırda emin olunamayan kelime var (sarı)')}` : T('Emin olunamayan kelime yok.');
+    const filter = () => {
+      const only = $('ed_doubt').checked;
+      for (const r of rows) {
+        const show = !only || r.row.classList.contains('doubt');
+        r.row.style.display = show ? '' : 'none';
+        if (r.row.hint) r.row.hint.style.display = show ? '' : 'none';
+      }
+    };
+    $('ed_doubt').onchange = filter;
+    try { $('ed_learn').checked = localStorage.getItem('coliezautocut_edlearn') !== '0'; } catch (e) {}
+    $('ed_learn').onchange = () => { try { localStorage.setItem('coliezautocut_edlearn', $('ed_learn').checked ? '1' : '0'); } catch (e) {} };
+    filter();
     const done = (ok) => {
       $('edbox').classList.remove('show');
+      if (A.stopAudio) A.stopAudio();
       if (!ok) return resolve(null);
-      const out = [];
-      lines.forEach((l, k) => {
-        const text = inputs[k].value.replace(/\s+/g, ' ').trim();
-        if (!text) return;
-        if (text === l.text) { out.push(l); return; }
-        const nl = { s: l.s, e: l.e, text };
-        nl.words = X.spreadWords(nl);
-        out.push(nl);
-      });
+      const out = groups.map(() => []);
+      const learned = [];
+      for (const r of rows) {
+        const text = r.inp.value.replace(/\s+/g, ' ').trim();
+        const src = r.l.src;
+        if (text === r.l.text) { out[r.gi].push(...src); continue; }
+        if (!text) continue; // bosaltilan satir silinir
+        const tokens = text.split(' ');
+        if (tokens.length === src.length) {
+          learned.push(...S.learnPairs(src, text));
+          tokens.forEach((t, i) => out[r.gi].push(t === src[i].text ? src[i] : Object.assign({}, src[i], { text: t, p: 1, fixed: true })));
+        } else out[r.gi].push(...spreadOver(src, tokens));
+      }
+      if (learned.length && $('ed_learn').checked) {
+        try {
+          const before = localStorage.getItem(DICT_KEY) || '';
+          const after = S.addToDict(before, learned);
+          if (after !== before) {
+            localStorage.setItem(DICT_KEY, after); S.setDict(after);
+            if ($('dict')) $('dict').value = after;
+            log('ℹ ' + T('Düzeltme sözlüğüne eklendi') + ': ' + learned.join(' · '));
+          }
+        } catch (e) { log('⚠ ' + e.message); }
+      }
       resolve(out);
     };
     $('edok').onclick = () => done(true);
     $('edcancel').onclick = () => done(false);
     $('edbox').classList.add('show');
+    const firstDoubt = rows.find((r) => r.row.classList.contains('doubt'));
+    if (firstDoubt) setTimeout(() => firstDoubt.inp.focus(), 50);
   });
+  // Eski arayuz (satir listesi) uyumlulugu
+  window.ACEDIT = async (lines) => {
+    const words = [];
+    for (const l of lines) words.push(...(l.words && l.words.length ? l.words : X.spreadWords(l)));
+    const r = await window.ACEDITWORDS([{ words }]);
+    return r ? S.buildLines(r[0], {}) : null;
+  };
+
+  // ---------- duzeltme sozlugu ----------
+  function loadDict() { try { return localStorage.getItem(DICT_KEY) || ''; } catch (e) { return ''; } }
+  if ($('dict')) {
+    $('dict').value = loadDict();
+    const showDictCount = () => { $('dictstat').textContent = `${S.parseDict($('dict').value).length} ${T('düzeltme kayıtlı')}`; };
+    showDictCount();
+    $('dict').oninput = showDictCount;
+    $('dictsave').onclick = () => {
+      try { localStorage.setItem(DICT_KEY, $('dict').value); } catch (e) {}
+      const n = S.setDict($('dict').value);
+      A.clearWordCache && A.clearWordCache();
+      log(`✔ ${T('Düzeltme sözlüğü kaydedildi')} (${n})`);
+      showDictCount();
+    };
+  }
+  S.setDict(loadDict());
 
   // Stil onizleme (yaklasik; gercek cizim libass ile yapilir)
   const PREVIEW_WORDS = ['Bu', 'harika', 'bir', 'an!'];
