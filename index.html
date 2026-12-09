@@ -166,7 +166,7 @@
 </style>
 </head>
 <body>
-  <h1>Coliez AutoCut <small>v1.2.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1>Coliez AutoCut <small>v1.3.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -377,6 +377,8 @@
         <div class="row"><label>Konum</label><select id="vr_subpos"><option value="ust">Üst</option><option value="orta" selected>Orta</option><option value="alt">Alt</option></select></div>
         <div class="row"><label>Vurgu rengi</label><input id="vr_subcol" type="color" value="#ffd400" class="col"></div>
         <label class="chk"><input id="vr_mask" type="checkbox" checked> Küfürleri maskele (a**)</label>
+        <label class="chk" title="Her Shorts'un sesi büyük modelle, kısa parçalar hâlinde baştan dinlenir: kelimeler ve zamanlamalar çok daha doğru olur. Biraz daha uzun sürer."><input id="vr_relisten" type="checkbox" checked> Altyazıyı dikkatlice yeniden dinle (daha doğru)</label>
+        <label class="chk"><input id="vr_nofill" type="checkbox" checked> "eee", "ııı" gibi dolguları altyazıya yazma</label>
       </details>
       <details class="sub"><summary>Başlık ve kanal yazısı</summary>
         <label class="chk"><input id="vr_hook" type="checkbox"> Üstte başlık yazısı</label>
@@ -395,12 +397,16 @@
         <div class="row"><label>Arka plan müziği: <b id="vr_musicname">yok</b></label><button id="vr_musicpick" class="sec tiny">Seç</button><button id="vr_musicclear" class="sec tiny">Kaldır</button></div>
         <input id="vr_music" type="hidden" value="">
         <div class="row"><label>Müzik sesi</label><input id="vr_musicvol" type="range" min="0" max="100" step="5" value="15"><span id="vr_musicvol_v" class="val"></span></div>
-        <label class="chk"><input id="vr_norm" type="checkbox" checked> Sesi Shorts seviyesine eşitle (-14 LUFS)</label>
+        <label class="chk" title="Klip cümlenin ya da kahkahanın ortasında başlamaz / bitmez"><input id="vr_snap" type="checkbox" checked> Cümleyi ve kahkahayı yarıda kesme</label>
+        <label class="chk"><input id="vr_norm" type="checkbox" checked> Sesi Shorts seviyesine eşitle (-14 LUFS, iki geçiş)</label>
+        <label class="chk" title="Uğultuyu keser, sesi hafifçe sıkıştırır: konuşma telefonda daha net duyulur"><input id="vr_clean" type="checkbox" checked> Konuşmayı netleştir</label>
+        <label class="chk"><input id="vr_duck" type="checkbox" checked> Konuşurken müziği kıs</label>
         <label class="chk"><input id="vr_fade" type="checkbox" checked> Başta ve sonda yumuşak geçiş</label>
       </details>
       <button id="vr_auto" class="go">🔥 Viral Shorts çıkar (MP4)</button>
       <button id="vr_find" class="sec">Sadece anları bul (önce bakayım)</button>
       <div id="vr_list" class="tlist"></div>
+      <video id="vr_prev" controls style="display:none;width:100%;max-height:380px;margin-top:6px;background:#000;border-radius:4px"></video>
       <div class="mini" id="vr_acts" style="display:none"><button id="vr_expall">Seçilenleri MP4 çıkar</button><button id="vr_markall" class="sec">Marker</button><button id="vr_open" class="sec">Klasörü aç</button></div>
       <div id="vr_stat" class="jobstat"></div>
     </details>

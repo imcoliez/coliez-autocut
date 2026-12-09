@@ -251,13 +251,14 @@
     const font = assText(o.font || P.font);
     const pos = !o.pos || o.pos === 'auto' ? P.pos || 'alt' : o.pos;
     const align = pos === 'ust' ? 8 : pos === 'orta' ? 5 : 2;
-    const marginV = pos === 'orta' ? (H > W ? Math.round(H * 0.18) : 0) : Math.round(H * (pos === 'ust' ? 0.06 : 0.085));
+    const marginV = o.marginV != null ? Math.round(o.marginV) : pos === 'orta' ? (H > W ? Math.round(H * 0.18) : 0) : Math.round(H * (pos === 'ust' ? 0.06 : 0.085));
+    const marginL = Math.round(o.marginL != null ? o.marginL : W * 0.06), marginR = Math.round(o.marginR != null ? o.marginR : W * 0.06);
     const outCol = P.box ? '&H60000000' : '&H00000000', backCol = P.box ? '&H60000000' : '&H64000000';
     const head = [
       '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
       '[V4+ Styles]',
       'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-      `Style: Coliez,${font},${size},&H00FFFFFF,&H00FFFFFF,${outCol},${backCol},-1,0,0,0,100,100,0,0,${P.box ? 3 : 1},${outline},${shadow},${align},${Math.round(W * 0.06)},${Math.round(W * 0.06)},${marginV},1`,
+      `Style: Coliez,${font},${size},&H00FFFFFF,&H00FFFFFF,${outCol},${backCol},-1,0,0,0,100,100,0,0,${P.box ? 3 : 1},${outline},${shadow},${align},${marginL},${marginR},${marginV},1`,
       '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
     ];
     const ev = [];
@@ -411,7 +412,8 @@
     return out;
   }
 
-  const api = { ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange };
+  const isFillerWord = (t) => FILLER_WORD.test(cleanWord(t));
+  const api = { isFillerWord, ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange };
   root.ACSPEECH = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

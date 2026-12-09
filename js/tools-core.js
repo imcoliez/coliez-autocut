@@ -212,6 +212,40 @@
     return { score, verdict, parts, good, bad };
   }
 
+  // ---------- klip sinirlari: cumle ortasinda / kahkaha ortasinda kesme ----------
+  // words: sirali [{s,e}] (timeline). s,e: istenen aralik. o: {gap (cumle arasi sessizlik), back, fwd (en fazla uzatma),
+  //   loudAt(t) -> bool (o an ses hala yuksek mi; kahkaha / bagirma kuyrugu), minDur, total}
+  // Donus: {s, e} - baslangic bir cumle basina, bitis cumle sonuna ve sesin dindigi yere oturur
+  function snapClip(words, s, e, opts) {
+    const o = Object.assign({ gap: 0.45, back: 2.5, fwd: 3, loudAt: null, total: Infinity, pre: 0.2, post: 0.3 }, opts || {});
+    let a = s, b = e;
+    // baslangic: kelime ortasindaysa kelimenin basina; sonra geriye dogru en yakin cumle basina (oncesinde sessizlik)
+    let i = words.findIndex((w) => w.e > a);
+    if (i >= 0 && words[i].s < a) a = words[i].s;
+    if (i > 0) {
+      let k = i;
+      while (k > 0 && words[k].s - words[k - 1].e < o.gap && s - words[k - 1].s <= o.back) k--;
+      if (k === 0 || words[k].s - words[k - 1].e >= o.gap) a = Math.min(a, words[k].s);
+    }
+    a = Math.max(0, a - o.pre);
+    // bitis: kelime ortasindaysa kelime sonuna; sonra cumle bitene kadar (sonrasinda sessizlik) uzat
+    let j = -1;
+    for (let k = 0; k < words.length; k++) if (words[k].s < b) j = k; else break;
+    if (j >= 0) {
+      if (words[j].e > b) b = words[j].e;
+      let k = j;
+      while (k + 1 < words.length && words[k + 1].s - words[k].e < o.gap && words[k + 1].e - e <= o.fwd) k++;
+      b = Math.max(b, words[k].e);
+    }
+    b += o.post;
+    // ses hala yuksekse (kahkaha, bagirma) dinene kadar uzat
+    if (o.loudAt) {
+      const lim = e + o.fwd + 1;
+      while (b < lim && o.loudAt(b)) b += 0.1;
+    }
+    return { s: a, e: Math.min(o.total, b) };
+  }
+
   // ---------- zoom anlari ----------
   // lines: satirlar; gapSec: iki zoom arasi en az sure. Vurgulu satir: heyecan kelimesi, unlem, kufur ya da hizli konusma.
   function zoomMoments(lines, gapSec, curse) {
@@ -400,7 +434,7 @@
     return `[${o.input}]scale=w='if(gt(a,${W}/${H}),-2,${wz})':h='if(gt(a,${W}/${H}),${hz},-2)',crop=${W}:${H}:'(iw-${W})*${fx}':'(ih-${H})/2',setsar=1`;
   }
 
-  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore };
+  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip };
   root.ACTOOLS = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

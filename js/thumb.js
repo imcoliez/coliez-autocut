@@ -342,7 +342,8 @@
     }
     g.restore();
   }
-  // 5 duzen: 0 sag alt egik (Coliez), 1 sol buyuk + karartma, 2 ust orta, 3 yakin plan + sol alt, 4 alt bant
+  // 7 duzen: 0 sag alt egik (Coliez), 1 sol buyuk + karartma, 2 ust orta, 3 yakin plan + sol alt, 4 alt bant,
+  // 5 ortada dev yazi, 6 sagda renkli panel
   function render(cv, d) {
     const g = cv.getContext('2d');
     if (!ST) readSettings();
@@ -400,6 +401,25 @@
       strokeText(g, l1, 50, TH - 60 - size * 1.02, c2, size * 0.2);
       strokeText(g, l2, 50, TH - 60, c1, size * 0.2);
       endText(g, d);
+    } else if (d.layout === 5) {
+      // ortada dev yazi: arka plan hafif kararir, 2. satir cok buyuk
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, TW, TH);
+      const s1 = fitFont(g, [l1], 1000, 92);
+      g.textAlign = 'center';
+      strokeText(g, l1, TW / 2, TH / 2 - 40, c1, s1 * 0.2);
+      const s2 = fitFont(g, [l2], 1180, 190);
+      strokeText(g, l2, TW / 2, TH / 2 + s2 * 0.82, c2, s2 * 0.18);
+      endText(g, d);
+    } else if (d.layout === 6) {
+      // bolunmus: sagda renkli panel, yazi panelin icinde; solda goruntu
+      const px = TW * 0.56;
+      g.fillStyle = 'rgba(8,12,28,.9)'; g.fillRect(px, 0, TW - px, TH);
+      g.fillStyle = c2; g.fillRect(px, 0, 12, TH);
+      const size = fitFont(g, lines, TW - px - 80, 120);
+      g.textAlign = 'left';
+      strokeText(g, l1, px + 44, TH / 2 - 10, c1, size * 0.14);
+      strokeText(g, l2, px + 44, TH / 2 + size * 1.0, c2, size * 0.14);
+      endText(g, d);
     } else {
       const size = fitFont(g, [lines.join(' ')], 1150, 96);
       g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, TH - size - 70, TW, size + 70);
@@ -416,8 +436,12 @@
   // Duzenin logo yeri; yazi cizimi bittikten sonra kaydirma geri alinip logo cizilir
   const LOGO_SLOT = [
     [40, 36, 330, 150, false], [TW - 40, 36, 300, 140, true], [TW - 40, TH - 170, 300, 130, true],
-    [40, 36, 300, 140, false], [40, 36, 300, 140, false]
+    [40, 36, 300, 140, false], [40, 36, 300, 140, false],
+    [TW - 40, TH - 170, 300, 130, true], [TW - 40, 36, 300, 140, true]
   ];
+  const N_LAYOUTS = 7;
+  // ilk 5 oneride en farkli gorunen duzenler once gelir
+  const LAYOUT_ORDER = [0, 5, 1, 6, 3, 2, 4];
   function endText(g, d) {
     g.restore();
     const s = LOGO_SLOT[d.layout] || LOGO_SLOT[0];
@@ -530,7 +554,7 @@
       $('info').textContent = `${T('Kare alınıyor')} ${k + 1}/${items.length}`;
       const t = loudestAt(items[k], vr);
       const img = await bestFrame(vr, t, path.join(thDir, `_kare_${k + 1}`));
-      thumbs.push({ t, img, logo, text: textFor(items[k], vr, k, topics), layout: k % 5, tOff: { x: 0, y: 0 }, lOff: { x: 0, y: 0 }, mOff: { x: 0, y: 0 } });
+      thumbs.push({ t, img, logo, text: textFor(items[k], vr, k, topics), layout: LAYOUT_ORDER[k % N_LAYOUTS], tOff: { x: 0, y: 0 }, lOff: { x: 0, y: 0 }, mOff: { x: 0, y: 0 } });
     }
     selected = 0;
     $('th_l1').value = thumbs[0].text[0]; $('th_l2').value = thumbs[0].text[1];
@@ -552,7 +576,7 @@
   $('th_l2').oninput = applyEdit;
   $('th_layout').onclick = () => {
     const d = thumbs[selected];
-    if (d) { d.layout = (d.layout + 1) % 5; d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); }
+    if (d) { d.layout = (d.layout + 1) % N_LAYOUTS; d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); }
   };
   $('th_posreset').onclick = () => {
     const d = thumbs[selected];

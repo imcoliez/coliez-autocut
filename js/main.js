@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -1550,6 +1550,42 @@
     }
   }
 
+  // Kisa medya pencerelerini buyuk modelle, kisa baglamla yeniden dinler (Shorts altyazisi icin isabetli kelime zamani).
+  // wins: [{media, stream, lo, hi}] (medya zamani). Donus: her pencere icin [{s, e, w, p}] (medya zamani) ya da motor yoksa null
+  async function relisten(wins, label) {
+    const eng = await detectEngine();
+    if (!eng || eng.kind !== 'fw' || !wins.length) return null;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coliez-l-'));
+    try {
+      const items = [];
+      for (let i = 0; i < wins.length; i++) {
+        const w = wins[i], wav = path.join(tmp, `w${i}.wav`);
+        $('info').textContent = `${label}: ${T('ses hazırlanıyor...')} ${i + 1}/${wins.length}`;
+        await extractWav(w.media, w.stream, w.lo, w.hi - w.lo, wav);
+        items.push({ wav, lo: w.lo });
+      }
+      const list = path.join(tmp, 'list.json'), out = path.join(tmp, 'out.json');
+      fs.writeFileSync(list, JSON.stringify(items));
+      $('info').textContent = `${label}: ${T('altyazı dikkatlice yeniden dinleniyor')} (${REFINE_MODEL})...`;
+      const r = await runFw(eng, ['refine', list, out, REFINE_MODEL, $('sublang').value], {
+        keep: 6000,
+        onText: (t) => {
+          const m = t.match(/P (\d+)/g);
+          if (m) $('info').textContent = `${label}: ${T('altyazı dikkatlice yeniden dinleniyor')} ${m[m.length - 1].slice(2)}/${wins.length}`;
+        }
+      }, out);
+      if (cancel) throw new Error(T('İptal edildi.'));
+      if (!fs.existsSync(out)) {
+        log('⚠ ' + T('Altyazı yeniden dinlenemedi, ilk transkript kullanılıyor: ') + String(r.text).slice(-200));
+        return null;
+      }
+      const res = JSON.parse(fs.readFileSync(out, 'utf8')).windows || [];
+      return wins.map((w, i) => (res[i] && res[i].words) || []);
+    } finally {
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+    }
+  }
+
   // ---------- altyazi ----------
   // Eski surumun varsayilan listesi kayitliysa (kullanici degistirmemis) yeni genis listeye gecilir
   const OLD_DEFAULT_SIG = 'sik,!sikke,!siklon,!siklam,skm,sktr,skrm,amk,amq,aq,mk,amın,amcık,amı,orospu,orosbu,oç,piç,yarak,yarağ,yarra,' +
@@ -2416,7 +2452,7 @@
   window.ACF = {
     $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
     evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
-    generateSubtitles, styledSubtitles, D, S, WIN,
+    generateSubtitles, styledSubtitles, relisten, D, S, WIN,
     isBusy: () => busy, isCancelled: () => cancel
   };
 

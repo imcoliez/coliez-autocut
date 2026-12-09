@@ -18,7 +18,7 @@
   };
   const FADE_IN = 0.25, FADE_OUT = 0.4;
   const PREF_IDS = ['vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
-    'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail',
+    'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean', 'vr_duck',
     'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicvol', 'vr_q', 'vr_fps'];
   const BAR_H = 14;
   let vrState = null;
@@ -68,6 +68,7 @@
       const tx = el('span', 'tx', it.file ? '✔ ' + path.basename(it.file) : it.text);
       tx.title = `${ytTime(it.s)} - ${ytTime(it.e)}\n${it.text}` + (it.file ? '\n' + it.file : '');
       row.appendChild(tx);
+      if (it.file && fs.existsSync(it.file)) row.appendChild(btn('▶', () => previewVr(it), T('Çıkan Shorts\'u burada izle')));
       row.appendChild(btn('MP4', () => exportVr([it]), T('Bu anı dikey MP4 olarak çıkar')));
       row.appendChild(btn(T('Seq'), () => shortsVr(it, k), T('Bu andan Premiere\'de dikey sequence oluştur')));
       box.appendChild(row);
@@ -79,6 +80,14 @@
       box.appendChild(why);
     });
     $('vr_acts').style.display = 'flex';
+  }
+  // Cikan MP4'u panelin icinde oynatir
+  function previewVr(it) {
+    const v = $('vr_prev');
+    v.src = A.fileUrlOf(it.file) + '?' + Date.now();
+    v.style.display = 'block';
+    v.play().catch(() => { /* kullanici oynatir */ });
+    v.scrollIntoView({ block: 'nearest' });
   }
   const markVr = (items) => sourceJob(async () => {
     const q = await jsx('toolMarkers', { seqId: vrState.seqId, items: items.map((x) => ({ s: x.s, e: x.e, name: `Viral ${x.score}/100 · ${T(VERDICT[x.vs.verdict])}`, comment: x.text })), color: 5 });
@@ -119,7 +128,7 @@
     }
     items.sort((a, b) => b.vs.score - a.vs.score);
     if (!items.some((x) => x.on)) items[0].on = true;
-    vrState = { seqId: f.info.seqId, name: info.name, end: info.end, f, lv, words: tw.words, flags: new Set(tw.words.filter((w, i) => flags[i])), items };
+    vrState = { seqId: f.info.seqId, name: info.name, end: info.end, f, lv, loudThr, words: tw.words, flags: new Set(tw.words.filter((w, i) => flags[i])), items };
     renderVr();
     return items;
   }
@@ -148,28 +157,85 @@
     });
     return X.punchLine(cand, maxLen);
   }
-  // Klip araligi + basa / sona pay
+  // Klip araligi: basa / sona pay, sonra cumle basina / sonuna ve sesin dindigi yere oturtulur
+  const SNAP_GAP = 0.45, SNAP_BACK = 2.5, SNAP_FWD = 3;
   function rangeOf(it) {
     const s = Math.max(0, it.s - (+$('vr_lead').value || 0));
     const e = Math.min(vrState.end || it.e, it.e + (+$('vr_tail').value || 0));
-    return [s, e];
+    if (!$('vr_snap').checked) return [s, e];
+    const lv = vrState.lv, step = 1 / A.WIN, thr = vrState.loudThr;
+    const loudAt = (t) => { const i = Math.round(t * step); return i < lv.length && lv[i] >= thr; };
+    const r = X.snapClip(vrState.words, s, e, { gap: SNAP_GAP, back: SNAP_BACK, fwd: SNAP_FWD, loudAt, total: vrState.end || e });
+    return [r.s, r.e];
   }
   const speed = () => Math.min(1.5, Math.max(1, +$('vr_speed').value || 1));
-  function shortAss(s, e, dir, tag) {
+
+  // ---------- altyazi: klip icin dikkatli yeniden dinleme ----------
+  // Secilen anlarin medya parcalari buyuk modelle tek seferde yeniden dinlenir; kelimeler cikti zamanina (0 = klip basi,
+  // hiz oncesi) tasinir ve it.subWords'e yazilir. Motor yoksa ilk transkript kullanilir.
+  async function prepareSubs(items) {
+    for (const it of items) { it.subWords = null; it.range = rangeOf(it); it.pieces = piecesOf(vrState.f.clips, it.range[0], it.range[1]); }
+    if ($('vr_style').value === 'none' || !$('vr_relisten').checked || !A.relisten) return;
+    const wins = [], owner = [];
+    for (const it of items) {
+      let off = 0;
+      for (const p of it.pieces) { wins.push({ media: p.media, stream: p.stream, lo: p.m0, hi: p.m0 + p.d }); owner.push({ it, off, p }); off += p.d; }
+    }
+    if (!wins.length) return;
+    const res = await A.relisten(wins, T('Shorts altyazısı'));
+    if (!res) return;
+    for (const it of items) it.subWords = [];
+    res.forEach((ws, i) => {
+      const { it, off, p } = owner[i];
+      const flat = S.flattenWords([{ t: ws.map((w) => w.w).join(' '), words: ws }], 0);
+      for (const w of flat) {
+        if (w.e <= p.m0 + 0.02 || w.s >= p.m0 + p.d - 0.02) continue; // parca disi (kesilen yer)
+        it.subWords.push({ ...w, s: off + Math.max(0, w.s - p.m0), e: off + Math.min(p.d, w.e - p.m0) });
+      }
+    });
+    for (const it of items) it.subWords.sort((x, y) => x.s - y.s);
+  }
+  // Klibin altyazi kelimeleri (cikti zamani, hiz oncesi) ve kufur bayraklari
+  function clipWords(it) {
+    const [s, e] = it.range;
+    let ws, flags;
+    if (it.subWords && it.subWords.length) {
+      ws = it.subWords;
+      const f = S.findProfane(ws, A.curseRules());
+      flags = (w) => !!f[ws.indexOf(w)];
+    } else {
+      const orig = vrState.words.filter((w) => w.e > s + 0.05 && w.s < e - 0.05);
+      ws = orig.map((w) => ({ ...w, s: Math.max(0, w.s - s), e: Math.min(e - s, w.e - s) }));
+      flags = (w) => vrState.flags.has(orig[ws.indexOf(w)]);
+    }
+    if ($('vr_nofill').checked) ws = ws.filter((w) => !S.isFillerWord(w.text));
+    return { ws, flags };
+  }
+  // Shorts guvenli alani: alttaki aciklama / sagdaki dugmeler altyazinin ustune binmesin
+  function safeMargins(pos) {
+    const m = { marginL: SHORT_W * 0.07, marginR: SHORT_W * 0.15 };
+    if (pos === 'alt') m.marginV = SHORT_H * 0.24;
+    else if (pos === 'ust') m.marginV = SHORT_H * ($('vr_hook').checked ? 0.21 : 0.12);
+    return m;
+  }
+  function shortAss(it, dir, tag) {
     const style = $('vr_style').value;
     if (style === 'none') return null;
     const sp = speed();
-    const orig = vrState.words.filter((w) => w.s >= s - 0.01 && w.e <= e + 0.3);
-    const ws = orig.map((w) => ({ ...w, s: Math.max(0, w.s - s) / sp, e: Math.max(0, w.e - s) / sp }));
+    const { ws: src, flags } = clipWords(it);
+    const ws = src.map((w) => ({ ...w, s: w.s / sp, e: w.e / sp }));
     if (!ws.length) return null;
     const masked = $('vr_mask').checked;
-    const lines = S.buildLines(ws, { maxChars: 28, mask: masked ? (w) => vrState.flags.has(orig[ws.indexOf(w)]) : null });
+    const subsize = +$('vr_subsize').value || 100;
+    const maxChars = Math.max(12, Math.min(32, Math.round((26 * 100) / subsize)));
+    const lines = S.buildLines(ws, { maxChars, maxDur: 3.5, gap: 0.5, minDur: 0.6, mask: masked ? (w) => flags(src[ws.indexOf(w)]) : null });
     const file = path.join(dir, `${tag}.ass`);
-    const size = SHORT_SUB_SIZE * (+$('vr_subsize').value || 100) / 100;
-    fs.writeFileSync(file, S.buildAss(lines, { w: SHORT_W, h: SHORT_H, color: $('vr_subcol').value, size, preset: style, pos: $('vr_subpos').value }), 'utf8');
+    const size = (SHORT_SUB_SIZE * subsize) / 100, pos = $('vr_subpos').value;
+    fs.writeFileSync(file, S.buildAss(lines, Object.assign({ w: SHORT_W, h: SHORT_H, color: $('vr_subcol').value, size, preset: style, pos }, safeMargins(pos))), 'utf8');
     return file;
   }
-  function overlayFile(it, s, e, dir, tag) {
+  function overlayFile(it, dir, tag) {
+    const [s, e] = it.range;
     let hook = '';
     if ($('vr_hook').checked) hook = $('vr_hooktxt').value.trim() || momentLine(vrState, it.s, it.e, HOOK_MAX) || '';
     const txt = X.overlayAss({
@@ -181,15 +247,63 @@
     fs.writeFileSync(file, txt, 'utf8');
     return file;
   }
+
+  // ---------- ses ----------
+  const JOIN_FADE = 0.012, LOUD_I = -14, LOUD_TP = -1.5, LOUD_LRA = 11;
+  // Ses zinciri: parca birlesimlerinde tik onleme, hiz, ses netligi, muzik (konusmada kisilir), gecis, ses eslestirme.
+  // ln: null (eslestirme yok) | 'measure' (1. gecis olcumu) | {input_i, ...} (2. gecis, olculen degerlerle)
+  function audioChains(pieces, dur, music, ln) {
+    const sp = speed(), out = [];
+    pieces.forEach((p, i) => {
+      let a = `[${i}:a:${p.stream - 1}]asetpts=PTS-STARTPTS,aresample=48000`;
+      if (pieces.length > 1 && p.d > 4 * JOIN_FADE) a += `,afade=t=in:d=${JOIN_FADE},afade=t=out:st=${(p.d - JOIN_FADE).toFixed(3)}:d=${JOIN_FADE}`;
+      out.push(a + `[a${i}]`);
+    });
+    out.push(pieces.map((p, i) => `[a${i}]`).join('') + `concat=n=${pieces.length}:v=0:a=1[ca0]`);
+    let voice = '[ca0]' + (sp > 1.001 ? `atempo=${sp.toFixed(3)}` : 'anull');
+    if ($('vr_clean').checked) voice += ',highpass=f=70,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=180:makeup=1.5';
+    let af;
+    if (music >= 0) {
+      const vol = ((+$('vr_musicvol').value || 0) / 100).toFixed(2);
+      out.push(`[${music}:a:0]volume=${vol},aresample=48000[mu0]`);
+      if ($('vr_duck').checked) {
+        out.push(voice + ',asplit=2[ca][key]', '[mu0][key]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450[mu]');
+      } else {
+        out.push(voice + '[ca]', '[mu0]anull[mu]');
+      }
+      af = '[ca][mu]amix=inputs=2:duration=first:dropout_transition=0:normalize=0';
+    } else {
+      af = voice;
+    }
+    if ($('vr_fade').checked && dur > 2) af += `,afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${(dur - FADE_OUT).toFixed(3)}:d=${FADE_OUT}`;
+    if (ln === 'measure') af += `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA}:print_format=json`;
+    else if (ln) {
+      af += `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA}:measured_I=${ln.input_i}:measured_TP=${ln.input_tp}` +
+        `:measured_LRA=${ln.input_lra}:measured_thresh=${ln.input_thresh}:offset=${ln.target_offset}:linear=true,aresample=48000`;
+    }
+    out.push(af + '[oa]');
+    return out;
+  }
+  // 1. gecis: klibin sesini olcer (iki gecisli loudnorm: Shorts icin tam -14 LUFS, pompalama yok)
+  async function measureLoudness(pieces, dur, inputs, music) {
+    const args = ['-hide_banner', '-nostats', ...inputs, '-filter_complex', audioChains(pieces, dur, music, 'measure').join(';'),
+      '-map', '[oa]', '-t', dur.toFixed(3), '-f', 'null', '-'];
+    const r = await A.runProc(A.ffmpegPath(), args, { keep: 8000 });
+    const m = String(r.text).match(/\{[^{}]*"input_i"[^{}]*\}/);
+    if (!m) return null;
+    try {
+      const j = JSON.parse(m[0]);
+      return Number.isFinite(parseFloat(j.input_i)) && parseFloat(j.input_i) > -70 ? j : null;
+    } catch (e) { return null; }
+  }
+
+  // ---------- goruntu ----------
   const ffColor = (hex) => '0x' + String(hex || '#FFD600').replace('#', '').toUpperCase();
-  // dur: cikti suresi (hiz uygulanmis). music: muzik girdisinin sirasi (yoksa -1)
-  function filterGraph(pieces, dur, subs, over, music) {
+  function videoChains(pieces, dur, subs, over) {
     const fps = +$('vr_fps').value || 30, sp = speed();
-    const parts = pieces.map((p, i) => `[${i}:v:0]setpts=PTS-STARTPTS,fps=${fps}[v${i}];[${i}:a:${p.stream - 1}]asetpts=PTS-STARTPTS,aresample=48000[a${i}]`);
-    const cat = pieces.map((p, i) => `[v${i}][a${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=1[cv0][ca0]`;
-    const chains = parts.concat([cat]);
-    if (sp > 1.001) chains.push(`[cv0]setpts=PTS/${sp.toFixed(3)}[cv];[ca0]atempo=${sp.toFixed(3)}[ca]`);
-    else chains.push('[cv0]null[cv];[ca0]anull[ca]');
+    const out = pieces.map((p, i) => `[${i}:v:0]setpts=PTS-STARTPTS,fps=${fps}[v${i}]`);
+    out.push(pieces.map((p, i) => `[v${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=0[cv0]`);
+    out.push(sp > 1.001 ? `[cv0]setpts=PTS/${sp.toFixed(3)}[cv]` : '[cv0]null[cv]');
     let vf = X.shortsFilter({ w: SHORT_W, h: SHORT_H, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: 'cv' });
     if ($('vr_mirror').checked) vf += ',hflip';
     const vivid = (+$('vr_vivid').value || 0) / 100;
@@ -198,46 +312,50 @@
     // ass filtresi Windows yolunda ':' ile bozulur: calisma klasoru + goreli ad
     if (subs) vf += `,ass=${path.basename(subs)}`;
     if (over) vf += `,ass=${path.basename(over)}`;
-    const fade = $('vr_fade').checked && dur > 2, st = (dur - FADE_OUT).toFixed(3);
-    const vfade = fade ? `,fade=t=in:st=0:d=${FADE_IN},fade=t=out:st=${st}:d=${FADE_OUT}` : '';
+    const vfade = $('vr_fade').checked && dur > 2 ? `,fade=t=in:st=0:d=${FADE_IN},fade=t=out:st=${(dur - FADE_OUT).toFixed(3)}:d=${FADE_OUT}` : '';
     if ($('vr_bar').value !== 'none') {
       const y = $('vr_bar').value === 'top' ? 0 : SHORT_H - BAR_H;
-      chains.push(vf + '[vm]', `color=c=${ffColor($('vr_barcol').value)}:s=${SHORT_W}x${BAR_H}:r=${fps}:d=${dur.toFixed(3)}[pb]`,
+      out.push(vf + '[vm]', `color=c=${ffColor($('vr_barcol').value)}:s=${SHORT_W}x${BAR_H}:r=${fps}:d=${dur.toFixed(3)}[pb]`,
         `[vm][pb]overlay=x='-w+w*t/${dur.toFixed(3)}':y=${y}:shortest=1${vfade}[ov]`);
     } else {
-      chains.push(vf + vfade + '[ov]');
+      out.push(vf + vfade + '[ov]');
     }
-    let af = '[ca]anull';
-    if (music >= 0) {
-      const vol = ((+$('vr_musicvol').value || 0) / 100).toFixed(2);
-      chains.push(`[${music}:a:0]volume=${vol},aresample=48000[mu]`);
-      af = '[ca][mu]amix=inputs=2:duration=first:dropout_transition=0:normalize=0';
-    }
-    if (fade) af += `,afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${st}:d=${FADE_OUT}`;
-    if ($('vr_norm').checked) af += ',loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000';
-    chains.push(af + '[oa]');
-    return chains.join(';');
+    return out;
   }
+  // DOM'suz test icin disari acik
+  function filterGraph(pieces, dur, subs, over, music, ln) {
+    return videoChains(pieces, dur, subs, over).concat(audioChains(pieces, dur, music, ln)).join(';');
+  }
+
   async function exportOne(it, k, dir, pos) {
-    const [s, e] = rangeOf(it);
-    const pieces = piecesOf(vrState.f.clips, s, e);
+    if (!it.range) { it.range = rangeOf(it); it.pieces = piecesOf(vrState.f.clips, it.range[0], it.range[1]); }
+    const pieces = it.pieces;
     if (!pieces.length) throw new Error(T('Bu aralıkta klip yok.'));
     const tag = `viral_${k + 1}_${it.score}`;
     const out = path.join(dir, `${tag}.mp4`);
     const dur = pieces.reduce((a, p) => a + p.d, 0) / speed();
-    const subs = shortAss(s, e, dir, tag), over = overlayFile(it, s, e, dir, tag);
-    const args = ['-y', '-v', 'error', '-progress', 'pipe:1'];
-    pieces.forEach((p) => args.push('-ss', p.m0.toFixed(3), '-t', p.d.toFixed(3), '-i', p.media));
+    const inputs = [];
+    pieces.forEach((p) => inputs.push('-ss', p.m0.toFixed(3), '-t', p.d.toFixed(3), '-i', p.media));
     const musicFile = $('vr_music').value;
     let music = -1;
     if (musicFile) {
       if (!fs.existsSync(musicFile)) throw new Error(T('Müzik dosyası bulunamadı: ') + musicFile);
       music = pieces.length;
-      args.push('-stream_loop', '-1', '-i', musicFile);
+      inputs.push('-stream_loop', '-1', '-i', musicFile);
     }
-    args.push('-filter_complex', filterGraph(pieces, dur, subs, over, music), '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
+    let ln = null;
+    if ($('vr_norm').checked) {
+      $('info').textContent = `Shorts ${k + 1} (${T('sıra')} ${pos}): ${T('ses ölçülüyor')}`;
+      ln = await measureLoudness(pieces, dur, inputs, music);
+      if (A.isCancelled()) throw new Error(T('İptal edildi.'));
+      if (!ln) log('ℹ ' + T('Ses ölçülemedi, tek geçişli ses eşitleme kullanılıyor.'));
+    }
+    const subs = shortAss(it, dir, tag), over = overlayFile(it, dir, tag);
+    let graph = filterGraph(pieces, dur, subs, over, music, ln);
+    if ($('vr_norm').checked && !ln) graph = graph.replace(/\[oa\]$/, `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA},aresample=48000[oa]`);
+    const args = ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
       '-c:v', 'libx264', ...(QUALITY[$('vr_q').value] || QUALITY.normal), '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out);
+      '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out];
     const r = await A.runProc(A.ffmpegPath(), args, {
       spawn: { cwd: dir },
       onText: (t) => {
@@ -261,6 +379,8 @@
   }
   async function exportList(items) {
     const dir = shortsDir(), t0 = Date.now();
+    await prepareSubs(items);
+    if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     for (let i = 0; i < items.length; i++) {
       const k = vrState.items.indexOf(items[i]);
       A.setProgress(i / items.length);
@@ -295,5 +415,5 @@
   }, 'vr_stat', null, T('Viral Shorts çıkarılıyor'));
 
   // Kapak bolumu (js/thumb.js) viral anlari kullanir
-  Object.assign(U, { findVr, getVr: () => vrState, piecesOf, momentLine });
+  Object.assign(U, { findVr, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
 })();

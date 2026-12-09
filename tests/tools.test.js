@@ -123,3 +123,21 @@ test('overlayAss and shortsFilter build valid pieces', () => {
   assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'blur', zoom: 1, fx: 0.5, input: 'cv' }), /boxblur/);
   assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'crop', zoom: 1.2, fx: 0, input: 'cv' }), /2304/);
 });
+
+test('snapClip: starts at a sentence start, ends at sentence end and after loud tail', () => {
+  // cumle 1: 0-3.9, sessizlik, cumle 2: 5-9.9 (kelimeler 0.5 sn arayla, 0.4 sn uzun), sessizlik, cumle 3: 11-14
+  const W = [];
+  for (let t = 0; t < 4; t += 0.5) W.push({ s: t, e: t + 0.4 });
+  for (let t = 5; t < 10; t += 0.5) W.push({ s: t, e: t + 0.4 });
+  for (let t = 11; t < 14; t += 0.5) W.push({ s: t, e: t + 0.4 });
+  // 6.2 cumle 2'nin ortasi -> 5'e (cumle basi) cekilir; 8.2 -> cumle sonu 9.9'a uzar
+  const r = X.snapClip(W, 6.2, 8.2, { pre: 0, post: 0 });
+  assert.ok(Math.abs(r.s - 5) < 1e-6, 'start ' + r.s);
+  assert.ok(Math.abs(r.e - 9.9) < 1e-6, 'end ' + r.e);
+  // geri sinir: cumle basi 2.5 sn'den uzaksa kelime basinda kalir
+  const r2 = X.snapClip(W, 9.2, 9.6, { pre: 0, post: 0, back: 1 });
+  assert.ok(r2.s >= 8 && r2.s <= 9.2, 'start ' + r2.s);
+  // kahkaha: 9.9'dan sonra 10.6'ya kadar ses yuksek
+  const r3 = X.snapClip(W, 6.2, 8.2, { pre: 0, post: 0, loudAt: (t) => t < 10.6 });
+  assert.ok(r3.e >= 10.6 && r3.e < 10.8, 'loud end ' + r3.e);
+});
