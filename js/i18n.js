@@ -67,8 +67,8 @@
     'Altyazıda küfürleri yıldızla': 'Mask profanity in subtitles', '(s*****)': '(s*****)',
     'Sadece altyazı üret (seçili kaynak, kesmeden)': 'Subtitles only (selected source, no cutting)',
     'Konuşma tanıma motoru': 'Speech recognition engine', 'Model': 'Model', 'Dil': 'Language',
-    'Small (hızlı, hata yapabilir)': 'Small (fast, may make mistakes)', 'Medium (doğru, önerilen)': 'Medium (accurate, recommended)',
-    'Large v3 Turbo (en doğru · ilk seçimde ~1.6 GB indirir)': 'Large v3 Turbo (most accurate · downloads ~1.6 GB on first use)',
+    'Small (hızlı, hata yapabilir)': 'Small (fast, may make mistakes)', 'Medium (daha yavaş, daha az doğru)': 'Medium (slower, less accurate)',
+    'Large v3 Turbo (en doğru, önerilen)': 'Large v3 Turbo (most accurate, recommended)',
     'Türkçe': 'Turkish', 'English': 'English', 'Motor: kontrol edilmedi': 'Engine: not checked',
     'Motoru kontrol et / kur': 'Check / install engine', 'whisper.cpp klasörünü aç (yedek motor)': 'Open whisper.cpp folder (fallback engine)',
     // sansur

@@ -94,6 +94,20 @@ def words_of(seg, off=0.0):
     ]
 
 
+# large-v3-turbo kelime sonlarini medium'dan ~0.15 sn erken bitiriyor (olculdu, cogu dogru ama son hece
+# kisilabiliyor). Kesim kelime yutmasin diye kuyruk, sonraki kelimeye tasmadan biraz uzatilir.
+TAIL_PAD = {"large-v3-turbo": 0.15, "turbo": 0.15}
+
+
+def pad_tails(words, extra):
+    if extra <= 0:
+        return words
+    for i, w in enumerate(words):
+        nxt = words[i + 1]["s"] if i + 1 < len(words) else w["e"] + extra
+        w["e"] = round(max(w["e"], min(w["e"] + extra, nxt)), 3)
+    return words
+
+
 def lang_arg(lang):
     return None if lang == "auto" else lang
 
@@ -153,7 +167,12 @@ def run_full(audio, model_name, lang, speech):
 
     with ThreadPoolExecutor(max_workers=parts) as ex:
         results = list(ex.map(one, range(parts)))
-    return sorted((s for r in results for s in r), key=lambda s: s["s"])
+    segs = sorted((s for r in results for s in r), key=lambda s: s["s"])
+    pad_tails([w for s in segs for w in s["words"]], TAIL_PAD.get(model_name, 0))
+    for s in segs:
+        if s["words"]:
+            s["e"] = max(s["e"], s["words"][-1]["e"])
+    return segs
 
 
 def run_refine(items, model_name, lang):
@@ -173,7 +192,7 @@ def run_refine(items, model_name, lang):
             audio, language=lang_arg(lang), beam_size=5, word_timestamps=True,
             condition_on_previous_text=False, vad_filter=False,
         )
-        ws = [w for seg in segments for w in words_of(seg, it["lo"])]
+        ws = pad_tails([w for seg in segments for w in words_of(seg, it["lo"])], TAIL_PAD.get(model_name, 0))
         with lock:
             count[0] += 1
             print(f"P {count[0]}", flush=True)

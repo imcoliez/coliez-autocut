@@ -204,9 +204,8 @@
     const join = (arr) => arr.join(' ');
     for (let i = 1; i < lines.length; i++) {
       const a = lines[i - 1], b = lines[i];
-      if (b.parts[0].seg !== a.last.seg || b.s - a.e > o.gap || SENT_END.test(a.last.text)) continue;
+      if (b.parts[0].seg !== a.last.seg || b.s - a.e > o.gap || o.isEnd(a.last)) continue;
       if (b.text.length >= o.maxChars * ORPHAN_RATIO || a.parts.length < 3) continue;
-      const firstB = b.parts[0];
       while (a.parts.length > 2) {
         const w = a.parts[a.parts.length - 1], t = a.shown[a.shown.length - 1];
         const nb = t + ' ' + join(b.shown);
@@ -215,24 +214,70 @@
         b.parts.unshift(w); b.shown.unshift(t);
         if (b.e - w.s > o.maxDur) { b.parts.shift(); b.shown.shift(); a.parts.push(w); a.shown.push(t); break; }
       }
-      if (b.parts[0] !== firstB) {
-        // satir basi oldugu icin buyutulen kelime artik satir ortasinda: asil haline doner; yeni ilk kelime buyur
-        const k = b.parts.indexOf(firstB);
-        b.shown[k] = o.mask && o.mask(firstB) ? maskWord(firstB.text) : firstB.text;
-        b.shown[0] = capFirst(b.shown[0]);
-      }
       a.text = join(a.shown); a.last = a.parts[a.parts.length - 1]; a.e = a.last.e;
       b.text = join(b.shown); b.s = b.parts[0].s;
     }
   }
+  // "Ben sana arkadan gelirken vurmamisim" + "bilerek. Sen beni niye..." gibi: cumlenin son 1-3 kelimesi
+  // sonraki satirin basina dusmusse cumle kendi satir(lar)ina toplanir, yeni cumle yeni satirdan baslar.
+  const TAIL_MAX_WORDS = 3, TAIL_RATIO = 0.4;
+  function mkLine(parts, shown) {
+    return { s: parts[0].s, e: parts[parts.length - 1].e, text: shown.join(' '), parts, shown, last: parts[parts.length - 1] };
+  }
+  function bestSplit(parts, shown, o) {
+    let best = -1, score = Infinity;
+    for (let k = 1; k < parts.length; k++) {
+      const l1 = shown.slice(0, k).join(' ').length, l2 = shown.slice(k).join(' ').length;
+      if (l1 > o.maxChars || l2 > o.maxChars) continue;
+      if (parts[k - 1].e - parts[0].s > o.maxDur || parts[parts.length - 1].e - parts[k].s > o.maxDur) continue;
+      const sc = Math.abs(l1 - l2) - (/[,;:]$/.test(shown[k - 1]) ? 6 : 0); // virgulden bolmek daha dogal
+      if (sc < score) { score = sc; best = k; }
+    }
+    return best;
+  }
+  function pullSentenceTails(lines, o) {
+    for (let i = 1; i < lines.length; i++) {
+      const a = lines[i - 1], b = lines[i];
+      if (b.s - a.e > o.gap || o.isEnd(a.last) || b.parts[0].seg !== a.last.seg) continue;
+      let k = 0;
+      while (k < Math.min(TAIL_MAX_WORDS, b.parts.length - 1) && !o.isEnd(b.parts[k])) k++;
+      if (k >= b.parts.length - 1 || !o.isEnd(b.parts[k])) continue;
+      k++;
+      if (b.shown.slice(0, k).join(' ').length > o.maxChars * TAIL_RATIO) continue;
+      const parts = a.parts.concat(b.parts.slice(0, k)), shown = a.shown.concat(b.shown.slice(0, k));
+      const rest = mkLine(b.parts.slice(k), b.shown.slice(k));
+      const all = shown.join(' ');
+      if (all.length <= o.maxChars && parts[parts.length - 1].e - parts[0].s <= o.maxDur) {
+        lines.splice(i - 1, 2, mkLine(parts, shown), rest);
+        continue;
+      }
+      const cut = bestSplit(parts, shown, o);
+      if (cut < 0) continue;
+      lines.splice(i - 1, 2, mkLine(parts.slice(0, cut), shown.slice(0, cut)), mkLine(parts.slice(cut), shown.slice(cut)), rest);
+      i++;
+    }
+  }
+  // Satir sonundaki tek nokta gosterilmez (YouTube altyazisi gibi); ? ! ... kalir
+  const LONE_DOT = /([^.])\.$/;
+  const SENT_GAP = 1.5, SEG_PAUSE = 0.5; // ayri bolum + kisa duraklama da cumle sonu sayilir
+  function sentenceEnds(words) {
+    const ends = new Set();
+    words.forEach((w, i) => {
+      const n = words[i + 1];
+      if (SENT_END.test(w.text) || !n || n.s - w.e > SENT_GAP || (n.seg !== w.seg && (/^\p{Lu}/u.test(n.text) || n.s - w.e >= SEG_PAUSE))) ends.add(w);
+    });
+    return ends;
+  }
   function buildLines(words, opts) {
     const o = Object.assign({ maxChars: 38, maxDur: 5, gap: 0.7, hold: 0.25, minDur: 0.7, mask: null }, opts || {});
+    const ends = sentenceEnds(words);
+    o.isEnd = (w) => ends.has(w);
     const lines = [];
     let cur = null;
     const flush = () => { if (cur && cur.parts.length) lines.push(cur); cur = null; };
     let sentStart = true, lastSeen = null;
     for (const w of words) {
-      if (lastSeen && (w.s - lastSeen.e > 1.5 || SENT_END.test(lastSeen.text))) sentStart = true;
+      if (lastSeen && ends.has(lastSeen)) sentStart = true;
       let t = o.mask && o.mask(w) ? maskWord(w.text) : w.text;
       if (sentStart) t = capFirst(t);
       sentStart = false; lastSeen = w;
@@ -241,14 +286,19 @@
         const prev = cur.last;
         const brk = len > o.maxChars || w.s - prev.e > o.gap || w.e - cur.s > o.maxDur ||
           (w.seg !== prev.seg && cur.text.length >= 8) ||
-          (SENT_END.test(prev.text) && cur.text.length >= o.maxChars * 0.45);
+          (ends.has(prev) && cur.text.length >= o.maxChars * 0.45);
         if (brk) flush();
       }
-      if (!cur) { t = capFirst(t); cur = { s: w.s, e: w.e, text: t, parts: [w], shown: [t], last: w }; } // her satir buyuk harfle baslar
+      if (!cur) cur = { s: w.s, e: w.e, text: t, parts: [w], shown: [t], last: w }; // cumle ortasindan devam eden satir kucuk harfle baslar
       else { cur.text += ' ' + t; cur.e = w.e; cur.parts.push(w); cur.shown.push(t); cur.last = w; }
     }
     flush();
     balanceLines(lines, o);
+    pullSentenceTails(lines, o);
+    for (const l of lines) {
+      const k = l.shown.length - 1;
+      if (LONE_DOT.test(l.shown[k])) { l.shown[k] = l.shown[k].replace(LONE_DOT, '$1'); l.text = l.shown.join(' '); }
+    }
     // gorunme suresi: biraz bekle, ama sonrakinin ustune binme
     for (let i = 0; i < lines.length; i++) {
       const next = i + 1 < lines.length ? lines[i + 1].s : Infinity;

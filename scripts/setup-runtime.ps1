@@ -189,11 +189,11 @@ function Install-Fw {
 
 # ---------------------------------------------------------------- 3) modeller
 function Get-Models([string]$Py) {
-  Say '• Konuşma modelleri (small + medium, ilk seferde ~2 GB) kontrol ediliyor...' '• Checking speech models (small + medium, ~2 GB the first time)...'
+  Say '• Konuşma modelleri (small + medium + large-v3-turbo, ilk seferde ~3.5 GB) kontrol ediliyor...' '• Checking speech models (small + medium + large-v3-turbo, ~3.5 GB the first time)...'
   $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'
   $env:HF_HUB_DISABLE_TELEMETRY = '1'
   if ($Panel) { $env:HF_HUB_DISABLE_PROGRESS_BARS = '1' }
-  $code = "from faster_whisper import download_model`nfor m in ('small', 'medium'):`n    print('MODEL', m, download_model(m), flush=True)"
+  $code = "from faster_whisper import download_model`nfor m in ('small', 'medium', 'large-v3-turbo'):`n    print('MODEL', m, download_model(m), flush=True)"
   foreach ($endpoint in @('', 'https://hf-mirror.com')) {
     if ($endpoint) { $env:HF_ENDPOINT = $endpoint; Say "  Yedek sunucu deneniyor: $endpoint" "  Trying mirror: $endpoint" }
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'

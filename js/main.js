@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -149,7 +149,7 @@
   }
 
   // ---------- ayarlar ----------
-  const SETTINGS_VER = 2;
+  const SETTINGS_VER = 3;
   const FIELDS = ['src', 'testwin', 'auto', 'db', 'mind', 'pad', 'minsp', 'astream', 'backup', 'ripple',
     'method', 'localthr', 'usecache', 'fill', 'fillmode', 'breath', 'fillmin', 'fillsens', 'keephmm', 'fillreview', 'fillauto', 'fade', 'fadef', 'donesound', 'donevol',
     'subs', 'submodel', 'sublang', 'submax', 'submask', 'substyle', 'subcolor', 'subsize', 'subpreset', 'subpos', 'subedit', 'protect', 'protpad',
@@ -165,7 +165,9 @@
   function loadSettings() {
     try {
       const o = JSON.parse(localStorage.getItem('coliezautocut') || '{}');
-      if (!(o._v >= 2)) delete o.submodel; // eski varsayilan 'small' -> yeni varsayilan 'medium'
+      if (!(o._v >= 2)) delete o.submodel; // eski varsayilan 'small' -> yeni varsayilan
+      // v3: Large v3 Turbo bu islemcilerde medium'dan hem daha dogru hem ~2 kat hizli; eski varsayilan medium tasinir
+      if (!(o._v >= 3) && o.submodel === 'medium') delete o.submodel;
       FIELDS.forEach((id) => {
         if (!(id in o)) return;
         const e = $(id);
@@ -1313,7 +1315,7 @@
       return engine;
     }
     const exe = whisperExe();
-    if (exe && fs.existsSync(modelPath($('submodel').value))) {
+    if (exe && (fs.existsSync(modelPath($('submodel').value)) || fs.existsSync(modelPath('medium')))) {
       engine = { kind: 'cpp', exe };
       setEngineStat('whisper.cpp ✓');
       return engine;
@@ -1322,7 +1324,7 @@
     return null;
   }
 
-  // Altyazi/sansur icin secilen model (varsayilan medium: Turkcede small belirgin hata yapiyor).
+  // Altyazi/sansur icin secilen model (varsayilan large-v3-turbo: Turkcede en dogru ve medium'dan hizli).
   // Sadece konusma korumasi gerekiyorsa (altyazi/sansur kapali) hizli 'small' yeter.
   const PROTECT_MODEL = 'small';
   function trOpts(full) { return { model: full === false ? PROTECT_MODEL : $('submodel').value, lang: $('sublang').value }; }
@@ -1393,7 +1395,7 @@
       show(`${label}: ${T('model yükleniyor')} (${o.model})...`);
       const prefix = path.join(tmp, 's');
       const threads = Math.max(2, Math.min(8, Math.ceil(os.cpus().length / 2))); // fiziksel cekirdek: HT yavaslatiyor
-      const r2 = await runProc(eng.exe, ['-m', modelPath(o.model), '-f', wav, '-l', o.lang, '-osrt', '-of', prefix,
+      const r2 = await runProc(eng.exe, ['-m', fs.existsSync(modelPath(o.model)) ? modelPath(o.model) : modelPath('medium'), '-f', wav, '-l', o.lang, '-osrt', '-of', prefix,
         '-ml', '1', '-sow', '-pp', '-t', String(threads)], {
         spawn: { cwd: path.dirname(eng.exe) },
         onText: (t) => { const m = t.match(/progress\s*=\s*(\d+)%/g); if (m) prog((dur * parseInt(m[m.length - 1].match(/(\d+)%/)[1], 10)) / 100); }
@@ -1567,8 +1569,8 @@
       }
       const list = path.join(tmp, 'list.json'), out = path.join(tmp, 'out.json');
       fs.writeFileSync(list, JSON.stringify(items));
-      $('info').textContent = `${label}: ${T('altyazı dikkatlice yeniden dinleniyor')} (${REFINE_MODEL})...`;
-      const r = await runFw(eng, ['refine', list, out, REFINE_MODEL, $('sublang').value], {
+      $('info').textContent = `${label}: ${T('altyazı dikkatlice yeniden dinleniyor')} (${$('submodel').value})...`;
+      const r = await runFw(eng, ['refine', list, out, $('submodel').value, $('sublang').value], {
         keep: 6000,
         onText: (t) => {
           const m = t.match(/P (\d+)/g);

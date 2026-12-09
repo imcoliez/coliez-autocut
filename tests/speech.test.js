@@ -66,7 +66,7 @@ test('buildLines: uzunluk, bosluk ve cumle sonu ile boler, maskeler', () => {
   ];
   const lines = S.buildLines(words, { maxChars: 38, mask: (w) => S.isProfane(w.text, rules) });
   assert.equal(lines.length, 2);
-  assert.equal(lines[0].text, 'Ben pavyondayım kardeşim, s***** git.');
+  assert.equal(lines[0].text, 'Ben pavyondayım kardeşim, s***** git');
   assert.equal(lines[1].text, 'Tamam');
   assert.ok(lines[0].e <= lines[1].s);
   const short = S.buildLines(words, { maxChars: 12 });
@@ -241,6 +241,14 @@ test('subtitles: title-case segments are lowered, names kept, lone dots dropped,
   ], 0);
   assert.ok(!words.some((w) => w.text === '...'), 'tek basina noktalar satir olmaz');
   const lines = S.buildLines(words, {}).map((l) => l.text);
-  assert.deepStrictEqual(lines.slice(0, 2), ['Merhaba arkadaşlar ben', 'Koreyiz arkadaşlar']);
+  assert.deepStrictEqual(lines.slice(0, 2), ['Merhaba arkadaşlar ben', 'koreyiz arkadaşlar']);
   assert.match(lines[2], /^GTA 5 online Samet mehmet/);
+});
+
+test('subtitles: a sentence ending is not pushed to the start of the next line', () => {
+  const W = (t, s, seg) => ({ text: t, s, e: s + 0.3, seg });
+  const ws = [W('Ben', 0, 1), W('sana', 0.35, 1), W('arkadan', 0.7, 1), W('gelirken', 1.05, 1), W('vurmamışım', 1.4, 1),
+    W('bilerek', 1.75, 1), W('Sen', 2.1, 2), W('beni', 2.45, 2), W('niye', 2.8, 2), W('patlatıyorsun', 3.15, 2)];
+  const lines = S.buildLines(ws, { maxChars: 36, maxDur: 5, gap: 0.7 }).map((l) => l.text);
+  assert.deepEqual(lines, ['Ben sana arkadan gelirken', 'vurmamışım bilerek', 'Sen beni niye patlatıyorsun']);
 });
