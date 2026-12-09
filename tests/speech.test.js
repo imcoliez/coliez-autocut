@@ -229,3 +229,18 @@ test('learnPairs learns single-word fixes only when word count matches', () => {
   assert.deepStrictEqual(S.learnPairs([W('ben'), W('Koreyiz')], 'ben Coliez'), ['koreyiz = Coliez']);
   assert.strictEqual(S.addToDict('Zannet = Samet\n', ['zannet = Samet', 'x = y']), 'Zannet = Samet\nx = y\n');
 });
+
+test('subtitles: title-case segments are lowered, names kept, lone dots dropped, orphans balanced', () => {
+  const S = require('../js/speech.js');
+  const seg = (t, s) => ({ t, words: t.split(' ').map((w, i) => ({ s: s + i * 0.3, e: s + i * 0.3 + 0.25, w })) });
+  const words = S.flattenWords([
+    seg('Merhaba Arkadaşlar Ben Koreyiz Arkadaşlar', 0),
+    { t: '...', words: [{ s: 1.8, e: 2.5, w: '...' }] },
+    seg('GTA 5 Online Samet Mehmet Ben Falan Öyle', 5),
+    seg('dün Samet ile gittik', 10)
+  ], 0);
+  assert.ok(!words.some((w) => w.text === '...'), 'tek basina noktalar satir olmaz');
+  const lines = S.buildLines(words, {}).map((l) => l.text);
+  assert.deepStrictEqual(lines.slice(0, 2), ['Merhaba arkadaşlar ben', 'Koreyiz arkadaşlar']);
+  assert.match(lines[2], /^GTA 5 online Samet mehmet/);
+});

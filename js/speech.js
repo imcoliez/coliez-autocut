@@ -149,11 +149,43 @@
           prev.text += w.w; prev.e = Math.max(prev.e, e); prev.me = prev.e; prev.p = Math.min(prev.p, p);
           continue;
         }
+        if (PUNCT_ONLY.test(w.w)) continue; // segment basinda tek basina "..." / "," : bos altyazi satiri olmasin
         prev = { s, e, ms: s, me: e, text: w.w, p, seg: gi };
         out.push(prev);
       }
     });
+    fixTitleCase(out);
     return DICT.length ? applyDict(out, DICT) : out;
+  }
+
+  // Whisper bazen bir segmentin Her Kelimesini Buyuk Harfle yazar. Boyle segmentlerde kelimeler kucultulur;
+  // videonun normal segmentlerinde cumle ortasinda buyuk yazilan kelimeler (isimler: Samet, GTA) ve tamami
+  // buyuk kisaltmalar korunur.
+  const PUNCT_ONLY = /^[\s.,!?;:…\-–—"'’()\[\]]+$/;
+  const TITLE_MIN_WORDS = 3, TITLE_RATIO = 0.7;
+  const startsUpper = (t) => /^\p{Lu}/u.test(t);
+  const isAcronym = (t) => { const l = t.replace(/[^\p{L}]/gu, ''); return l.length >= 2 && l === l.toLocaleUpperCase('tr'); };
+  function fixTitleCase(words) {
+    const bySeg = new Map();
+    for (const w of words) { if (!bySeg.has(w.seg)) bySeg.set(w.seg, []); bySeg.get(w.seg).push(w); }
+    const titled = new Set(), names = new Set();
+    for (const [seg, ws] of bySeg) {
+      const rest = ws.slice(1).filter((w) => /\p{L}/u.test(w.text));
+      const up = rest.filter((w) => startsUpper(w.text) && !isAcronym(w.text)).length;
+      if (rest.length >= TITLE_MIN_WORDS - 1 && up / rest.length >= TITLE_RATIO) titled.add(seg);
+    }
+    if (!titled.size) return;
+    for (const [seg, ws] of bySeg) {
+      if (titled.has(seg)) continue;
+      ws.forEach((w, i) => {
+        if (i > 0 && startsUpper(w.text) && !SENT_END.test(ws[i - 1].text)) names.add(cleanWord(w.text));
+      });
+    }
+    for (const w of words) {
+      if (!titled.has(w.seg) || !startsUpper(w.text) || isAcronym(w.text) || names.has(cleanWord(w.text))) continue;
+      const c = w.text.charAt(0);
+      w.text = (c === 'I' ? 'ı' : c === 'İ' ? 'i' : c.toLocaleLowerCase('tr')) + w.text.slice(1);
+    }
   }
 
   const GLUE = /^(['’][\p{L}]|[.,!?;:…)\]]+$)/u;
@@ -165,6 +197,34 @@
     return (c === 'i' ? 'İ' : c === 'ı' ? 'I' : c.toUpperCase()) + t.slice(1);
   }
   // Kelimelerden altyazi satirlari (timeline zamani, sirali kelimeler)
+  // Uzunluk yuzunden bolunen cumlenin sonunda tek kelime yetim kalmasin: onceki satirin son kelimeleri
+  // kisa satira tasinir ("Merhaba arkadaslar ben koreyiz" + "arkadaslar" -> "Merhaba arkadaslar ben" + "koreyiz arkadaslar").
+  const ORPHAN_RATIO = 0.4;
+  function balanceLines(lines, o) {
+    const join = (arr) => arr.join(' ');
+    for (let i = 1; i < lines.length; i++) {
+      const a = lines[i - 1], b = lines[i];
+      if (b.parts[0].seg !== a.last.seg || b.s - a.e > o.gap || SENT_END.test(a.last.text)) continue;
+      if (b.text.length >= o.maxChars * ORPHAN_RATIO || a.parts.length < 3) continue;
+      const firstB = b.parts[0];
+      while (a.parts.length > 2) {
+        const w = a.parts[a.parts.length - 1], t = a.shown[a.shown.length - 1];
+        const nb = t + ' ' + join(b.shown);
+        if (nb.length > o.maxChars || nb.length > join(a.shown.slice(0, -1)).length) break;
+        a.parts.pop(); a.shown.pop();
+        b.parts.unshift(w); b.shown.unshift(t);
+        if (b.e - w.s > o.maxDur) { b.parts.shift(); b.shown.shift(); a.parts.push(w); a.shown.push(t); break; }
+      }
+      if (b.parts[0] !== firstB) {
+        // satir basi oldugu icin buyutulen kelime artik satir ortasinda: asil haline doner; yeni ilk kelime buyur
+        const k = b.parts.indexOf(firstB);
+        b.shown[k] = o.mask && o.mask(firstB) ? maskWord(firstB.text) : firstB.text;
+        b.shown[0] = capFirst(b.shown[0]);
+      }
+      a.text = join(a.shown); a.last = a.parts[a.parts.length - 1]; a.e = a.last.e;
+      b.text = join(b.shown); b.s = b.parts[0].s;
+    }
+  }
   function buildLines(words, opts) {
     const o = Object.assign({ maxChars: 38, maxDur: 5, gap: 0.7, hold: 0.25, minDur: 0.7, mask: null }, opts || {});
     const lines = [];
@@ -188,6 +248,7 @@
       else { cur.text += ' ' + t; cur.e = w.e; cur.parts.push(w); cur.shown.push(t); cur.last = w; }
     }
     flush();
+    balanceLines(lines, o);
     // gorunme suresi: biraz bekle, ama sonrakinin ustune binme
     for (let i = 0; i < lines.length; i++) {
       const next = i + 1 < lines.length ? lines[i + 1].s : Infinity;

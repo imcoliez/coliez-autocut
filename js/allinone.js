@@ -17,7 +17,7 @@
     $('all_zoomopts').style.display = $('all_zoom').checked ? '' : 'none';
     const n = PREF_IDS.filter((id) => /^all_(cut|cens|tlsubs|srt|zoom|shorts|thumb)$/.test(id) && $(id).checked).length;
     $('all_go').disabled = !n;
-    $('all_go').textContent = n ? `⚡ ${T('Hepsini yap')} (${n} ${T('adım')})` : T('Adım seç');
+    $('all_go').textContent = n ? `${T('Hepsini yap')} (${n} ${T('adım')})` : T('Adım seç');
   }
   showOpts();
 

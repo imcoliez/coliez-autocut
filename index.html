@@ -164,110 +164,115 @@
   .vs.use{background:#15803d}.vs.ok{background:#b45309}.vs.weak{background:#6b7280}
   .why{font-size:10.5px;opacity:.85;margin:-2px 0 6px 22px;line-height:1.3}
   .why b{margin-right:2px}.why.use b{color:#4ade80}.why.ok b{color:#fbbf24}.why.weak b{color:#9ca3af}
-  /* ===== v1.5 tasarim ===== */
-  :root{--bg:#0a1326;--card:#101c37;--card2:#13234a;--input:#070e1e;--border:#1f3157;--fg:#e2e9f7;--muted:#8597bd;--accent:#2f6bff;--accent2:#1d4ed8;--hover:#182a52;--brand:#0e2a6e}
-  body{background:radial-gradient(120% 60% at 50% -10%,#12285a 0%,var(--bg) 55%) fixed}
-  h1{background:linear-gradient(90deg,#0f2f7a,#0b1730 85%);font-size:14px;letter-spacing:.2px}
-  .logo{display:inline-flex;align-items:flex-end;gap:2px;width:18px;height:16px;padding:2px;border:1.5px solid #3b82f6;border-radius:4px;background:#050b18}
-  .logo i{display:block;width:3px;background:#60a5fa;border-radius:1px}.logo i:nth-child(1){height:5px}.logo i:nth-child(2){height:8px}.logo i:nth-child(3){height:11px}
-  .tabs{gap:1px;margin:8px -4px 8px;padding:3px;border:1px solid var(--border);border-radius:9px;background:rgba(7,14,30,.7)}
-  .tab{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0 3px;font-size:9.5px;border:0;border-radius:7px;min-width:0;overflow:hidden;white-space:nowrap}
-  .tab i{font-style:normal;font-size:13px;line-height:15px;filter:grayscale(.5);opacity:.85}
-  .tab:hover{background:var(--hover)}
-  .tab.on{background:linear-gradient(180deg,var(--accent),var(--accent2));color:#fff;border:0;box-shadow:0 2px 8px rgba(47,107,255,.35)}
-  .tab.on i{filter:none;opacity:1}
-  button{border-radius:7px;transition:filter .15s,transform .05s}
-  button:active:not(:disabled){transform:translateY(1px)}
-  button.go{background:linear-gradient(180deg,#22c55e,#15803d)}
-  button.big{font-size:13px;padding:10px}
-  details{border-radius:8px;background:rgba(16,28,55,.55)}
-  .group{border-radius:8px;background:rgba(16,28,55,.55)}
-  .group.flat{border:0;background:none;padding:4px 0}
-  textarea.code{width:100%;margin-top:4px;background:var(--input);color:var(--fg);border:1px solid var(--border);border-radius:6px;font:11px Consolas,monospace;padding:6px}
-  input[type=text]{border-radius:6px}
+  /* ===== sade tema (v1.6) ===== */
+  :root{--bg:#0d1526;--card:#121c31;--input:#0a1120;--border:#1f2c47;--fg:#e1e7f2;--muted:#8592ad;--accent:#2f63d9;--hover:#18243d;--brand:#0f1c36}
+  body{background:var(--bg)}
+  h1{background:var(--brand);font-size:13.5px;font-weight:600}
+  .logo{display:inline-flex;align-items:flex-end;gap:2px;width:16px;height:14px;padding:2px;border:1.5px solid var(--accent);border-radius:3px}
+  .logo i{display:block;width:2.5px;background:var(--accent);border-radius:1px}.logo i:nth-child(1){height:4px}.logo i:nth-child(2){height:7px}.logo i:nth-child(3){height:10px}
+  .tabs{display:flex;gap:0;margin:6px -12px 8px;padding:0 6px;border-bottom:1px solid var(--border);overflow-x:auto}
+  .tab{flex:1 0 auto;padding:7px 5px 6px;font-size:11px;font-weight:500;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;border-radius:0;white-space:nowrap}
+  .tab:hover{color:var(--fg);background:none}
+  .tab.on{color:var(--fg);background:none;border-bottom-color:var(--accent)}
+  button{border-radius:5px}
+  button.go{background:var(--accent)}
+  button.big{font-size:12.5px;padding:9px}
+  details{background:none;border-color:var(--border)}
+  details.tool{background:var(--card)}
+  details.tool.hot{border-color:var(--border);background:var(--card)}
+  .group{background:none}
+  .group.flat{border:0;padding:4px 0}
+  textarea.code{width:100%;margin-top:4px;background:var(--input);color:var(--fg);border:1px solid var(--border);border-radius:4px;font:11px Consolas,monospace;padding:6px}
   /* anahtar gibi onay kutulari */
-  label.chk input[type=checkbox],.stepx input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:28px;height:16px;margin:0;border-radius:9px;background:#26365c;position:relative;cursor:pointer;transition:background .15s}
-  label.chk input[type=checkbox]::after,.stepx input[type=checkbox]::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#cbd5e1;transition:left .15s}
+  label.chk input[type=checkbox],.stepx input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:26px;height:15px;margin:0;border-radius:8px;background:#2a3753;position:relative;cursor:pointer;transition:background .15s}
+  label.chk input[type=checkbox]::after,.stepx input[type=checkbox]::after{content:'';position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#aeb9cf;transition:left .15s}
   label.chk input[type=checkbox]:checked,.stepx input[type=checkbox]:checked{background:var(--accent)}
-  label.chk input[type=checkbox]:checked::after,.stepx input[type=checkbox]:checked::after{left:14px;background:#fff}
+  label.chk input[type=checkbox]:checked::after,.stepx input[type=checkbox]:checked::after{left:13px;background:#fff}
   /* ana sayfa */
-  .hero{margin-top:2px;padding:10px;border:1px solid #2b4c95;border-radius:12px;background:linear-gradient(160deg,rgba(47,107,255,.18),rgba(16,28,55,.9) 45%);box-shadow:0 6px 24px rgba(0,0,0,.35)}
-  .herot b{display:block;font-size:15px}.herot small{display:block;margin:2px 0 6px}
-  .stepx{display:flex;gap:9px;align-items:center;margin:0;padding:6px 4px;border-top:1px solid rgba(255,255,255,.05);cursor:pointer}
-  .stepx:hover{background:rgba(255,255,255,.03);border-radius:6px}
-  .stepx span{display:flex;flex-direction:column;min-width:0}.stepx b{font-weight:600;font-size:12px}.stepx small{font-size:10.5px;line-height:1.3}
-  .subopts{margin:0 0 4px 37px;padding:2px 0}
+  .hero{padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--card)}
+  .herot b{display:block;font-size:14px}.herot small{display:block;margin:2px 0 6px}
+  .stepx{display:flex;gap:9px;align-items:center;margin:0;padding:6px 2px;border-top:1px solid var(--border);cursor:pointer}
+  .stepx span{display:flex;flex-direction:column;min-width:0}.stepx b{font-weight:500;font-size:12px}.stepx small{font-size:10.5px;line-height:1.3}
+  .subopts{margin:0 0 4px 35px;padding:2px 0}
   .subopts .row{margin-top:3px}
   .subopts .row label{flex:0 0 52px}.subopts .row select{flex:1}
-  body[data-tab=home] .stepper,body[data-tab=home] .dock .actions{display:none}
-  .hero.run .stepx,.hero.run .subopts{opacity:.55;pointer-events:none}
-  .now{margin-top:6px;color:var(--info);font-size:11.5px;font-weight:600;min-height:0}
-  .now:empty{display:none}
-  .report:empty{display:none}
-  .report{margin-top:8px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
-  .arow{display:flex;gap:6px;align-items:flex-start;padding:5px 7px;border-bottom:1px solid var(--border);font-size:11px;background:rgba(7,14,30,.5)}
+  /* kesim adimlari ve tuslari yalnizca Kes sekmesinde; Durdur her sekmede gorunur */
+  body:not([data-tab=cut]) .stepper,body:not([data-tab=cut]) #oneclick,body:not([data-tab=cut]) #analyze,body:not([data-tab=cut]) #apply{display:none}
+  .hero.run .stepx,.hero.run .subopts{opacity:.5;pointer-events:none}
+  .now{margin-top:6px;color:var(--info);font-size:11.5px}
+  .now:empty,.report:empty{display:none}
+  .report{margin-top:8px;border:1px solid var(--border);border-radius:5px;overflow:hidden}
+  .arow{display:flex;gap:6px;align-items:flex-start;padding:5px 7px;border-bottom:1px solid var(--border);font-size:11px}
   .arow .ai{flex:none;width:14px}.arow.ok .ai{color:var(--ok)}.arow.bad .ai{color:var(--warn)}
   .arow .at{flex:1;min-width:0;color:var(--muted);word-break:break-word}.arow .at b{color:var(--fg);font-weight:600}
   .arow .am{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
-  .asum{padding:6px 8px;font-size:11px;font-weight:600;color:var(--fg);background:rgba(47,107,255,.12);word-break:break-all}
-  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+  .asum{padding:6px 8px;font-size:11px;color:var(--fg);word-break:break-all}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
   .tile{display:flex;flex-direction:column;align-items:flex-start;gap:1px;margin:0;padding:8px;text-align:left;background:var(--card);border:1px solid var(--border);color:var(--fg);font-weight:500}
-  .tile:hover{border-color:#2b4c95}
-  .tile i{font-style:normal;font-size:16px}.tile b{font-size:12px}.tile small{font-size:10px}
+  .tile:hover{border-color:var(--accent)}
+  .tile b{font-size:12px}.tile small{font-size:10px}
   #filldet .group h3{font-size:11.5px;color:var(--info)}
+  /* Shorts / Kapak secici */
+  .seg{display:flex;gap:0;margin:2px 0 8px;border:1px solid var(--border);border-radius:5px;overflow:hidden}
+  .seg button{flex:1;margin:0;padding:6px;border-radius:0;background:none;color:var(--muted);font-weight:500}
+  .seg button.on{background:var(--accent);color:#fff}
+  .shbox{border:0;padding:0;margin-top:0;background:none}
+  .shbox>summary{display:none}
+  .shbox.off{display:none}
+  .sechd{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--border);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
   .camrow{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;margin-top:4px;font-size:11px}
 </style>
 </head>
 <body>
-  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.5.2</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.6.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
-  <div class="stepper"><span id="s1" class="cur">1 · Analiz</span><span id="s2">2 · İncele</span><span id="s3">3 · Kes</span></div>
 
   <div class="tabs">
-    <button class="tab on" data-tab="home"><i>⚡</i>Ana</button>
-    <button class="tab" data-tab="cut"><i>✂</i>Kes</button>
-    <button class="tab" data-tab="subs"><i>💬</i>Altyazı</button>
-    <button class="tab" data-tab="cens"><i>🦆</i>Sansür</button>
-    <button class="tab" data-tab="shorts"><i>🔥</i>Shorts</button>
-    <button class="tab" data-tab="tools"><i>🧰</i>Araçlar</button>
-    <button class="tab" data-tab="set"><i>⚙</i>Ayarlar</button>
-    <button class="tab" data-tab="log"><i>📜</i>Kayıt</button>
+    <button class="tab on" data-tab="home">Ana</button>
+    <button class="tab" data-tab="cut">Kes</button>
+    <button class="tab" data-tab="subs">Altyazı</button>
+    <button class="tab" data-tab="cens">Sansür</button>
+    <button class="tab" data-tab="shorts">Shorts</button>
+    <button class="tab" data-tab="tools">Araçlar</button>
+    <button class="tab" data-tab="set">Ayarlar</button>
+    <button class="tab" data-tab="log">Kayıt</button>
   </div>
 
   <!-- ===== ANA SAYFA ===== -->
   <div class="tabpane on" data-pane="home">
     <div id="all_box" class="hero">
-      <div class="herot"><b>⚡ Hepsini yap</b><small>Seç, bas, başka işine bak. Bitince her adımın sonucunu burada görürsün.</small></div>
-      <label class="stepx"><input id="all_cut" type="checkbox" checked><span><b>✂ Sessizlikleri kes</b><small>Kes sekmesindeki tempo ve ayarlarla</small></span></label>
-      <label class="stepx"><input id="all_cens" type="checkbox" checked><span><b>🦆 Küfürleri sansürle</b><small>Ördek sesi + ses kısma</small></span></label>
-      <label class="stepx"><input id="all_zoom" type="checkbox" checked><span><b>🔍 Ses patlamalarına zoom</b><small>Silah, çarpışma, bağırma anlarında kısa ve yumuşak</small></span></label>
+      <div class="herot"><b>Hepsini yap</b><small>Seç, bas, başka işine bak. Bitince her adımın sonucunu burada görürsün.</small></div>
+      <label class="stepx"><input id="all_cut" type="checkbox" checked><span><b>Sessizlikleri kes</b><small>Kes sekmesindeki tempo ve ayarlarla</small></span></label>
+      <label class="stepx"><input id="all_cens" type="checkbox" checked><span><b>Küfürleri sansürle</b><small>Ördek sesi + ses kısma</small></span></label>
+      <label class="stepx"><input id="all_zoom" type="checkbox" checked><span><b>Ses patlamalarına zoom</b><small>Silah, çarpışma, bağırma anlarında kısa ve yumuşak</small></span></label>
       <div id="all_zoomopts" class="subopts">
         <div class="row"><label>Güç</label><input id="all_zoomamt" type="range" min="104" max="125" step="1" value="110"><span id="all_zoomamt_v" class="val"></span></div>
         <div class="row"><label>Sıklık</label><select id="all_zoomfreq"><option value="20" selected>Az (dakikada ~1)</option><option value="10">Normal (dakikada ~2)</option><option value="5">Çok (dakikada ~4)</option></select></div>
       </div>
-      <label class="stepx"><input id="all_srt" type="checkbox" checked><span><b>📝 Tam altyazıyı dosyaya kaydet</b><small>Masaüstüne SRT + zaman damgalı metin (YouTube'a yüklenebilir)</small></span></label>
-      <label class="stepx"><input id="all_tlsubs" type="checkbox"><span><b>💬 Altyazıyı videoya yerleştir</b><small>Tüm videoya; uzun videoda genelde kapalı kalır</small></span></label>
-      <label class="stepx"><input id="all_shorts" type="checkbox" checked><span><b>🔥 Shorts çıkar</b><small>Shorts sekmesindeki ayarlarla</small></span></label>
-      <label class="stepx"><input id="all_thumb" type="checkbox" checked><span><b>🖼 Kapak önerileri</b><small>Logo ve yazıyla 1280x720</small></span></label>
+      <label class="stepx"><input id="all_srt" type="checkbox" checked><span><b>Tam altyazıyı dosyaya kaydet</b><small>Masaüstüne SRT + zaman damgalı metin (YouTube'a yüklenebilir)</small></span></label>
+      <label class="stepx"><input id="all_tlsubs" type="checkbox"><span><b>Altyazıyı videoya yerleştir</b><small>Tüm videoya; uzun videoda genelde kapalı kalır</small></span></label>
+      <label class="stepx"><input id="all_shorts" type="checkbox" checked><span><b>Shorts çıkar</b><small>Shorts sekmesindeki ayarlarla</small></span></label>
+      <label class="stepx"><input id="all_thumb" type="checkbox" checked><span><b>Kapak önerileri</b><small>Logo ve yazıyla 1280x720</small></span></label>
       <label class="chk" style="margin:8px 0 2px"><input id="all_review" type="checkbox"> Altyazıyı kontrol etmem için dur <small>(bilgisayar başındaysan)</small></label>
-      <button id="all_go" class="go big">⚡ Hepsini yap</button>
+      <button id="all_go" class="go big">Hepsini yap</button>
       <button id="all_stop" class="stop">Durdur</button>
       <div id="all_now" class="now"></div>
       <div id="all_stat" class="jobstat"></div>
       <div id="all_report" class="report"></div>
     </div>
     <div class="tiles">
-      <button class="tile" data-go="cut"><i>✂</i><b>Sadece kes</b><small>Analiz + kesim</small></button>
-      <button class="tile" data-go="subs"><i>💬</i><b>Altyazı</b><small>Kontrol ekranı, sözlük</small></button>
-      <button class="tile" data-go="shorts"><i>🔥</i><b>Shorts</b><small>Viral anlar, kapak</small></button>
-      <button class="tile" data-go="tools"><i>🧰</i><b>Araçlar</b><small>Zoom, bölümler, efektler</small></button>
+      <button class="tile" data-go="cut"><b>Sadece kes</b><small>Analiz + kesim</small></button>
+      <button class="tile" data-go="subs"><b>Altyazı</b><small>Kontrol ekranı, sözlük</small></button>
+      <button class="tile" data-go="shorts"><b>Shorts</b><small>Viral anlar, kapak</small></button>
+      <button class="tile" data-go="tools"><b>Araçlar</b><small>Zoom, bölümler, efektler</small></button>
     </div>
   </div>
 
   <!-- ===== KES ===== -->
   <div class="tabpane" data-pane="cut">
+    <div class="stepper"><span id="s1" class="cur">1 · Analiz</span><span id="s2">2 · İncele</span><span id="s3">3 · Kes</span></div>
     <div class="grid2">
       <div><label>Neyi analiz edeyim?</label>
         <select id="src">
@@ -289,9 +294,9 @@
       <button class="pre" data-p="ozel" title="Kendi kaydettiğin ayar">Özel</button>
     </div>
 
-    <label class="chk" title="Analizde konuşmayı Whisper ile kelime kelime dinler. Duyulan hiçbir kelime kesilmez (kısık sesle söylenenler de). Analiz birkaç dakika uzar; sonuç önbelleğe alınır, altyazı ve sansür de aynı sonucu kullanır."><input id="protect" type="checkbox" checked> 🛡 Kelimeleri asla kesme <small>(önerilir)</small></label>
+    <label class="chk" title="Analizde konuşmayı Whisper ile kelime kelime dinler. Duyulan hiçbir kelime kesilmez (kısık sesle söylenenler de). Analiz birkaç dakika uzar; sonuç önbelleğe alınır, altyazı ve sansür de aynı sonucu kullanır."><input id="protect" type="checkbox" checked> Kelimeleri asla kesme <small>(önerilir)</small></label>
 
-    <details id="cutadv"><summary>⚙ İnce ayar</summary>
+    <details id="cutadv"><summary>İnce ayar</summary>
       <label class="chk"><input id="auto" type="checkbox" checked> Otomatik eşik <small>(kaydırırsan manuel olur)</small></label>
       <label>Eşik: <b id="dbval">-40 dB</b> <small>yüksek = daha çok keser</small></label>
       <input id="db" type="range" min="-80" max="-10" step="1" value="-40">
@@ -308,7 +313,7 @@
       <button id="savepre" class="link">Mevcut ayarı "Özel"e kaydet</button>
     </details>
 
-    <details id="filldet"><summary>🫧 Dolgu sesleri, nefes ve ses geçişi</summary>
+    <details id="filldet"><summary>Dolgu sesleri, nefes ve ses geçişi</summary>
     <div class="group flat">
       <h3>Eee / ııı dolgu sesleri</h3>
       <div class="hint">Uzun, perdesi sabit "eee / ııı" seslerini bulur. "Hmm"e dokunmaz. Varsayılan: kesmeden önce sen onaylarsın.</div>
@@ -316,7 +321,7 @@
       <div id="fillopts">
       <label class="chk"><input id="keephmm" type="checkbox" checked> "Hmm" gibi kapalı ağız seslerine dokunma</label>
       <label class="chk"><input id="fillreview" type="checkbox" checked> Dolguları kesmeden önce ben onaylayayım</label>
-      <details><summary>⚙ İnce ayar</summary>
+      <details><summary>İnce ayar</summary>
         <div class="row"><label>Hassasiyet</label>
           <select id="fillsens"><option value="siki">Sıkı (en güvenli)</option><option value="normal" selected>Normal</option><option value="genis">Geniş (konuşmayı yiyebilir)</option></select></div>
         <div class="row"><label>En az uzunluk (sn)</label><input id="fillmin" type="number" value="0.40" step="0.05" min="0.2"></div>
@@ -345,7 +350,7 @@
     <div id="info"></div>
     <div id="summary"></div>
     <details id="cutdet"><summary>Kesim listesi</summary>
-      <div class="hint">zaman: git + grafiği yakınlaştır · ▶ ham sesi dinle · ✂ kesilmiş halini dinle · tik: kes / kesme</div>
+      <div class="hint">zaman: git + grafiği yakınlaştır · ▶ ham sesi dinle · kesilmiş halini dinle · tik: kes / kesme</div>
       <div class="mini"><button id="fillall" class="sec">Dolguları seç</button><button id="fillnone" class="sec">Hiçbiri</button><button id="breathall" class="sec">Nefesleri seç</button><button id="viewall" class="sec">Grafiği sıfırla</button></div>
       <div id="cutlist"></div></details>
     <div class="two">
@@ -366,16 +371,16 @@
       <button id="subonly" class="sec">Sadece altyazı üret (seçili kaynak, kesmeden)</button>
       <label class="chk"><input id="subedit" type="checkbox" checked> Eklemeden önce altyazıyı kontrol edeyim <small>(emin olunamayan kelimeler sarı)</small></label>
       <button id="subsrt" class="sec">SRT dosyasından altyazı ekle</button>
-      <button id="subexport" class="sec">📋 Altyazıyı dışarı çıkar (başlık / açıklama yazdırmak için)</button>
-      <div class="row" style="margin-top:6px"><label>Kayıt yeri: <b id="subexportdir">Masaüstü</b></label><button id="subexportpick" class="sec tiny">📁 Seç</button><button id="subexportdesk" class="sec tiny">Masaüstü</button></div>
+      <button id="subexport" class="sec">Altyazıyı dışarı çıkar (başlık / açıklama yazdırmak için)</button>
+      <div class="row" style="margin-top:6px"><label>Kayıt yeri: <b id="subexportdir">Masaüstü</b></label><button id="subexportpick" class="sec tiny">Seç</button><button id="subexportdesk" class="sec tiny">Masaüstü</button></div>
       <div id="substat" class="jobstat"></div>
     </div>
-    <details id="dictbox"><summary>📖 Düzeltme sözlüğü</summary>
+    <details id="dictbox"><summary>Düzeltme sözlüğü</summary>
       <div class="hint">Hep yanlış yazılan kelimeleri bir kere öğret, her videoda kendiliğinden düzelsin. Her satıra bir tane: <b>yanlış = doğru</b>. Ekler korunur (Zannet'e → Samet'e). Kontrol ekranında düzelttiğin kelimeler buraya kendiliğinden eklenir.</div>
       <textarea id="dict" spellcheck="false" placeholder="Zannet = Samet&#10;listeri = Lester'i&#10;ben koliyez = Ben Coliez" style="width:100%;height:120px;margin-top:4px;background:var(--input);color:var(--fg);border:1px solid var(--border);border-radius:4px;font:11px Consolas,monospace"></textarea>
       <div class="row"><small id="dictstat"></small><button id="dictsave" class="sec tiny">Kaydet</button></div>
     </details>
-    <details><summary>🎨 Görünüm</summary>
+    <details><summary>Görünüm</summary>
       <div id="subopts">
       <div class="row"><label>Stil</label>
         <select id="subpreset"><option value="klasik" selected>Klasik (renkli kelime)</option><option value="oyun">Oyun (Impact, büyük harf)</option><option value="tiktok">TikTok (2-3 kelime, ortada)</option><option value="tek">Tek kelime (büyük, ortada)</option><option value="kutu">Kutulu (okunaklı)</option><option value="neon">Neon (parlayan kelime)</option><option value="sade">Sade (animasyonsuz)</option></select></div>
@@ -392,7 +397,7 @@
       <label class="chk"><input id="submask" type="checkbox" checked> Altyazıda küfürleri yıldızla <small>(s*****)</small></label>
       </div>
     </details>
-    <details><summary>🧠 Konuşma tanıma motoru</summary>
+    <details><summary>Konuşma tanıma motoru</summary>
       <div class="row"><label>Model</label>
         <select id="submodel"><option value="small">Small (hızlı, hata yapabilir)</option><option value="medium" selected>Medium (doğru, önerilen)</option><option value="large-v3-turbo">Large v3 Turbo (en doğru · ilk seçimde ~1.6 GB indirir)</option></select></div>
       <div class="hint" id="enginestat">Motor: kontrol edilmedi</div>
@@ -404,7 +409,7 @@
   <!-- ===== SANSUR ===== -->
   <div class="tabpane" data-pane="cens">
     <div class="group">
-      <h3>🦆 Küfür sansürü (ördek sesi)</h3>
+      <h3>Küfür sansürü (ördek sesi)</h3>
       <div class="hint">Küfürleri kelime zamanıyla bulur. Orijinal sesi sadece o kelime boyunca kısar (anahtar kare, kesmez) ve boş bir ses track'ine ördek sesi koyar. Timeline'a sarı "Sansür" marker'ı ekler.</div>
       <label class="chk"><input id="cens" type="checkbox" checked> Kesimden sonra küfürleri otomatik sansürle</label>
       <label class="chk"><input id="censinsult" type="checkbox"> Hakaretleri de sansürle <small>(salak, aptal, gerizekalı, şerefsiz...)</small></label>
@@ -412,7 +417,7 @@
       <div class="row"><label>Ördek sesi</label><button id="censplay" class="sec tiny">▶ Dinle</button><button id="censpick" class="sec tiny">Değiştir</button></div>
       <small id="censfile"></small>
       <input id="censfilein" type="file" accept="audio/*" style="display:none">
-      <details><summary>⚙ İnce ayar</summary>
+      <details><summary>İnce ayar</summary>
         <label class="chk"><input id="censmute" type="checkbox" checked> Küfür boyunca orijinal sesi kıs</label>
         <label class="chk"><input id="censduck" type="checkbox" checked> Ördek sesi ekle</label>
         <label class="chk"><input id="censmark" type="checkbox" checked> Timeline'a marker koy (kontrol için)</label>
@@ -422,7 +427,7 @@
     <div class="group">
       <h3>Bul ve sansürle (şu anki timeline)</h3>
       <div class="hint">Kaynak: Kes sekmesindeki "Neyi analiz edeyim?" seçimi. Önce bul, listeyi dinleyip kontrol et, sonra uygula.</div>
-      <div class="two"><button id="censfind" class="sec">🔍 Küfürleri bul</button><button id="censapply" disabled>🦆 Seçilenleri sansürle</button></div>
+      <div class="two"><button id="censfind" class="sec">Küfürleri bul</button><button id="censapply" disabled>Seçilenleri sansürle</button></div>
       <div id="censstat" class="jobstat"></div>
       <div id="censinfo" class="hint"></div>
       <div id="censlist" style="max-height:220px;overflow:auto;font-family:Consolas,monospace;font-size:11px"></div>
@@ -439,15 +444,21 @@
 
   <!-- ===== SHORTS ===== -->
   <div class="tabpane" data-pane="shorts">
-    <details class="tool hot" id="tl_vir" open><summary>🔥 Viral anlar → Shorts</summary>
+    <div class="seg" id="sh_seg"><button class="on" data-sub="tl_vir">Shorts</button><button data-sub="tl_th">Kapak</button></div>
+    <details class="tool shbox" id="tl_vir" open><summary>Viral anlar → Shorts</summary>
       <div class="hint">Videonun en heyecanlı anlarını bulur, her birine 100 üzerinden viral skor verir ve dikey (9:16), altyazılı, zoom'lu MP4 olarak çıkarır.</div>
       <div class="row"><label>Hazır ayar</label><select id="vr_preset"><option value="viral" selected>Viral (önerilen)</option><option value="enerjik">Enerjik (daha çok zoom, flaş)</option><option value="sade">Sade</option><option value="ozel">Özel (kendi ayarların)</option></select></div>
       <div class="grid2">
         <div><label>Klip uzunluğu</label><select id="vr_len"><option value="15">15 sn</option><option value="20">20 sn</option><option value="30" selected>30 sn</option><option value="45">45 sn</option><option value="60">60 sn</option><option value="90">90 sn</option></select></div>
         <div><label>Kaç tane</label><select id="vr_n"><option value="1">1</option><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option><option value="10">10</option><option value="15">15</option></select></div>
       </div>
-      <button id="vr_auto" class="go">🔥 Viral Shorts çıkar (MP4)</button>
+      <button id="vr_auto" class="go">Viral Shorts çıkar (MP4)</button>
       <button id="vr_find" class="sec">Sadece anları bul (önce bakayım)</button>
+      <div id="vr_list" class="tlist"></div>
+      <video id="vr_prev" controls style="display:none;width:100%;max-height:380px;margin-top:6px;background:#000;border-radius:4px"></video>
+      <div class="mini" id="vr_acts" style="display:none"><button id="vr_expall">Seçilenleri MP4 çıkar</button><button id="vr_markall" class="sec">Marker</button><button id="vr_open" class="sec">Klasörü aç</button></div>
+      <div id="vr_stat" class="jobstat"></div>
+      <div class="sechd">Ayarlar</div>
       <details class="sub"><summary>Zoom ve efektler</summary>
         <div class="hint">İzleyiciyi ekranda tutan editler: sesin patladığı anlarda zoom, sarsıntı, flaş.</div>
         <div class="row"><label>Vurgu zoom'u</label><select id="vr_pz"><option value="0">Kapalı</option><option value="110">Hafif (%110)</option><option value="120" selected>Orta (%120)</option><option value="130">Güçlü (%130)</option><option value="140">Çok güçlü (%140)</option></select></div>
@@ -514,19 +525,26 @@
         <div class="row"><label>Kalite</label><select id="vr_q"><option value="high">Yüksek (yavaş)</option><option value="normal" selected>Normal</option><option value="fast">Hızlı (büyük dosya)</option></select></div>
         <button id="vr_setreset" class="sec tiny">Ayarları varsayılana döndür</button>
       </details>
-      <div id="vr_list" class="tlist"></div>
-      <video id="vr_prev" controls style="display:none;width:100%;max-height:380px;margin-top:6px;background:#000;border-radius:4px"></video>
-      <div class="mini" id="vr_acts" style="display:none"><button id="vr_expall">Seçilenleri MP4 çıkar</button><button id="vr_markall" class="sec">Marker</button><button id="vr_open" class="sec">Klasörü aç</button></div>
-      <div id="vr_stat" class="jobstat"></div>
     </details>
 
-    <details class="tool hot" id="tl_th" open><summary>🖼 Kapak yapıcı (1280x720)</summary>
+    <details class="tool shbox" id="tl_th" open><summary>Kapak yapıcı (1280x720)</summary>
       <div class="hint">Altyazıyı okuyup videonun en heyecanlı anlarından kare alır, oyunun logosunu internetten bulur, kapak yazısını kendisi yazar ve kapak önerir. Ayarlar bütün kapaklara anında uygulanır ve hatırlanır.</div>
       <div class="row"><label>Oyun <small>(boşsa kendisi bulur)</small></label><input id="th_game" type="text" placeholder="ör. Minecraft" style="width:140px"></div>
       <div class="row"><label>Kaç öneri</label><select id="th_n"><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option></select></div>
       <div class="row"><label>Logo: <b id="th_logo">aranmadı</b></label></div>
       <div class="row"><button id="th_logonext" class="sec tiny" title="Bulunan diğer logolara ve yazı logosuna geçer">Başka logo</button><button id="th_logoretry" class="sec tiny" title="İnternette yeniden arar">Yeniden ara</button><button id="th_logopick" class="sec tiny">Dosyadan seç</button></div>
-      <button id="th_go" class="go">🖼 Kapak önerileri yap</button>
+      <button id="th_go" class="go">Kapak önerileri yap</button>
+      <div id="th_list" class="thumbs"></div>
+      <div id="th_edit" style="display:none">
+        <div class="hint">Beğendiğin kapağa tıkla; yazıyı değiştir, düzeni çevir, kaydet.</div>
+        <div class="hint">Yazıyı ya da logoyu kapağın üstünde sürükleyerek yerini değiştir.</div>
+        <input id="th_l1" type="text" placeholder="1. satır (beyaz)">
+        <input id="th_l2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
+        <div class="mini"><button id="th_prev" class="sec" title="Biraz önceki kareyi al">◀ Kare</button><button id="th_next" class="sec" title="Biraz sonraki kareyi al">Kare ▶</button><button id="th_layout" class="sec">Düzeni değiştir</button><button id="th_posreset" class="sec" title="Yazı ve logoyu düzenin yerine geri koy">Konumu sıfırla</button></div>
+        <div class="mini"><button id="th_save">Kaydet</button><button id="th_open" class="sec">Klasörü aç</button></div>
+      </div>
+      <div id="th_stat" class="jobstat"></div>
+      <div class="sechd">Ayarlar</div>
       <details class="sub"><summary>Yazı</summary>
         <div class="row"><label>Yazı tipi</label><select id="th_font"><option value="impact" selected>Impact</option><option value="arialblack">Arial Black</option><option value="bahnschrift">Bahnschrift</option><option value="segoe">Segoe UI Black</option></select></div>
         <div class="row"><label>Boyut</label><input id="th_tsize" type="range" min="60" max="150" step="5" value="100"><span id="th_tsize_v" class="val"></span></div>
@@ -564,16 +582,6 @@
         <div class="row"><label>Biçim</label><select id="th_fmt"><option value="png" selected>PNG</option><option value="jpg">JPG (küçük dosya)</option></select></div>
         <button id="th_setreset" class="sec tiny">Ayarları varsayılana döndür</button>
       </details>
-      <div id="th_list" class="thumbs"></div>
-      <div id="th_edit" style="display:none">
-        <div class="hint">Beğendiğin kapağa tıkla; yazıyı değiştir, düzeni çevir, kaydet.</div>
-        <div class="hint">Yazıyı ya da logoyu kapağın üstünde sürükleyerek yerini değiştir.</div>
-        <input id="th_l1" type="text" placeholder="1. satır (beyaz)">
-        <input id="th_l2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
-        <div class="mini"><button id="th_prev" class="sec" title="Biraz önceki kareyi al">◀ Kare</button><button id="th_next" class="sec" title="Biraz sonraki kareyi al">Kare ▶</button><button id="th_layout" class="sec">Düzeni değiştir</button><button id="th_posreset" class="sec" title="Yazı ve logoyu düzenin yerine geri koy">Konumu sıfırla</button></div>
-        <div class="mini"><button id="th_save">Kaydet</button><button id="th_open" class="sec">Klasörü aç</button></div>
-      </div>
-      <div id="th_stat" class="jobstat"></div>
     </details>
   </div>
 
@@ -581,7 +589,7 @@
   <div class="tabpane" data-pane="tools">
     <div class="hint">Konuşmayı kullanan araçlar Kes sekmesindeki kaynağı (A1 / seçili klipler) dinler. Transkript önbellekteyse anında çalışır.</div>
 
-    <details class="tool" id="tl_ch"><summary>📑 YouTube bölümleri</summary>
+    <details class="tool" id="tl_ch"><summary>YouTube bölümleri</summary>
       <div class="hint">Konunun değiştiği yerleri bulup zaman damgalı bölüm listesi çıkarır. Başlıkları düzenleyebilirsin.</div>
       <div class="row"><label>Bölüm sayısı</label>
         <select id="ch_den"><option value="az">Az (uzun bölümler)</option><option value="normal" selected>Normal</option><option value="cok">Çok (kısa bölümler)</option></select></div>
@@ -591,7 +599,7 @@
       <div id="ch_stat" class="jobstat"></div>
     </details>
 
-    <details class="tool" id="tl_rep"><summary>🔁 Tekrar çekilen cümleler</summary>
+    <details class="tool" id="tl_rep"><summary>Tekrar çekilen cümleler</summary>
       <div class="hint">Aynı cümleyi iki kez söylediğin ya da yarım bırakıp baştan aldığın yerleri bulur. Son denemen kalır, öncekiler kesilir.</div>
       <button id="rep_find" class="sec">Tekrarları bul</button>
       <div id="rep_list" class="tlist"></div>
@@ -599,7 +607,7 @@
       <div id="rep_stat" class="jobstat"></div>
     </details>
 
-    <details class="tool" id="tl_zoom"><summary>🔍 Otomatik zoom</summary>
+    <details class="tool" id="tl_zoom"><summary>Otomatik zoom</summary>
       <div class="hint">Videoya hareket katar. "Ses patlamalarında": silah, çarpışma, bağırma anlarında kısa ve yumuşak yakınlaşma (abartmaz). Sequence'in tamamına (In/Out varsa o araya) uygulanır.</div>
       <div class="grid2">
         <div><label>Video track</label><select id="zm_track"><option value="0">V1</option><option value="1">V2</option><option value="2">V3</option><option value="3">V4</option></select></div>
@@ -613,7 +621,7 @@
       <div id="zm_stat" class="jobstat"></div>
     </details>
 
-    <details class="tool" id="tl_sh"><summary>📱 Shorts / Reels'e çevir</summary>
+    <details class="tool" id="tl_sh"><summary>Shorts / Reels'e çevir</summary>
       <div class="hint">Sequence'in dikey bir kopyasını oluşturur. Orijinale dokunmaz.</div>
       <div class="grid2">
         <div><label>Format</label><select id="sh_fmt"><option value="1080x1920" selected>9:16 Shorts / Reels / TikTok</option><option value="1080x1350">4:5 Instagram</option><option value="1080x1080">1:1 Kare</option></select></div>
@@ -625,7 +633,7 @@
     </details>
 
 
-    <details class="tool" id="tl_cam"><summary>🎥 Konuşana göre kamera</summary>
+    <details class="tool" id="tl_cam"><summary>Konuşana göre kamera</summary>
       <div class="hint">Podcast / çok kameralı çekim: her konuşmacının mikrofonu ayrı ses track'inde, kamerası ayrı video track'inde olmalı. Kim konuşuyorsa onun kamerası açık kalır.</div>
       <div id="cam_rows"></div>
       <div class="grid2">
@@ -637,7 +645,7 @@
       <div id="cam_stat" class="jobstat"></div>
     </details>
 
-    <details class="tool" id="tl_tr"><summary>🎞 Kesimlere video geçişi</summary>
+    <details class="tool" id="tl_tr"><summary>Kesimlere video geçişi</summary>
       <div class="grid2">
         <div><label>Video track</label><select id="tr_track"><option value="0">V1</option><option value="1">V2</option><option value="2">V3</option></select></div>
         <div><label>Geçiş</label><select id="tr_kind"><option value="cross" selected>Çapraz geçiş</option><option value="black">Siyaha geçiş</option><option value="white">Beyaza geçiş</option><option value="film">Film geçişi</option></select></div>
@@ -647,9 +655,9 @@
       <div id="tr_stat" class="jobstat"></div>
     </details>
 
-    <details class="tool" id="tl_lib"><summary>🔊 Efekt kütüphanem</summary>
+    <details class="tool" id="tl_lib"><summary>Efekt kütüphanem</summary>
       <div class="hint">Kendi ses efekti / video / görsel klasörünü bağla. Dinle, tek tıkla oynatma kafasına koy.</div>
-      <div class="row"><label>Klasör: <b id="lib_dir">seçilmedi</b></label><button id="lib_pick" class="sec tiny">📁 Seç</button></div>
+      <div class="row"><label>Klasör: <b id="lib_dir">seçilmedi</b></label><button id="lib_pick" class="sec tiny">Seç</button></div>
       <div class="grid2">
         <div><input id="lib_q" type="text" placeholder="Ara..."></div>
         <div><select id="lib_kind"><option value="all">Hepsi</option><option value="audio" selected>Sesler</option><option value="video">Videolar</option><option value="image">Görseller</option></select></div>
@@ -663,9 +671,9 @@
   <div class="tabpane" data-pane="set">
     <div class="group">
       <h3>Güncelleme</h3>
-      <button id="updcheck2">🔍 Güncellemeleri kontrol et</button>
+      <button id="updcheck2">Güncellemeleri kontrol et</button>
       <div id="updstat" class="stat"></div>
-      <button id="updateall" class="sec">🔄 Güncelle (eklenti + Python, faster-whisper, ffmpeg)</button>
+      <button id="updateall" class="sec">Güncelle (eklenti + Python, faster-whisper, ffmpeg)</button>
       <button id="extrollback" class="sec" style="display:none">↶ Önceki sürüme dön</button>
     </div>
     <div class="group">
@@ -674,7 +682,7 @@
       <label class="chk"><input id="donesound" type="checkbox" checked> İşlem bitince ses çal</label>
       <div class="row"><label>Ses seviyesi: <b id="donevolv">100</b>%</label><input id="donevol" type="range" min="0" max="100" step="5" value="100" style="width:110px"><button id="testsound" class="sec tiny" title="Sesi dene">▶</button></div>
     </div>
-    <details><summary>⚙ Gelişmiş analiz</summary>
+    <details><summary>Gelişmiş analiz</summary>
       <label>Minimum konuşma süresi (sn) <small>daha kısa sesler gürültü sayılır</small></label>
       <input id="minsp" type="number" value="0.1" step="0.01" min="0">
       <div class="row" style="margin-top:8px"><label>Ses akışı <small>(OBS gibi çok kanallı kayıtlarda mikrofon kaçıncı?)</small></label><input id="astream" type="number" value="1" step="1" min="1"></div>
@@ -683,20 +691,20 @@
       <button id="clearcache" class="sec">Önbelleği temizle</button>
     </details>
     <div class="two"><button id="selftest" class="sec">Sistem testi</button><button id="openout" class="sec">Rapor / çıktı klasörü</button></div>
-    <button id="diagsave2" class="sec">🐞 Hata kaydı oluştur (masaüstüne)</button>
+    <button id="diagsave2" class="sec">Hata kaydı oluştur (masaüstüne)</button>
   </div>
 
   <!-- ===== KAYIT ===== -->
   <div class="tabpane" data-pane="log">
     <div id="log"></div>
-    <div class="two"><button id="copylog" class="sec">Logu kopyala</button><button id="diagsave" class="sec" title="Sürüm, sistem, motor, ayarlar ve logla birlikte masaüstüne rapor dosyası yazar. Bana gönderirsen sorunu hızlı bulurum.">🐞 Hata kaydı oluştur</button></div>
+    <div class="two"><button id="copylog" class="sec">Logu kopyala</button><button id="diagsave" class="sec" title="Sürüm, sistem, motor, ayarlar ve logla birlikte masaüstüne rapor dosyası yazar. Bana gönderirsen sorunu hızlı bulurum.">Hata kaydı oluştur</button></div>
   </div>
 
   <!-- ===== alt eylem cubugu ===== -->
   <div class="dock">
     <div id="toast" title="Kayıt sekmesini aç"></div>
     <div class="actions">
-      <button id="oneclick" class="go wide">⚡ Tek tuş: analiz et + kes</button>
+      <button id="oneclick" class="go wide">Tek tuş: analiz et + kes</button>
       <button id="analyze">1) Analiz et</button>
       <button id="apply" disabled>2) Kes</button>
       <button id="stop" class="stop wide">Durdur</button>

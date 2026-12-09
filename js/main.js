@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.5.2';
+  const VERSION = '1.6.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -395,7 +395,7 @@
   // Enerji (+ istenirse dolgu ozellikleri) tek gecista, akisli
   async function analyzeMedia(file, stream, key, wantFlags, label) {
     mediaOf.set(key, { file, stream });
-    if (!cache.has(key) && loadCache(file, stream, key)) log(`⚡ Önbellekten yüklendi (analiz atlandı): ${path.basename(file)}`);
+    if (!cache.has(key) && loadCache(file, stream, key)) log(`Önbellekten yüklendi (analiz atlandı): ${path.basename(file)}`);
     const needDb = !cache.has(key);
     const needFlags = wantFlags && !flagCache.has(key);
     if (!needDb && !needFlags) return cache.get(key);
@@ -635,7 +635,7 @@
     const many = plan.cuts.length > 400 ? ' · çok kesim: "Yeni sequence (hızlı)" önerilir' : '';
     $('info').textContent = plan.cuts.length
       ? `${plan.cuts.length} kesim${fillTxt}${skipTxt} · ${fmt(plan.total)} → ${fmt(plan.total - plan.saved)} (-%${pct.toFixed(0)}) · eşik ${plan.thr.toFixed(0)} dB${plan.local ? ' (bölgesel)' : ''}` +
-        (plan.protected ? ` · 🛡 ${plan.rescued.toFixed(1)} sn konuşma korundu` : (readParams().protect ? ' · ⚠ konuşma koruması YOK' : '')) + many
+        (plan.protected ? ` · ${plan.rescued.toFixed(1)} sn konuşma korundu` : (readParams().protect ? ' · ⚠ konuşma koruması YOK' : '')) + many
       : 'Kesilecek bir şey yok. Ayarları değiştirmeyi dene.';
   }
 
@@ -649,7 +649,7 @@
       const [a, b] = plan.allCuts[i];
       const on = isOn(i);
       const conf = plan.kinds[i] ? ` · %${Math.round(plan.confs[i] * 100)}` : '';
-      return `<div class="cr${on ? '' : ' off'}"><input type="checkbox" data-i="${i}"${on ? ' checked' : ''}>${withPlay ? `<b class="pl" data-play="${i}" title="Ham sesi dinle">▶</b>` : ''}<b class="pl" data-res="${i}" title="Kesilmiş halini dinle">✂</b><span data-t="${a}">${fmtT(a)} · ${(b - a).toFixed(2)} sn${conf}</span></div>`;
+      return `<div class="cr${on ? '' : ' off'}"><input type="checkbox" data-i="${i}"${on ? ' checked' : ''}>${withPlay ? `<b class="pl" data-play="${i}" title="Ham sesi dinle">▶</b>` : ''}<b class="pl" data-res="${i}" title="Kesilmiş halini dinle"></b><span data-t="${a}">${fmtT(a)} · ${(b - a).toFixed(2)} sn${conf}</span></div>`;
     };
     const rows = [];
     const section = (title, list, withPlay, note) => {
@@ -952,7 +952,7 @@
     const chips = '<div class="steps">' + M.steps.map((s, i) => {
       const done = (f && f.type === 'ok') || i < M.step;
       const cur = i === M.step && !done;
-      const mark = done ? '✓' : cur ? (!f ? '●' : f.type === 'paused' ? '⏸' : '⚠') : '○';
+      const mark = done ? '✓' : cur ? (!f ? '●' : f.type === 'paused' ? '' : '⚠') : '○';
       return `<span class="st ${done ? 'done' : (cur && !f ? 'cur' : '')}">${mark} ${s}</span>`;
     }).join('') + '</div>';
     const h = [chips];
@@ -1071,7 +1071,7 @@
     f.endedAt = Date.now();
     M.final = f;
     $('mlock').style.display = 'none';
-    M.title = f.type === 'ok' ? '✔ Tamamlandı' : f.type === 'paused' ? '⏸ Duraklatıldı' : '⚠ İşlem tamamlanamadı';
+    M.title = f.type === 'ok' ? '✔ Tamamlandı' : f.type === 'paused' ? 'Duraklatıldı' : '⚠ İşlem tamamlanamadı';
     $('mstop').style.display = 'none'; $('mclose').style.display = 'block';
     $('mreport').style.display = f.type === 'ok' && f.stats && f.stats.file ? 'block' : 'none';
     renderModal();
@@ -1205,7 +1205,7 @@
 
       if (job.remaining.length && !job.fatal) {
         resume = job;
-        log(`⏸ ${job.remaining.length} kesim kaldı. "Devam et" ile sürdürebilirsin (yeniden analiz gerekmez).`);
+        log(`${job.remaining.length} kesim kaldı. "Devam et" ile sürdürebilirsin (yeniden analiz gerekmez).`);
         outcome = { type: 'paused', remaining: job.remaining.length };
         return;
       }
@@ -1223,7 +1223,7 @@
       outcome = { type: 'fail', msg: e.message };
       if (job.remaining && job.remaining.length && !finished && !job.fatal) {
         resume = job;
-        log(`⏸ ${job.remaining.length} kesim kaldı. "Devam et" ile sürdürebilirsin.`);
+        log(`${job.remaining.length} kesim kaldı. "Devam et" ile sürdürebilirsin.`);
         outcome = { type: 'paused', remaining: job.remaining.length };
       }
     } finally {
@@ -1233,14 +1233,14 @@
       if (outcome.type === 'ok' && outcome.stats) {
         outcome.effort = effortOf(outcome.stats, job.ripple && $('fade').checked, job.analyzeMs, job.elapsedMs);
         const e = outcome.effort;
-        log(`⏱ ${T('Elle yapsaydın')} ~${fmt(e.manual)} ${T('sürerdi; Coliez AutoCut ile')} ${fmt(e.auto)} ${T('sürdü')} → ~${fmt(e.gain)} ${T('kazandın')} (${e.times}× ${T('daha hızlı')}).`);
+        log(`${T('Elle yapsaydın')} ~${fmt(e.manual)} ${T('sürerdi; Coliez AutoCut ile')} ${fmt(e.auto)} ${T('sürdü')} → ~${fmt(e.gain)} ${T('kazandın')} (${e.times}× ${T('daha hızlı')}).`);
         addHistoryEffort(e.manual, e.auto);
       }
       lastOutcome = outcome;
       modalFinish(outcome);
       $('analyze').disabled = false; $('stop').style.display = 'none';
       if (!resume) { state = null; plan = null; excluded.clear(); decided.clear(); $('info').textContent = ''; renderCutList(); setStage(1); clearCards(); }
-      else $('info').textContent = `⏸ ${resume.remaining.length} kesim kaldı — "Devam et" ile sürdür.`;
+      else $('info').textContent = `${resume.remaining.length} kesim kaldı — "Devam et" ile sürdür.`;
       setButtons();
     }
   };
@@ -1429,7 +1429,7 @@
         const x = Object.assign(JSON.parse(fs.readFileSync(cf, 'utf8')), { sig });
         if (covers(x)) {
           transcripts.set(g.key, x); protCache.clear();
-          log(`⚡ ${T('Transkript önbellekten yüklendi')}: ${path.basename(g.media)}`);
+          log(`${T('Transkript önbellekten yüklendi')}: ${path.basename(g.media)}`);
           return x;
         }
       } catch (e) { /* bozuk onbellek: yeniden uret */ }
@@ -2122,13 +2122,13 @@
   function showUpdStat(last) {
     if (!last || !last.t) { setUpdStat(''); return; }
     const when = new Date(last.t).toLocaleString(I18N.lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    if (last.items && last.items.length) setUpdStat(`🔄 ${T('Güncelleme var')}: ${last.items.join(', ')}`, 'warn');
+    if (last.items && last.items.length) setUpdStat(`${T('Güncelleme var')}: ${last.items.join(', ')}`, 'warn');
     else if (last.reached === false) setUpdStat(`⚠ ${T('Güncelleme sunucusuna ulaşılamadı.')} (${when})`, 'warn');
     else setUpdStat(`✔ ${T('Her şey güncel')} · v${VERSION} · ${T('son kontrol')} ${when}`, 'ok');
   }
   function showUpdates(items) {
     if (!items || !items.length) { $('updbar').style.display = 'none'; return; }
-    $('updtext').textContent = `🔄 ${T('Güncelleme var')}: ${items.join(', ')}`;
+    $('updtext').textContent = `${T('Güncelleme var')}: ${items.join(', ')}`;
     $('updbar').style.display = '';
   }
   async function checkUpdates(force) {
@@ -2143,7 +2143,7 @@
     try { localStorage.setItem(UPD_KEY, JSON.stringify(last)); } catch (e) {}
     showUpdates(items);
     showUpdStat(last);
-    if (items.length) log(`🔄 ${T('Güncelleme var')}: ${items.join(', ')} · ${T('Ayarlar > "Güncelle" ya da Kur.bat')}`);
+    if (items.length) log(`${T('Güncelleme var')}: ${items.join(', ')} · ${T('Ayarlar > "Güncelle" ya da Kur.bat')}`);
     return last;
   }
   // elle kontrol: ust kosedeki ⟳ ve Ayarlar > "Güncellemeleri kontrol et"
@@ -2450,6 +2450,18 @@
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('toast').onclick = () => showTab('log');
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
+  // Shorts sekmesi: Shorts / Kapak secici (tek seferde biri gorunur)
+  function showSub(id) {
+    document.querySelectorAll('#sh_seg button').forEach((b) => {
+      const on = b.dataset.sub === id;
+      b.classList.toggle('on', on);
+      $(b.dataset.sub).classList.toggle('off', !on);
+      if (on) $(b.dataset.sub).open = true;
+    });
+    try { localStorage.setItem('coliezautocut_shsub', id); } catch (e) {}
+  }
+  document.querySelectorAll('#sh_seg button').forEach((b) => b.addEventListener('click', () => showSub(b.dataset.sub)));
+  showSub(localStorage.getItem('coliezautocut_shsub') === 'tl_th' ? 'tl_th' : 'tl_vir');
   $('testsound').onclick = () => playDone(true, true);
 
   // Renkler index.html'deki koyu mavi temadan gelir (marka rengi); Premiere'nin panel rengi kullanilmaz.
