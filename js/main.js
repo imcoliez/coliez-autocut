@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.5.0';
+  const VERSION = '1.5.1';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -2167,6 +2167,13 @@
   setTimeout(() => { checkUpdates(false).catch(() => {}); }, 8000);
   setInterval(() => { if (!busy) checkUpdates(false).catch(() => {}); }, 6 * 3600 * 1000);
 
+  // Diskteki eklentinin surumu (manifest): calisan panelden farkliysa panel eski kodla acik demektir
+  function diskVersion() {
+    try {
+      const m = fs.readFileSync(path.join(extDir(), 'CSXS', 'manifest.xml'), 'utf8').match(/ExtensionBundleVersion="([\d.]+)"/);
+      return m ? m[1] : null;
+    } catch (e) { return null; }
+  }
   $('updateall').onclick = async () => {
     if (busy) return;
     if (process.platform !== 'win32') { log('⚠ Otomatik kurulum şimdilik sadece Windows\'ta.'); return; }
@@ -2180,6 +2187,13 @@
       await detectEngine(true);
       log(ok ? '✔ Bileşenler güncel.' : '⚠ Bazı bileşenler güncellenemedi; çalışan sürümler korundu.');
       try { localStorage.removeItem(UPD_KEY); } catch (e) {}
+      // dosyalar baska yoldan (Kur.bat, git, onceki guncelleme) yenilenmis ama panel eski kodla aciksa: yeniden ac
+      const disk = diskVersion();
+      if (!up && disk && disk !== VERSION) {
+        log(`✔ Coliez AutoCut v${VERSION} → v${disk}. ${T('Panel yeni sürümle yeniden açılıyor...')}`);
+        setTimeout(() => location.reload(), 2500);
+        return;
+      }
       if (up) {
         log(`✔ Coliez AutoCut v${up[1]} → v${up[2]}. ${T('Panel yeni sürümle yeniden açılıyor...')}`);
         setTimeout(() => location.reload(), 2500);
