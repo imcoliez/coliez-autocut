@@ -220,11 +220,52 @@
   .shbox>summary{display:none}
   .shbox.off{display:none}
   .sechd{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--border);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  /* ===== cila (v1.8): ayni sade koyu mavi, daha duzenli ===== */
+  body{font-size:12px;line-height:1.5}
+  label{color:#b9c5dc}
+  small,.hint{color:var(--muted)}
+  input[type=number],input[type=text],select,textarea{height:28px;background:var(--input);color:var(--fg);border:1px solid var(--border);border-radius:5px;padding:4px 7px;outline:none}
+  textarea{height:auto}
+  input[type=number]:focus,input[type=text]:focus,select:focus,textarea:focus{border-color:var(--accent)}
+  input[type=range]{accent-color:var(--accent)}
+  button{border-radius:5px;transition:background .12s,border-color .12s}
+  button:hover:not(:disabled){filter:none}
+  button.go:hover:not(:disabled){background:#3a71e6}
+  button.sec,.presets button.pre{background:var(--card);border:1px solid var(--border);color:var(--fg);font-weight:500}
+  button.sec:hover:not(:disabled),.presets button.pre:hover:not(.on){border-color:#34497a;background:var(--hover)}
+  .presets button.pre.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  button:disabled,button.sec:disabled{background:var(--card);border-color:var(--border);color:#6f7ea3}
+  button.stop{background:#a14a0f}
+  .iconbtn{background:none;border:1px solid var(--border);color:var(--muted)}
+  .iconbtn:hover{color:var(--fg);border-color:#34497a}
+  .badge{background:none;border:1px solid var(--border);color:var(--muted);border-radius:4px;padding:1px 6px;font-weight:500}
+  .badge.ok{background:none;border-color:#1f6b3c;color:#86efac}.badge.bad{background:none;border-color:#7f1d1d;color:#fca5a5}
+  /* acilir bolumler: kendi oku, sade baslik */
+  details{border-radius:6px}
+  details>summary{list-style:none;display:flex;align-items:center;gap:7px;padding:3px 0;color:#c3cee3;font-weight:500;user-select:none}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary::before{content:'';flex:none;width:5px;height:5px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg);transition:transform .15s;margin:0 2px}
+  details[open]>summary::before{transform:rotate(45deg)}
+  details>summary:hover{color:var(--fg)}
+  details[open]>summary{margin-bottom:4px}
+  /* adim cubugu: ince ve duz */
+  .stepper{gap:3px}
+  .stepper span{border-radius:4px;background:var(--card);border:1px solid var(--border);padding:3px 2px}
+  .stepper span.cur{background:var(--accent);border-color:var(--accent)}
+  .stepper span.done{background:none;border-color:#1f6b3c;color:#86efac}
+  .cardmini{border-radius:6px}
+  .dock{background:var(--bg);border-top-color:var(--border)}
+  .jobstat{border:1px solid var(--border);background:var(--card)}
+  /* ince kaydirma cubugu */
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:#24365f;border-radius:4px}
+  ::-webkit-scrollbar-thumb:hover{background:#2f4678}
   .camrow{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;margin-top:4px;font-size:11px}
 </style>
 </head>
 <body>
-  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.7.1</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.8.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
