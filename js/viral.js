@@ -19,7 +19,7 @@
   const FADE_IN = 0.25, FADE_OUT = 0.4;
   const PREF_IDS = ['vr_subedit', 'vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
     'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean', 'vr_duck',
-    'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicdir', 'vr_musicvol', 'vr_q', 'vr_fps',
+    'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicdir', 'vr_musicvol', 'vr_cover', 'vr_q', 'vr_fps',
     'vr_preset', 'vr_pz', 'vr_shake', 'vr_flash', 'vr_slowzoom', 'vr_rhythm',
     'vr_endon', 'vr_endpre', 'vr_endcol', 'vr_endstyle', 'vr_endboxcol', 'vr_endpos', 'vr_endanim', 'vr_endsec', 'vr_enddim', 'vr_endsize'];
   // Hazir ayarlar: tek secimle bircok ayari birden degistirir (sonra istenen ayar tek tek degistirilebilir)
@@ -519,6 +519,28 @@
       it.music = { file: t.file, name: t.name, gain: M.musicGain(vol, t.db), ss: M.startAt(t, exc[i], dur), exc: exc[i] };
     });
   }
+  // Shorts / Reels kapagi: klibin vurgu anlarindan dikey kadrajla (altyazisiz) 3 aday kare, en canlisina yazi
+  const COVER_CANDS = 3;
+  async function makeCover(it, dir, tag) {
+    const C = window.ACSHCOVER;
+    if (!C || !$('vr_cover').checked) return null;
+    const [s, e] = it.range;
+    const hits = (it.punch || []).map((p) => s + p.t).filter((t) => t > s + 0.5 && t < e - 0.5);
+    const times = (hits.length ? hits : [s + (e - s) * 0.35, s + (e - s) * 0.5, s + (e - s) * 0.65]).slice(0, COVER_CANDS);
+    const frames = [];
+    for (let i = 0; i < times.length; i++) {
+      const p = piecesOf(vrState.f.clips, times[i], times[i] + 0.1)[0];
+      if (!p) continue;
+      const f = path.join(dir, `${tag}_kare${i}.jpg`);
+      const vf = X.shortsFilter({ w: C.CW, h: C.CH, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: '0:v' });
+      const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', p.m0.toFixed(3), '-i', p.media, '-filter_complex', vf + '[o]', '-map', '[o]', '-frames:v', '1', '-q:v', '2', f]);
+      if (r.code === 0 && fs.existsSync(f)) frames.push(f);
+    }
+    const text = $('vr_hooktxt').value.trim() || momentLine(vrState, it.s, it.e, HOOK_MAX) || '';
+    const out = await C.make(frames, text, path.join(dir, `${tag}_kapak.jpg`));
+    frames.forEach((f) => { try { fs.unlinkSync(f); } catch (e) { /* kalabilir */ } });
+    return out;
+  }
   async function exportList(items, review) {
     const dir = shortsDir(), t0 = Date.now();
     await prepareSubs(items);
@@ -529,6 +551,10 @@
       const k = vrState.items.indexOf(items[i]);
       A.setProgress(i / items.length);
       const out = await exportOne(items[i], k, dir, `${i + 1}/${items.length}`);
+      try {
+        $('info').textContent = `Shorts ${k + 1}: ${T('kapak yapılıyor')}`;
+        await makeCover(items[i], dir, `viral_${k + 1}_${items[i].score}`);
+      } catch (e) { log('⚠ ' + T('Shorts kapağı yapılamadı: ') + e.message); }
       log(`✔ Shorts ${k + 1} (${items[i].score}/100, ${ytTime(items[i].s)})${items[i].music ? ' · ' + T('müzik') + ': ' + items[i].music.name : ''}: ${out}`);
       renderVr();
     }

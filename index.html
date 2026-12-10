@@ -265,7 +265,7 @@
 </style>
 </head>
 <body>
-  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.9.1</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.10.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -547,6 +547,10 @@
           <label class="chk"><input id="vr_enddim" type="checkbox" checked> Yazı çıkınca görüntüyü hafif karart</label>
         </div>
       </details>
+      <details class="sub"><summary>Shorts / Reels kapağı</summary>
+        <label class="chk"><input id="vr_cover" type="checkbox" checked> Her Shorts için dikey kapak yap (1080x1920 JPG)</label>
+        <div class="hint">Klibin en canlı karesine anın vurucu cümlesi yazılır; renkler ve çerçeve Kapak sekmesindeki ayarlardan gelir. Yazı Shorts arayüzünün ve Instagram profil kırpmasının içinde kalır. Videonun yanına "_kapak.jpg" olarak kaydedilir; YouTube ve Instagram'da kapak olarak yükle.</div>
+      </details>
       <details class="sub"><summary>Ses ve müzik</summary>
         <div class="row"><label>Müzik klasörü: <b id="vr_musicdirname">yok</b></label><button id="vr_musicdirpick" class="sec tiny">Seç</button><button id="vr_musicdirclear" class="sec tiny">Kaldır</button></div>
         <input id="vr_musicdir" type="hidden" value="">
@@ -796,6 +800,7 @@
   <script src="js/tools-core.js"></script>
   <script src="js/tools.js"></script>
   <script src="js/music.js"></script>
+  <script src="js/shortcover.js"></script>
   <script src="js/viral.js"></script>
   <script src="js/logo-finder.js"></script>
   <script src="js/thumb.js"></script>
