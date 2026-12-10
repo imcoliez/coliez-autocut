@@ -116,6 +116,29 @@
     $('vr_musicdir').dispatchEvent(new Event('input'));
     showMusicDir();
   };
+  // Muzik paketi: scripts/setup-music.ps1 (klasorde muzik varsa dokunmaz)
+  $('vr_musicget').onclick = async () => {
+    const b = $('vr_musicget');
+    if (A.isBusy() || b.disabled) return;
+    b.disabled = true;
+    const old = b.textContent;
+    b.textContent = T('İndiriliyor...');
+    try {
+      const r = await A.runPs('setup-music.ps1', []);
+      if (r.code === 0 && fs.existsSync(DEFAULT_MUSIC)) {
+        localStorage.removeItem(MUSIC_OFF_KEY);
+        $('vr_musicdir').value = DEFAULT_MUSIC;
+        $('vr_musicdir').dispatchEvent(new Event('input'));
+      } else log('⚠ ' + T('Müzik paketi indirilemedi; internet bağlantısını kontrol edip tekrar dene.'));
+    } finally {
+      b.disabled = false; b.textContent = old; showMusicDir();
+    }
+  };
+  $('vr_musiclist').onclick = () => {
+    const f = path.join(A.extDir(), 'music', 'youtube-parca-listesi.txt');
+    if (!fs.existsSync(f)) { log('⚠ ' + T('Parça listesi bulunamadı.')); return; }
+    require('child_process').spawn('notepad.exe', [f], { detached: true, stdio: 'ignore' }).unref();
+  };
   $('vr_musicdirclear').onclick = () => { localStorage.setItem(MUSIC_OFF_KEY, '1'); $('vr_musicdir').value = ''; $('vr_musicdir').dispatchEvent(new Event('input')); showMusicDir(); };
   function hookUi() { $('vr_hookbox_row').style.display = $('vr_hook').checked ? 'block' : 'none'; }
   hookUi();

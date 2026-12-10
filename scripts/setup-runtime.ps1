@@ -314,6 +314,9 @@ $ff = $null
 try { $ff = Install-Ffmpeg } catch { Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_.Exception.Message)" }
 if (-not $ff) { [void]$Problems.Add('ffmpeg') }
 
+# Shorts müzik paketi (klasörde müzik varsa dokunmaz; olmazsa kurulum yine biter)
+try { & (Join-Path $PSScriptRoot 'setup-music.ps1') -Lang $Lang -Panel:$Panel | Out-Host } catch { Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_.Exception.Message)" }
+
 $fwVer = ''
 if ($py -and (Test-Fw $py)) { $fwVer = ($script:Out.Trim() -replace '^FWOK\s*', '') }
 $status = [ordered]@{

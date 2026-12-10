@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.12.0';
+  const VERSION = '1.13.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -2505,7 +2505,7 @@
     $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
     evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
     generateSubtitles, styledSubtitles, relisten, D, S, WIN,
-    VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, rootDir, closeModal: () => $('mclose').onclick(),
+    VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, rootDir, runPs, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
     isBusy: () => busy, isCancelled: () => cancel
   };
