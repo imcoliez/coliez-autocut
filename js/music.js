@@ -110,7 +110,9 @@
   }
 
   const api = { trackFeatures, energyRanks, clipExcitement, pickTracks, musicGain, startAt, EXTS };
-  if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+  // CEP panelinde de 'module' tanimli (Node acik): disari ver ama panel tarafini atlama
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window === 'undefined' || !window.ACF) return;
 
   // ---------- panel tarafi ----------
   const fs = require('fs'), path = require('path');
