@@ -521,24 +521,28 @@
   }
   // Shorts / Reels kapagi: klibin vurgu anlarindan dikey kadrajla (altyazisiz) 3 aday kare, en canlisina yazi
   const COVER_CANDS = 3;
+  // Klibin t anindaki dikey kare (Shorts kadraji, altyazisiz)
+  async function grabVertical(t, file, clips) {
+    const C = window.ACSHCOVER, p = piecesOf(clips || vrState.f.clips, t, t + 0.1)[0];
+    if (!p) return null;
+    const vf = X.shortsFilter({ w: C.CW, h: C.CH, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: '0:v' });
+    const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', p.m0.toFixed(3), '-i', p.media, '-filter_complex', vf + '[o]', '-map', '[o]', '-frames:v', '1', '-q:v', '2', file]);
+    return r.code === 0 && fs.existsSync(file) ? file : null;
+  }
   async function makeCover(it, dir, tag) {
     const C = window.ACSHCOVER;
     if (!C || !$('vr_cover').checked) return null;
-    const [s, e] = it.range;
+    const [s, e] = it.range, clips = vrState.f.clips;
     const hits = (it.punch || []).map((p) => s + p.t).filter((t) => t > s + 0.5 && t < e - 0.5);
     const times = (hits.length ? hits : [s + (e - s) * 0.35, s + (e - s) * 0.5, s + (e - s) * 0.65]).slice(0, COVER_CANDS);
     const frames = [];
     for (let i = 0; i < times.length; i++) {
-      const p = piecesOf(vrState.f.clips, times[i], times[i] + 0.1)[0];
-      if (!p) continue;
-      const f = path.join(dir, `${tag}_kare${i}.jpg`);
-      const vf = X.shortsFilter({ w: C.CW, h: C.CH, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: '0:v' });
-      const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', p.m0.toFixed(3), '-i', p.media, '-filter_complex', vf + '[o]', '-map', '[o]', '-frames:v', '1', '-q:v', '2', f]);
-      if (r.code === 0 && fs.existsSync(f)) frames.push(f);
+      const f = await grabVertical(times[i], path.join(dir, `${tag}_kare${i}.jpg`), clips);
+      if (f) frames.push({ file: f, t: times[i] });
     }
     const text = $('vr_hooktxt').value.trim() || momentLine(vrState, it.s, it.e, HOOK_MAX) || '';
-    const out = await C.make(frames, text, path.join(dir, `${tag}_kapak.jpg`));
-    frames.forEach((f) => { try { fs.unlinkSync(f); } catch (e) { /* kalabilir */ } });
+    const out = await C.make(frames, text, path.join(dir, `${tag}_kapak.jpg`), (t, f) => grabVertical(t, f, clips));
+    frames.forEach((f) => { try { fs.unlinkSync(f.file); } catch (e) { /* kalabilir */ } });
     return out;
   }
   async function exportList(items, review) {
@@ -547,6 +551,7 @@
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
     await chooseMusic(items);
+    if (window.ACSHCOVER) window.ACSHCOVER.reset();
     for (let i = 0; i < items.length; i++) {
       const k = vrState.items.indexOf(items[i]);
       A.setProgress(i / items.length);

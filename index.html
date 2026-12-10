@@ -154,6 +154,7 @@
   canvas.thumb{width:100%;height:auto;margin:0;border:2px solid transparent;border-radius:4px;cursor:move}
   canvas.thumb:first-child{grid-column:1 / span 2}
   canvas.thumb.on{border-color:var(--accent)}
+  .vthumbs{grid-template-columns:repeat(3,1fr)}.vthumbs canvas.thumb:first-child{grid-column:auto}
   details.sub{margin-top:6px;padding:3px 8px;background:rgba(255,255,255,.02)}
   details.sub>summary{font-size:11.5px;color:var(--fg);opacity:.9}
   details.sub .row{margin-top:4px}
@@ -265,7 +266,7 @@
 </style>
 </head>
 <body>
-  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.10.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.11.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -499,6 +500,13 @@
       <video id="vr_prev" controls style="display:none;width:100%;max-height:380px;margin-top:6px;background:#000;border-radius:4px"></video>
       <div class="mini" id="vr_acts" style="display:none"><button id="vr_expall">Seçilenleri MP4 çıkar</button><button id="vr_markall" class="sec">Marker</button><button id="vr_open" class="sec">Klasörü aç</button></div>
       <div id="vr_stat" class="jobstat"></div>
+      <div id="vr_covers" class="thumbs vthumbs"></div>
+      <div id="vr_cedit" style="display:none">
+        <div class="hint">Shorts kapakları: birine tıkla, yazıyı değiştir, kapağın üstünde sürükleyerek yerini ayarla, başka kare seç. Her değişiklik dosyaya anında kaydedilir.</div>
+        <input id="vr_cl1" type="text" placeholder="1. satır (beyaz)">
+        <input id="vr_cl2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
+        <div class="mini"><button id="vr_cprev" class="sec">Önceki kare</button><button id="vr_cnext" class="sec">Sonraki kare</button><button id="vr_creset" class="sec">Yazı yerini sıfırla</button></div>
+      </div>
       <div class="sechd">Ayarlar</div>
       <details class="sub"><summary>Zoom ve efektler</summary>
         <div class="hint">İzleyiciyi ekranda tutan editler: sesin patladığı anlarda zoom, sarsıntı, flaş.</div>
@@ -549,7 +557,7 @@
       </details>
       <details class="sub"><summary>Shorts / Reels kapağı</summary>
         <label class="chk"><input id="vr_cover" type="checkbox" checked> Her Shorts için dikey kapak yap (1080x1920 JPG)</label>
-        <div class="hint">Klibin en canlı karesine anın vurucu cümlesi yazılır; renkler ve çerçeve Kapak sekmesindeki ayarlardan gelir. Yazı Shorts arayüzünün ve Instagram profil kırpmasının içinde kalır. Videonun yanına "_kapak.jpg" olarak kaydedilir; YouTube ve Instagram'da kapak olarak yükle.</div>
+        <div class="hint">Klibin en canlı karesine anın vurucu cümlesi yazılır; renkler ve çerçeve Kapak sekmesindeki ayarlardan gelir. Yazı Shorts arayüzünün ve Instagram profil kırpmasının içinde kalır. Videonun yanına "_kapak.jpg" olarak kaydedilir; Shorts çıkınca sonuçların altında düzenleyebilirsin.</div>
       </details>
       <details class="sub"><summary>Ses ve müzik</summary>
         <div class="row"><label>Müzik klasörü: <b id="vr_musicdirname">yok</b></label><button id="vr_musicdirpick" class="sec tiny">Seç</button><button id="vr_musicdirclear" class="sec tiny">Kaldır</button></div>
