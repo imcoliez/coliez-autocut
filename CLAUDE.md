@@ -14,7 +14,7 @@ Kullanıcı Türkçe ve samimi konuşur ("aga"); işlerin baştan sona yapılmas
 - Kesim asla kelime yutmamalı; sansür zamanı kaymamalı (ses keyframe'leri medya zamanında).
 - Altyazıda `initial_prompt` / `hotwords` kullanma (konuşma kaybettiriyor, test edildi).
 - Bash heredoc'ta ters bölü bozuluyor: kod düzenlemelerini Edit/Write aracıyla ya da dosyaya yazılmış python betiğiyle yap.
-- Testler: `node --test tests/i18n.test.js tests/speech.test.js tests/dsp.test.js tests/tools.test.js tests/logo.test.js` (dosyaları tek tek ver).
+- Testler: `node --test tests/i18n.test.js tests/speech.test.js tests/dsp.test.js tests/tools.test.js tests/logo.test.js tests/music.test.js` (dosyaları tek tek ver).
 - DSP'de hız değişikliği yaparsan sonucu bire bir aynı tutmaya çalış (processFeat'teki tamsayı toplamları sırası değişse de aynıdır; FFT'nin sırası değişirse değerler kayar).
 
 ## Yeni sürüm çıkarma (kullanıcıların paneline "Güncelleme var" düşer)

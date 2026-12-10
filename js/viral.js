@@ -19,7 +19,7 @@
   const FADE_IN = 0.25, FADE_OUT = 0.4;
   const PREF_IDS = ['vr_subedit', 'vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
     'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean', 'vr_duck',
-    'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicvol', 'vr_q', 'vr_fps',
+    'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicdir', 'vr_musicvol', 'vr_q', 'vr_fps',
     'vr_preset', 'vr_pz', 'vr_shake', 'vr_flash', 'vr_slowzoom', 'vr_rhythm',
     'vr_endon', 'vr_endpre', 'vr_endcol', 'vr_endstyle', 'vr_endboxcol', 'vr_endpos', 'vr_endanim', 'vr_endsec', 'vr_enddim', 'vr_endsize'];
   // Hazir ayarlar: tek secimle bircok ayari birden degistirir (sonra istenen ayar tek tek degistirilebilir)
@@ -81,7 +81,7 @@
       e.dispatchEvent(new Event(e.type === 'checkbox' || e.tagName === 'SELECT' ? 'change' : 'input'));
     }
     applying = false;
-    hookUi(); endUi(); showMusic();
+    hookUi(); endUi(); showMusic(); showMusicDir();
   };
   const showMusic = () => { const m = $('vr_music').value; $('vr_musicname').textContent = m ? path.basename(m) : T('yok'); };
   showMusic();
@@ -93,6 +93,20 @@
     showMusic();
   };
   $('vr_musicclear').onclick = () => { $('vr_music').value = ''; $('vr_music').dispatchEvent(new Event('input')); showMusic(); };
+  const showMusicDir = () => {
+    const d = $('vr_musicdir').value;
+    const n = d && window.ACMUSIC ? window.ACMUSIC.listTracks(d).length : 0;
+    $('vr_musicdirname').textContent = d ? `${path.basename(d)} (${n} ${T('parça')})` : T('yok');
+  };
+  showMusicDir();
+  $('vr_musicdirpick').onclick = () => {
+    const r = window.cep.fs.showOpenDialogEx(false, true, T('Müzik klasörü seç'), $('vr_musicdir').value || A.exportDir());
+    if (!r || !r.data || !r.data[0]) return;
+    $('vr_musicdir').value = r.data[0];
+    $('vr_musicdir').dispatchEvent(new Event('input'));
+    showMusicDir();
+  };
+  $('vr_musicdirclear').onclick = () => { $('vr_musicdir').value = ''; $('vr_musicdir').dispatchEvent(new Event('input')); showMusicDir(); };
   function hookUi() { $('vr_hookbox_row').style.display = $('vr_hook').checked ? 'block' : 'none'; }
   hookUi();
   function endUi() {
@@ -331,6 +345,7 @@
   }
 
   // ---------- ses ----------
+  let mixGain = null; // klasorden secilen parcanin esitlenmis sesi (null: kaydiricidaki deger)
   const JOIN_FADE = 0.012, LOUD_I = -14, LOUD_TP = -1.5, LOUD_LRA = 11;
   // Ses zinciri: parca birlesimlerinde tik onleme, hiz, ses netligi, muzik (konusmada kisilir), gecis, ses eslestirme.
   // ln: null (eslestirme yok) | 'measure' (1. gecis olcumu) | {input_i, ...} (2. gecis, olculen degerlerle)
@@ -346,10 +361,12 @@
     if ($('vr_clean').checked) voice += ',highpass=f=70,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=180:makeup=1.5';
     let af;
     if (music >= 0) {
-      const vol = ((+$('vr_musicvol').value || 0) / 100).toFixed(2);
-      out.push(`[${music}:a:0]volume=${vol},aresample=48000[mu0]`);
+      const vol = (mixGain != null ? mixGain : (+$('vr_musicvol').value || 0) / 100).toFixed(3);
+      // konusma bandinda hafif cukur: muzik sesin ustune binmez
+      out.push(`[${music}:a:0]volume=${vol},equalizer=f=2000:t=q:w=1.3:g=-5,aresample=48000[mu0]`);
       if ($('vr_duck').checked) {
-        out.push(voice + ',asplit=2[ca][key]', '[mu0][key]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450[mu]');
+        // anahtar klibin tum sesi: konusma ya da yuksek oyun sesi gelince muzik ~10 dB geri cekilir, sessiz oyun sesinde kalir (olculdu)
+        out.push(voice + ',asplit=2[ca][key]', '[mu0][key]sidechaincompress=threshold=0.05:ratio=4:attack=15:release=400[mu]');
       } else {
         out.push(voice + '[ca]', '[mu0]anull[mu]');
       }
@@ -424,12 +441,14 @@
     const dur = pieces.reduce((a, p) => a + p.d, 0) / speed();
     const inputs = [];
     pieces.forEach((p) => inputs.push('-ss', p.m0.toFixed(3), '-t', p.d.toFixed(3), '-i', p.media));
-    const musicFile = $('vr_music').value;
+    const musicFile = it.music ? it.music.file : $('vr_music').value;
     let music = -1;
+    mixGain = it.music ? it.music.gain : null;
     if (musicFile) {
       if (!fs.existsSync(musicFile)) throw new Error(T('Müzik dosyası bulunamadı: ') + musicFile);
       music = pieces.length;
-      inputs.push('-stream_loop', '-1', '-i', musicFile);
+      const ss = it.music && it.music.ss > 0 ? ['-ss', it.music.ss.toFixed(2)] : [];
+      inputs.push(...ss, '-stream_loop', '-1', '-i', musicFile);
     }
     let ln = null;
     if ($('vr_norm').checked) {
@@ -478,16 +497,39 @@
     if (!r) throw new Error(T('İptal edildi.'));
     items.forEach((it, i) => { it.subWords = r[i]; });
   }
+  // Muzik klasoru seciliyse her klibe heyecanina uyan parca (klasor yoksa tek parca / muziksiz)
+  async function chooseMusic(items) {
+    items.forEach((it) => { delete it.music; });
+    const dir = $('vr_musicdir').value, M = window.ACMUSIC;
+    if (!dir || !M) return;
+    const lib = await M.library(dir, (i, n, name) => { $('info').textContent = `${T('Müzikler inceleniyor')} ${i}/${n}: ${name}`; });
+    if (A.isCancelled()) throw new Error(T('İptal edildi.'));
+    if (!lib.length) { log('ℹ ' + T('Müzik klasöründe kullanılabilir parça yok; müziksiz devam ediliyor.')); return; }
+    const exc = items.map((it) => {
+      if (!it.range) { it.range = rangeOf(it); it.pieces = piecesOf(vrState.f.clips, it.range[0], it.range[1]); }
+      const dur = it.range[1] - it.range[0];
+      return M.clipExcitement(it.vs && it.vs.parts, punchOf(it).length, dur);
+    });
+    const pick = M.pickTracks(exc, lib);
+    const vol = (+$('vr_musicvol').value || 0) / 100;
+    items.forEach((it, i) => {
+      const t = lib[pick[i]];
+      if (!t) return;
+      const dur = (it.range[1] - it.range[0]) / speed();
+      it.music = { file: t.file, name: t.name, gain: M.musicGain(vol, t.db), ss: M.startAt(t, exc[i], dur), exc: exc[i] };
+    });
+  }
   async function exportList(items, review) {
     const dir = shortsDir(), t0 = Date.now();
     await prepareSubs(items);
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
+    await chooseMusic(items);
     for (let i = 0; i < items.length; i++) {
       const k = vrState.items.indexOf(items[i]);
       A.setProgress(i / items.length);
       const out = await exportOne(items[i], k, dir, `${i + 1}/${items.length}`);
-      log(`✔ Shorts ${k + 1} (${items[i].score}/100, ${ytTime(items[i].s)}): ${out}`);
+      log(`✔ Shorts ${k + 1} (${items[i].score}/100, ${ytTime(items[i].s)})${items[i].music ? ' · ' + T('müzik') + ': ' + items[i].music.name : ''}: ${out}`);
       renderVr();
     }
     A.setProgress(1);
