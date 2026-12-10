@@ -81,7 +81,20 @@ def make_model(name, workers=1):
             src = download_model(name)  # ilk kullanim: indir
         except Exception as e:
             print("model indirilemedi:", e, file=sys.stderr, flush=True)
-            src = name
+            src = None
+            # internet yoksa / indirme bozulduysa elde olan daha kucuk modelle devam et (altyazi hic cikmamasindan iyi)
+            for alt in ("medium", "small"):
+                if alt == name:
+                    continue
+                try:
+                    src = download_model(alt, local_files_only=True)
+                    print("yedek model kullaniliyor:", alt, file=sys.stderr, flush=True)
+                    name = alt
+                    break
+                except Exception:
+                    pass
+            if src is None:
+                src = name
     src = ascii_path(src)
     return WhisperModel(src, device="cpu", compute_type="int8", cpu_threads=threads, num_workers=workers)
 

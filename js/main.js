@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.7.0';
+  const VERSION = '1.7.1';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -651,7 +651,7 @@
       const [a, b] = plan.allCuts[i];
       const on = isOn(i);
       const conf = plan.kinds[i] ? ` · %${Math.round(plan.confs[i] * 100)}` : '';
-      return `<div class="cr${on ? '' : ' off'}"><input type="checkbox" data-i="${i}"${on ? ' checked' : ''}>${withPlay ? `<b class="pl" data-play="${i}" title="Ham sesi dinle">▶</b>` : ''}<b class="pl" data-res="${i}" title="Kesilmiş halini dinle"></b><span data-t="${a}">${fmtT(a)} · ${(b - a).toFixed(2)} sn${conf}</span></div>`;
+      return `<div class="cr${on ? '' : ' off'}"><input type="checkbox" data-i="${i}"${on ? ' checked' : ''}>${withPlay ? `<b class="pl" data-play="${i}" title="Ham sesi dinle">▶</b>` : ''}<b class="pl" data-res="${i}" title="Kesilmiş halini dinle">▷</b><span data-t="${a}">${fmtT(a)} · ${(b - a).toFixed(2)} sn${conf}</span></div>`;
     };
     const rows = [];
     const section = (title, list, withPlay, note) => {
@@ -954,7 +954,7 @@
     const chips = '<div class="steps">' + M.steps.map((s, i) => {
       const done = (f && f.type === 'ok') || i < M.step;
       const cur = i === M.step && !done;
-      const mark = done ? '✓' : cur ? (!f ? '●' : f.type === 'paused' ? '' : '⚠') : '○';
+      const mark = done ? '✓' : cur ? (!f ? '●' : f.type === 'paused' ? '‖' : '⚠') : '○';
       return `<span class="st ${done ? 'done' : (cur && !f ? 'cur' : '')}">${mark} ${s}</span>`;
     }).join('') + '</div>';
     const h = [chips];

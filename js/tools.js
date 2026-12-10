@@ -615,7 +615,8 @@
   };
 
   // acik bolumler hatirlansin
-  document.querySelectorAll('details.tool').forEach((d) => {
+  // Shorts / Kapak bolumlerinin basligi gizli (secici var): eski 'kapali' kaydi onlari bos birakmasin
+  document.querySelectorAll('details.tool:not(.shbox)').forEach((d) => {
     const k = 'coliezautocut_open_' + d.id;
     const v = localStorage.getItem(k);
     if (v === '1') d.open = true; else if (v === '0') d.open = false;
