@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -1906,10 +1906,8 @@
       .concat(lines.map((l) => `[${ytTime(l.s)}] ${l.text}`)).join('\r\n') + '\r\n';
     let seqName = '';
     try { seqName = JSON.parse(String(await evalJSX('getSeqFormat()'))).name || ''; } catch (e) { /* adsiz devam */ }
-    const safe = seqName.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
-    const dir = exportDir();
-    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
-    const file = path.join(dir, `altyazi_${safe ? safe + '_' : ''}${stamp()}.txt`);
+    const dir = videoDir(seqName, 'Altyazı');
+    const file = path.join(dir, `altyazi_metni_${stamp()}.txt`);
     fs.writeFileSync(file, text, 'utf8');
     const ok = copyText(text);
     log(`✔ ${T('Altyazı metni çıkarıldı')} (${lines.length} ${T('satır')}): ${file}` + (ok ? ` · ${T('panoya da kopyalandı, Claude\'a yapıştırabilirsin.')}` : ''));
@@ -1935,6 +1933,19 @@
     let d = '';
     try { d = localStorage.getItem('coliezautocut_exportdir') || ''; } catch (e) {}
     return d && fs.existsSync(d) ? d : desktopDir();
+  }
+  // Butun ciktilar tek klasorde: <kayit yeri>\Coliez AutoCut\<video adi>\<Altyazi | Shorts | Kapak | Bolumler>
+  const OUT_ROOT = 'Coliez AutoCut';
+  const safeName = (s, n) => String(s || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, n || 60).trim();
+  function rootDir(sub) {
+    const d = path.join(exportDir(), OUT_ROOT, sub || '');
+    fs.mkdirSync(d, { recursive: true });
+    return d;
+  }
+  function videoDir(name, sub) {
+    const d = path.join(exportDir(), OUT_ROOT, safeName(name) || 'Video', sub || '');
+    fs.mkdirSync(d, { recursive: true });
+    return d;
   }
   function showExportDir() {
     let custom = '';
@@ -2494,7 +2505,7 @@
     $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
     evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
     generateSubtitles, styledSubtitles, relisten, D, S, WIN,
-    VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, closeModal: () => $('mclose').onclick(),
+    VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, rootDir, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
     isBusy: () => busy, isCancelled: () => cancel
   };

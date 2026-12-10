@@ -51,9 +51,10 @@
     return b;
   }
   const timeCell = (seqId, t) => { const s = el('span', 'tm', ytTime(t)); s.title = T('Oynatma kafasını buraya götür'); s.onclick = () => goTo(seqId, t); return s; };
-  const saveText = (prefix, text) => {
-    const dir = A.exportDir();
-    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { /* var */ }
+  const saveText = async (prefix, text, sub) => {
+    let name = '';
+    try { name = JSON.parse(String(await A.evalJSX('getSeqFormat()'))).name || ''; } catch (e) { /* adsiz */ }
+    const dir = A.videoDir(name, sub);
     const file = path.join(dir, `${prefix}_${A.stamp()}.txt`);
     fs.writeFileSync(file, text.replace(/\n/g, '\r\n') + '\r\n', 'utf8');
     return file;
@@ -127,9 +128,9 @@
     const ok = A.copyText(X.chaptersText(chState.list));
     log(ok ? '✔ ' + T('Bölümler panoya kopyalandı, açıklamaya yapıştırabilirsin.') : '⚠ ' + T('Panoya kopyalanamadı.'));
   };
-  $('ch_save').onclick = () => {
+  $('ch_save').onclick = async () => {
     if (!chState) return;
-    log('✔ ' + T('Bölümler kaydedildi') + ': ' + saveText('bolumler', X.chaptersText(chState.list)));
+    log('✔ ' + T('Bölümler kaydedildi') + ': ' + await saveText('bolumler', X.chaptersText(chState.list), 'Bölümler'));
   };
   $('ch_mark').onclick = () => sourceJob(async () => {
     if (!chState) return false;

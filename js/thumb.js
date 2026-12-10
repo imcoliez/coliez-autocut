@@ -569,9 +569,7 @@
     if (game) localStorage.setItem(GAME_KEY, game);
     $('info').textContent = T('Oyun logosu aranıyor...');
     const logo = game ? await setLogo(game, 0) : null;
-    const safe = String(vr.name || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
-    thDir = path.join(A.exportDir(), `${safe} Kapak`);
-    fs.mkdirSync(thDir, { recursive: true });
+    thDir = A.videoDir(vr.name, 'Kapak');
     thumbs = [];
     const items = vr.items.slice(0, N), topics = topicWords(vr, game);
     for (let k = 0; k < items.length; k++) {

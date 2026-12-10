@@ -76,9 +76,9 @@
     try {
       const text = await build();
       const d = new Date(), p2 = (n) => String(n).padStart(2, '0');
-      const file = path.join(A.desktopDir(), `ColiezAutoCut hata kaydi ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}.txt`);
+      const file = path.join(A.rootDir('Hata kayıtları'), `ColiezAutoCut hata kaydi ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}.txt`);
       fs.writeFileSync(file, '﻿' + text.replace(/\r?\n/g, '\r\n'), 'utf8');
-      log('✔ ' + T('Hata kaydı masaüstüne kaydedildi') + ': ' + file);
+      log('✔ ' + T('Hata kaydı kaydedildi') + ': ' + file);
       A.evalJSX('openFolder(' + JSON.stringify(path.dirname(file)) + ')');
       return file;
     } catch (e) { log('⚠ ' + e.message); return null; }

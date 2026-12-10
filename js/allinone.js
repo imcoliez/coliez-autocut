@@ -141,7 +141,7 @@
           const flags = $('submask').checked ? S.findProfane(words, A.curseRules()) : null;
           const idx = new Map(words.map((w, i) => [w, i]));
           const lines = S.buildLines(words, Object.assign({ mask: flags ? (w) => flags[idx.get(w)] : null }, FULL_SUB));
-          const dir = A.desktopDir(), base = `${name} altyazi`;
+          const dir = A.videoDir(name, 'Altyazı'), base = `${name || 'video'} altyazi`;
           fs.writeFileSync(path.join(dir, base + '.srt'), D.buildSrt(D.tidySubtitles(lines)), 'utf8');
           const txt = S.buildLines(words, { maxChars: 110, maxDur: 15, gap: 1.2 }).map((l) => `[${ytTime(l.s)}] ${l.text}`).join('\r\n') + '\r\n';
           fs.writeFileSync(path.join(dir, base + '.txt'), txt, 'utf8');

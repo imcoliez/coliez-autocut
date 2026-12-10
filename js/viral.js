@@ -93,6 +93,15 @@
     showMusic();
   };
   $('vr_musicclear').onclick = () => { $('vr_music').value = ''; $('vr_music').dispatchEvent(new Event('input')); showMusic(); };
+  // Varsayilan muzik klasoru: Belgeler degil Muzik klasoru (masaustunden silinse de etkilenmez).
+  // Kayitli klasor tasinmis / silinmisse ve varsayilan varsa ona gecilir; kullanici "Kaldir" dediyse dokunulmaz.
+  const DEFAULT_MUSIC = path.join(require('os').homedir(), 'Music', 'Coliez AutoCut Müzik');
+  const MUSIC_OFF_KEY = 'coliezautocut_musicoff';
+  (() => {
+    const e = $('vr_musicdir'), cur = e.value;
+    if (localStorage.getItem(MUSIC_OFF_KEY) === '1' || !fs.existsSync(DEFAULT_MUSIC)) return;
+    if (!cur || !fs.existsSync(cur)) { e.value = DEFAULT_MUSIC; e.dispatchEvent(new Event('input')); }
+  })();
   const showMusicDir = () => {
     const d = $('vr_musicdir').value;
     const n = d && window.ACMUSIC ? window.ACMUSIC.listTracks(d).length : 0;
@@ -102,11 +111,12 @@
   $('vr_musicdirpick').onclick = () => {
     const r = window.cep.fs.showOpenDialogEx(false, true, T('Müzik klasörü seç'), $('vr_musicdir').value || A.exportDir());
     if (!r || !r.data || !r.data[0]) return;
+    localStorage.removeItem(MUSIC_OFF_KEY);
     $('vr_musicdir').value = r.data[0];
     $('vr_musicdir').dispatchEvent(new Event('input'));
     showMusicDir();
   };
-  $('vr_musicdirclear').onclick = () => { $('vr_musicdir').value = ''; $('vr_musicdir').dispatchEvent(new Event('input')); showMusicDir(); };
+  $('vr_musicdirclear').onclick = () => { localStorage.setItem(MUSIC_OFF_KEY, '1'); $('vr_musicdir').value = ''; $('vr_musicdir').dispatchEvent(new Event('input')); showMusicDir(); };
   function hookUi() { $('vr_hookbox_row').style.display = $('vr_hook').checked ? 'block' : 'none'; }
   hookUi();
   function endUi() {
@@ -480,10 +490,7 @@
     return out;
   }
   function shortsDir() {
-    const safe = String(vrState.name || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
-    const dir = path.join(A.exportDir(), `${safe} Shorts`);
-    fs.mkdirSync(dir, { recursive: true });
-    return dir;
+    return A.videoDir(vrState.name, 'Shorts');
   }
   // Shorts altyazisini cikarmadan once kontrol ekrani (Altyazi > "Cikarmadan once kontrol edeyim")
   async function reviewSubs(items) {
