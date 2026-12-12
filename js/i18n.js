@@ -276,6 +276,7 @@
     "Logo indirilemedi": "Couldn't download the logo",
     "Kapak kaydedildi": "Thumbnail saved",
     "Logo boyutu": "Logo size",
+    "Kesim yapılmadı: videonun neredeyse tamamı sessiz görünüyor. Kayıtta ses yok ya da çok kısık olabilir (OBS ses ayarlarını kontrol et).": "Nothing was cut: almost the whole video looks silent. The recording may have no sound or be very quiet (check the OBS audio settings).",
     "Müzik paketini indir": "Download music pack",
     "YouTube parça listesi": "YouTube track list",
     "Kurulum 50 sözsüz, atıf gerektirmeyen parçayı Müzik\\Coliez AutoCut Müzik klasörüne indirir. Klasör boşsa ya da silindiyse bu düğmeyle yeniden indir. Parça listesindeki YouTube Ses Kitaplığı parçalarını istersen kendi YouTube Studio'ndan indirip aynı klasöre koyabilirsin.": "Setup downloads 50 instrumental, attribution-free tracks into Music\\Coliez AutoCut Müzik. If the folder is empty or was deleted, download them again with this button. You can also download the YouTube Audio Library tracks in the list from your own YouTube Studio and put them in the same folder.",

@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.13.0';
+  const VERSION = '1.13.1';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -29,6 +29,7 @@
   const probeCache = new Map();
   const excluded = new Set();  // kullanicinin atladigi kesimler (baslangic zamani)
   let viewRange = null; // grafikte yakinlastirilan timeline araligi [t0, t1]
+  const MAX_CUT_SHARE = 0.9; // bu orandan fazlasini kesecek plan uygulanmaz (sessiz / bos ses kaydi)
   let state = null, plan = null, resume = null, busy = false, cancel = false, currentProc = null, refreshTimer = null;
 
   const PRESETS = {
@@ -1124,6 +1125,14 @@
     let job = resume;
     if (!job) {
       if (!state || !plan || !plan.cuts.length) return;
+      // Guvenlik: videonun neredeyse tamami "sessizlik" cikiyorsa ses kaydi bos demektir; hicbir sey kesilmez
+      const removed = plan.cuts.reduce((sum, c) => sum + (c[1] - c[0]), 0);
+      if (plan.total > 0 && removed >= plan.total * MAX_CUT_SHARE) {
+        const msg = T('Kesim yapılmadı: videonun neredeyse tamamı sessiz görünüyor. Kayıtta ses yok ya da çok kısık olabilir (OBS ses ayarlarını kontrol et).');
+        log('⚠ ' + msg);
+        lastOutcome = { type: 'fail', msg };
+        return;
+      }
       recordLearning();
       job = {
         seqId: state.seqId, fps: state.fps, allCuts: plan.cuts.slice(), remaining: plan.cuts.slice(), dropped: [],
