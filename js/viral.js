@@ -18,8 +18,8 @@
   };
   const FADE_IN = 0.25, FADE_OUT = 0.4;
   const PREF_IDS = ['vr_subedit', 'vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
-    'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean', 'vr_duck',
-    'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_music', 'vr_musicdir', 'vr_musicvol', 'vr_cover', 'vr_q', 'vr_fps',
+    'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean',
+    'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_cover', 'vr_q', 'vr_fps',
     'vr_preset', 'vr_pz', 'vr_shake', 'vr_flash', 'vr_slowzoom', 'vr_rhythm',
     'vr_endon', 'vr_endpre', 'vr_endcol', 'vr_endstyle', 'vr_endboxcol', 'vr_endpos', 'vr_endanim', 'vr_endsec', 'vr_enddim', 'vr_endsize'];
   // Hazir ayarlar: tek secimle bircok ayari birden degistirir (sonra istenen ayar tek tek degistirilebilir)
@@ -70,7 +70,6 @@
   U.showVal('vr_lead', (v) => (+v).toFixed(1) + ' sn');
   U.showVal('vr_tail', (v) => (+v).toFixed(1) + ' sn');
   U.showVal('vr_vivid', (v) => v + '%');
-  U.showVal('vr_musicvol', (v) => v + '%');
   U.showVal('vr_endsize', (v) => v + '%');
   $('vr_setreset').onclick = () => {
     applying = true;
@@ -81,65 +80,8 @@
       e.dispatchEvent(new Event(e.type === 'checkbox' || e.tagName === 'SELECT' ? 'change' : 'input'));
     }
     applying = false;
-    hookUi(); endUi(); showMusic(); showMusicDir();
+    hookUi(); endUi();
   };
-  const showMusic = () => { const m = $('vr_music').value; $('vr_musicname').textContent = m ? path.basename(m) : T('yok'); };
-  showMusic();
-  $('vr_musicpick').onclick = () => {
-    const r = window.cep.fs.showOpenDialogEx(false, false, T('Müzik seç'), A.exportDir(), ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac']);
-    if (!r || !r.data || !r.data[0]) return;
-    $('vr_music').value = r.data[0];
-    $('vr_music').dispatchEvent(new Event('input'));
-    showMusic();
-  };
-  $('vr_musicclear').onclick = () => { $('vr_music').value = ''; $('vr_music').dispatchEvent(new Event('input')); showMusic(); };
-  // Varsayilan muzik klasoru: Belgeler degil Muzik klasoru (masaustunden silinse de etkilenmez).
-  // Kayitli klasor tasinmis / silinmisse ve varsayilan varsa ona gecilir; kullanici "Kaldir" dediyse dokunulmaz.
-  const DEFAULT_MUSIC = path.join(require('os').homedir(), 'Music', 'Coliez AutoCut Müzik');
-  const MUSIC_OFF_KEY = 'coliezautocut_musicoff';
-  (() => {
-    const e = $('vr_musicdir'), cur = e.value;
-    if (localStorage.getItem(MUSIC_OFF_KEY) === '1' || !fs.existsSync(DEFAULT_MUSIC)) return;
-    if (!cur || !fs.existsSync(cur)) { e.value = DEFAULT_MUSIC; e.dispatchEvent(new Event('input')); }
-  })();
-  const showMusicDir = () => {
-    const d = $('vr_musicdir').value;
-    const n = d && window.ACMUSIC ? window.ACMUSIC.listTracks(d).length : 0;
-    $('vr_musicdirname').textContent = d ? `${path.basename(d)} (${n} ${T('parça')})` : T('yok');
-  };
-  showMusicDir();
-  $('vr_musicdirpick').onclick = () => {
-    const r = window.cep.fs.showOpenDialogEx(false, true, T('Müzik klasörü seç'), $('vr_musicdir').value || A.exportDir());
-    if (!r || !r.data || !r.data[0]) return;
-    localStorage.removeItem(MUSIC_OFF_KEY);
-    $('vr_musicdir').value = r.data[0];
-    $('vr_musicdir').dispatchEvent(new Event('input'));
-    showMusicDir();
-  };
-  // Muzik paketi: scripts/setup-music.ps1 (klasorde muzik varsa dokunmaz)
-  $('vr_musicget').onclick = async () => {
-    const b = $('vr_musicget');
-    if (A.isBusy() || b.disabled) return;
-    b.disabled = true;
-    const old = b.textContent;
-    b.textContent = T('İndiriliyor...');
-    try {
-      const r = await A.runPs('setup-music.ps1', []);
-      if (r.code === 0 && fs.existsSync(DEFAULT_MUSIC)) {
-        localStorage.removeItem(MUSIC_OFF_KEY);
-        $('vr_musicdir').value = DEFAULT_MUSIC;
-        $('vr_musicdir').dispatchEvent(new Event('input'));
-      } else log('⚠ ' + T('Müzik paketi indirilemedi; internet bağlantısını kontrol edip tekrar dene.'));
-    } finally {
-      b.disabled = false; b.textContent = old; showMusicDir();
-    }
-  };
-  $('vr_musiclist').onclick = () => {
-    const f = path.join(A.extDir(), 'music', 'youtube-parca-listesi.txt');
-    if (!fs.existsSync(f)) { log('⚠ ' + T('Parça listesi bulunamadı.')); return; }
-    require('child_process').spawn('notepad.exe', [f], { detached: true, stdio: 'ignore' }).unref();
-  };
-  $('vr_musicdirclear').onclick = () => { localStorage.setItem(MUSIC_OFF_KEY, '1'); $('vr_musicdir').value = ''; $('vr_musicdir').dispatchEvent(new Event('input')); showMusicDir(); };
   function hookUi() { $('vr_hookbox_row').style.display = $('vr_hook').checked ? 'block' : 'none'; }
   hookUi();
   function endUi() {
@@ -378,11 +320,10 @@
   }
 
   // ---------- ses ----------
-  let mixGain = null; // klasorden secilen parcanin esitlenmis sesi (null: kaydiricidaki deger)
   const JOIN_FADE = 0.012, LOUD_I = -14, LOUD_TP = -1.5, LOUD_LRA = 11;
-  // Ses zinciri: parca birlesimlerinde tik onleme, hiz, ses netligi, muzik (konusmada kisilir), gecis, ses eslestirme.
+  // Ses zinciri: parca birlesimlerinde tik onleme, hiz, ses netligi, gecis, ses eslestirme.
   // ln: null (eslestirme yok) | 'measure' (1. gecis olcumu) | {input_i, ...} (2. gecis, olculen degerlerle)
-  function audioChains(pieces, dur, music, ln) {
+  function audioChains(pieces, dur, ln) {
     const sp = speed(), out = [];
     pieces.forEach((p, i) => {
       let a = `[${i}:a:${p.stream - 1}]asetpts=PTS-STARTPTS,aresample=48000`;
@@ -392,21 +333,7 @@
     out.push(pieces.map((p, i) => `[a${i}]`).join('') + `concat=n=${pieces.length}:v=0:a=1[ca0]`);
     let voice = '[ca0]' + (sp > 1.001 ? `atempo=${sp.toFixed(3)}` : 'anull');
     if ($('vr_clean').checked) voice += ',highpass=f=70,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=180:makeup=1.5';
-    let af;
-    if (music >= 0) {
-      const vol = (mixGain != null ? mixGain : (+$('vr_musicvol').value || 0) / 100).toFixed(3);
-      // konusma bandinda hafif cukur: muzik sesin ustune binmez
-      out.push(`[${music}:a:0]volume=${vol},equalizer=f=2000:t=q:w=1.3:g=-5,aresample=48000[mu0]`);
-      if ($('vr_duck').checked) {
-        // anahtar klibin tum sesi: konusma ya da yuksek oyun sesi gelince muzik ~10 dB geri cekilir, sessiz oyun sesinde kalir (olculdu)
-        out.push(voice + ',asplit=2[ca][key]', '[mu0][key]sidechaincompress=threshold=0.05:ratio=4:attack=15:release=400[mu]');
-      } else {
-        out.push(voice + '[ca]', '[mu0]anull[mu]');
-      }
-      af = '[ca][mu]amix=inputs=2:duration=first:dropout_transition=0:normalize=0';
-    } else {
-      af = voice;
-    }
+    let af = voice;
     if ($('vr_fade').checked && dur > 2) af += `,afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${(dur - FADE_OUT).toFixed(3)}:d=${FADE_OUT}`;
     if (ln === 'measure') af += `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA}:print_format=json`;
     else if (ln) {
@@ -417,8 +344,8 @@
     return out;
   }
   // 1. gecis: klibin sesini olcer (iki gecisli loudnorm: Shorts icin tam -14 LUFS, pompalama yok)
-  async function measureLoudness(pieces, dur, inputs, music) {
-    const args = ['-hide_banner', '-nostats', ...inputs, '-filter_complex', audioChains(pieces, dur, music, 'measure').join(';'),
+  async function measureLoudness(pieces, dur, inputs) {
+    const args = ['-hide_banner', '-nostats', ...inputs, '-filter_complex', audioChains(pieces, dur, 'measure').join(';'),
       '-map', '[oa]', '-t', dur.toFixed(3), '-f', 'null', '-'];
     const r = await A.runProc(A.ffmpegPath(), args, { keep: 8000 });
     const m = String(r.text).match(/\{[^{}]*"input_i"[^{}]*\}/);
@@ -461,8 +388,8 @@
   }
   // DOM'suz test icin disari acik
   const RHYTHM_SEC = 3.5, SLOW_ZOOM = 0.07;
-  function filterGraph(pieces, dur, subs, over, music, ln, punch) {
-    return videoChains(pieces, dur, subs, over, punch).concat(audioChains(pieces, dur, music, ln)).join(';');
+  function filterGraph(pieces, dur, subs, over, ln, punch) {
+    return videoChains(pieces, dur, subs, over, punch).concat(audioChains(pieces, dur, ln)).join(';');
   }
 
   async function exportOne(it, k, dir, pos) {
@@ -474,25 +401,16 @@
     const dur = pieces.reduce((a, p) => a + p.d, 0) / speed();
     const inputs = [];
     pieces.forEach((p) => inputs.push('-ss', p.m0.toFixed(3), '-t', p.d.toFixed(3), '-i', p.media));
-    const musicFile = it.music ? it.music.file : $('vr_music').value;
-    let music = -1;
-    mixGain = it.music ? it.music.gain : null;
-    if (musicFile) {
-      if (!fs.existsSync(musicFile)) throw new Error(T('Müzik dosyası bulunamadı: ') + musicFile);
-      music = pieces.length;
-      const ss = it.music && it.music.ss > 0 ? ['-ss', it.music.ss.toFixed(2)] : [];
-      inputs.push(...ss, '-stream_loop', '-1', '-i', musicFile);
-    }
     let ln = null;
     if ($('vr_norm').checked) {
       $('info').textContent = `Shorts ${k + 1} (${T('sıra')} ${pos}): ${T('ses ölçülüyor')}`;
-      ln = await measureLoudness(pieces, dur, inputs, music);
+      ln = await measureLoudness(pieces, dur, inputs);
       if (A.isCancelled()) throw new Error(T('İptal edildi.'));
       if (!ln) log('ℹ ' + T('Ses ölçülemedi, tek geçişli ses eşitleme kullanılıyor.'));
     }
     it.punch = punchOf(it);
     const subs = shortAss(it, dir, tag), over = overlayFile(it, dir, tag);
-    let graph = filterGraph(pieces, dur, subs, over, music, ln, it.punch);
+    let graph = filterGraph(pieces, dur, subs, over, ln, it.punch);
     if ($('vr_norm').checked && !ln) graph = graph.replace(/\[oa\]$/, `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA},aresample=48000[oa]`);
     const args = ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
       '-c:v', 'libx264', ...(QUALITY[$('vr_q').value] || QUALITY.normal), '-pix_fmt', 'yuv420p',
@@ -527,28 +445,6 @@
     if (!r) throw new Error(T('İptal edildi.'));
     items.forEach((it, i) => { it.subWords = r[i]; });
   }
-  // Muzik klasoru seciliyse her klibe heyecanina uyan parca (klasor yoksa tek parca / muziksiz)
-  async function chooseMusic(items) {
-    items.forEach((it) => { delete it.music; });
-    const dir = $('vr_musicdir').value, M = window.ACMUSIC;
-    if (!dir || !M) return;
-    const lib = await M.library(dir, (i, n, name) => { $('info').textContent = `${T('Müzikler inceleniyor')} ${i}/${n}: ${name}`; });
-    if (A.isCancelled()) throw new Error(T('İptal edildi.'));
-    if (!lib.length) { log('ℹ ' + T('Müzik klasöründe kullanılabilir parça yok; müziksiz devam ediliyor.')); return; }
-    const exc = items.map((it) => {
-      if (!it.range) { it.range = rangeOf(it); it.pieces = piecesOf(vrState.f.clips, it.range[0], it.range[1]); }
-      const dur = it.range[1] - it.range[0];
-      return M.clipExcitement(it.vs && it.vs.parts, punchOf(it).length, dur);
-    });
-    const pick = M.pickTracks(exc, lib);
-    const vol = (+$('vr_musicvol').value || 0) / 100;
-    items.forEach((it, i) => {
-      const t = lib[pick[i]];
-      if (!t) return;
-      const dur = (it.range[1] - it.range[0]) / speed();
-      it.music = { file: t.file, name: t.name, gain: M.musicGain(vol, t.db), ss: M.startAt(t, exc[i], dur), exc: exc[i] };
-    });
-  }
   // Shorts / Reels kapagi: klibin vurgu anlarindan dikey kadrajla (altyazisiz) 3 aday kare, en canlisina yazi
   const COVER_CANDS = 3;
   // Klibin t anindaki dikey kare (Shorts kadraji, altyazisiz)
@@ -580,7 +476,6 @@
     await prepareSubs(items);
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
-    await chooseMusic(items);
     if (window.ACSHCOVER) window.ACSHCOVER.reset();
     for (let i = 0; i < items.length; i++) {
       const k = vrState.items.indexOf(items[i]);
@@ -590,7 +485,7 @@
         $('info').textContent = `Shorts ${k + 1}: ${T('kapak yapılıyor')}`;
         await makeCover(items[i], dir, `viral_${k + 1}_${items[i].score}`);
       } catch (e) { log('⚠ ' + T('Shorts kapağı yapılamadı: ') + e.message); }
-      log(`✔ Shorts ${k + 1} (${items[i].score}/100, ${ytTime(items[i].s)})${items[i].music ? ' · ' + T('müzik') + ': ' + items[i].music.name : ''}: ${out}`);
+      log(`✔ Shorts ${k + 1} (${items[i].score}/100, ${ytTime(items[i].s)}): ${out}`);
       renderVr();
     }
     A.setProgress(1);
