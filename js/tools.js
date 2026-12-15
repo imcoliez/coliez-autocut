@@ -337,10 +337,10 @@
 
   // ---------- video gecisleri ----------
   const TRANS = {
-    cross: ['Cross Dissolve', 'Çapraz Geçiş', 'Çapraz Çözülme'],
-    black: ['Dip to Black', 'Siyaha Geçiş', 'Siyaha Daldır'],
-    white: ['Dip to White', 'Beyaza Geçiş', 'Beyaza Daldır'],
-    film: ['Film Dissolve', 'Film Çözülmesi', 'Film Geçişi']
+    cross: ['Cross Dissolve', 'Çapraz Erime', 'Çapraz Geçiş', 'Çapraz Çözülme'],
+    black: ['Dip to Black', 'Siyaha Dalma', 'Siyaha Geçiş', 'Siyaha Daldır'],
+    white: ['Dip to White', 'Beyaza Dalma', 'Beyaza Geçiş', 'Beyaza Daldır'],
+    film: ['Film Dissolve', 'Film Eritme', 'Film Çözülmesi', 'Film Geçişi']
   };
   $('tr_go').onclick = () => sourceJob(async () => {
     const info = await seqInfo();
@@ -349,6 +349,17 @@
     if (+q[0] === 0 && +q[1] === 0) throw new Error(T('Bu track\'te bitişik kesim yok.'));
     return `${q[0]} ${T('geçiş eklendi')}` + (+q[1] ? ` · ${q[1]} ${T('eklenemedi')}` : '');
   }, 'tr_stat', null, T('Geçişler ekleniyor'), true);
+
+  // ---------- basta / sonda karartma ----------
+  $('ed_go').onclick = () => sourceJob(async () => {
+    if (!$('ed_start').checked && !$('ed_end').checked) throw new Error(T('Başta ya da sonda karartmadan en az birini seç.'));
+    const info = await seqInfo();
+    await backupIfWanted(info.seqId);
+    const q = await jsx('toolEdgeFades', { seqId: info.seqId, fps: info.fps, track: +$('ed_track').value, frames: Math.round(A.num('ed_frames', 15, 2)),
+      start: $('ed_start').checked, end: $('ed_end').checked, audio: $('ed_audio').checked, vnames: TRANS.black });
+    if (+q[0] === 0) throw new Error(T('Karartma eklenemedi: videonun başı ya da sonu bulunamadı.'));
+    return `${q[0]} ${T('video karartması')}` + ($('ed_audio').checked ? ` · ${q[2]} ${T('ses geçişi')}` : '') + (+q[1] + +q[3] ? ` · ${+q[1] + +q[3]} ${T('eklenemedi')}` : '');
+  }, 'ed_stat', null, T('Karartma ekleniyor'), true);
 
   // ---------- efekt kutuphanesi ----------
   const LIB_KEY = 'coliezautocut_libdir', LIB_MAX_FILES = 4000, LIB_SHOW = 150;

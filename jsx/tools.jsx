@@ -260,10 +260,7 @@ function toolTransitions(plan) {
     if (!tr) return "ERR|Video track yok.";
     if (isLocked(tr)) return "ERR|Video track kilitli.";
     app.enableQE();
-    var trans = null, i;
-    for (i = 0; i < plan.names.length && !trans; i++) {
-      try { trans = qe.project.getVideoTransitionByName(plan.names[i]); } catch (e0) {}
-    }
+    var i, trans = qeTransition(false, plan.names);
     if (!trans) return "ERR|Gecis bulunamadi: " + plan.names[0];
     var qt = qe.project.getActiveSequence().getVideoTrackAt(plan.track), dur = tcFrames(plan.frames, plan.fps);
     var cl = tr.clips, tol = 1 / plan.fps, joints = [];
@@ -277,9 +274,53 @@ function toolTransitions(plan) {
       var qi = -1;
       for (k = 0; k < qstarts.length; k++) { if (Math.abs(qstarts[k] - joints[i]) < tol / 2) { qi = k; break; } }
       if (qi < 0) { failed++; continue; }
-      try { qt.getItemAt(qi).addTransition(trans, true, dur); added++; } catch (e2) { failed++; }
+      try { if (qt.getItemAt(qi).addTransition(trans, true, dur) === false) failed++; else added++; } catch (e2) { failed++; }
     }
     return "OK|" + added + "|" + failed;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// ---------- basta ve sonda karartma ----------
+// plan: {seqId, fps, track, frames, start, end, audio, vnames:[...]} - yalnizca ilk klibin basina / son klibin sonuna uygular
+function edgeAdd(qt, clips, start, end, trans, dur, tol) {
+  var added = 0, failed = 0, i, n, k, qstarts = [];
+  if (!clips || clips.numItems < 1) return [0, 0];
+  for (n = 0; n < qt.numItems; n++) { var s0 = -1; try { s0 = qt.getItemAt(n).start.secs; } catch (e1) {} qstarts.push(s0); }
+  var first = clips[0], last = clips[clips.numItems - 1];
+  for (i = 1; i < clips.numItems; i++) { if (clips[i].start.seconds < first.start.seconds) first = clips[i]; if (clips[i].end.seconds > last.end.seconds) last = clips[i]; }
+  var jobs = [];
+  if (end) jobs.push([last, false]);
+  if (start) jobs.push([first, true]);
+  for (i = 0; i < jobs.length; i++) {
+    var qi = -1, c = jobs[i][0];
+    for (k = 0; k < qstarts.length; k++) { if (Math.abs(qstarts[k] - c.start.seconds) < tol / 2) { qi = k; break; } }
+    if (qi < 0) { failed++; continue; }
+    try { if (qt.getItemAt(qi).addTransition(trans, jobs[i][1], dur) === false) failed++; else added++; } catch (e2) { failed++; }
+  }
+  return [added, failed];
+}
+function toolEdgeFades(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), tr = seq.videoTracks[plan.track];
+    if (!tr) return "ERR|Video track yok.";
+    if (isLocked(tr)) return "ERR|Video track kilitli.";
+    app.enableQE();
+    var qs = qe.project.getActiveSequence(), dur = tcFrames(plan.frames, plan.fps), tol = 1 / plan.fps, i, t;
+    var vt = qeTransition(false, plan.vnames);
+    if (!vt) return "ERR|Gecis bulunamadi: " + plan.vnames[0];
+    var rv = edgeAdd(qs.getVideoTrackAt(plan.track), tr.clips, plan.start, plan.end, vt, dur, tol);
+    var ra = 0, rf = 0;
+    if (plan.audio) {
+      var at = qeTransition(true, ["Constant Power", "Sabit G\u00fc\u00e7"]);
+      if (at) {
+        for (t = 0; t < seq.audioTracks.numTracks; t++) {
+          if (isLocked(seq.audioTracks[t])) continue;
+          var r = edgeAdd(qs.getAudioTrackAt(t), seq.audioTracks[t].clips, plan.start, plan.end, at, dur, tol);
+          ra += r[0]; rf += r[1];
+        }
+      }
+    }
+    return "OK|" + rv[0] + "|" + rv[1] + "|" + ra + "|" + rf;
   } catch (e) { return "ERR|" + e.toString(); }
 }
 

@@ -266,7 +266,7 @@
 </style>
 </head>
 <body>
-  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.14.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.15.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -293,6 +293,7 @@
         <div class="row"><label>Güç</label><input id="all_zoomamt" type="range" min="104" max="125" step="1" value="110"><span id="all_zoomamt_v" class="val"></span></div>
         <div class="row"><label>Sıklık</label><select id="all_zoomfreq"><option value="20" selected>Az (dakikada ~1)</option><option value="10">Normal (dakikada ~2)</option><option value="5">Çok (dakikada ~4)</option></select></div>
       </div>
+      <label class="stepx"><input id="all_fade" type="checkbox" checked><span><b>Başta ve sonda karartma</b><small>Siyahtan açılır, siyaha kapanır; ses de yumuşar</small></span></label>
       <label class="stepx"><input id="all_srt" type="checkbox" checked><span><b>Tam altyazıyı dosyaya kaydet</b><small>Coliez AutoCut klasörüne SRT + zaman damgalı metin (YouTube'a yüklenebilir)</small></span></label>
       <label class="stepx"><input id="all_tlsubs" type="checkbox"><span><b>Altyazıyı videoya yerleştir</b><small>Tüm videoya; uzun videoda genelde kapalı kalır</small></span></label>
       <label class="stepx"><input id="all_shorts" type="checkbox" checked><span><b>Shorts çıkar</b><small>Shorts sekmesindeki ayarlarla</small></span></label>
@@ -704,6 +705,17 @@
       <div id="tr_stat" class="jobstat"></div>
     </details>
 
+    <details class="tool" id="tl_edge"><summary>Başta ve sonda karartma</summary>
+      <div class="grid2">
+        <div><label>Video track</label><select id="ed_track"><option value="0">V1</option><option value="1">V2</option><option value="2">V3</option></select></div>
+        <div><label>Süre (kare)</label><input id="ed_frames" type="number" value="15" step="1" min="2"></div>
+      </div>
+      <label class="chk"><input id="ed_start" type="checkbox" checked> Başta siyahtan açıl</label>
+      <label class="chk"><input id="ed_end" type="checkbox" checked> Sonda siyaha kapan</label>
+      <label class="chk"><input id="ed_audio" type="checkbox" checked> Sesi de aynı sürede aç / kıs</label>
+      <button id="ed_go" class="sec">Karartmayı ekle</button>
+      <div id="ed_stat" class="jobstat"></div>
+    </details>
     <details class="tool" id="tl_lib"><summary>Efekt kütüphanem</summary>
       <div class="hint">Kendi ses efekti / video / görsel klasörünü bağla. Dinle, tek tıkla oynatma kafasına koy.</div>
       <div class="row"><label>Klasör: <b id="lib_dir">seçilmedi</b></label><button id="lib_pick" class="sec tiny">Seç</button></div>

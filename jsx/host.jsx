@@ -248,6 +248,30 @@ function tcFrames(n, fps) {
   return "00:00:" + pad2(Math.floor(n / nf)) + ":" + pad2(n % nf);
 }
 
+// QE gecis nesnesi: Premiere arayuz diline gore adi degisir ("Dip to Black" / "Siyaha Dalma"). Bulunamayan ad hata vermez,
+// bos (adsiz) bir nesne dondurur; bu yuzden adi dolu olan ilk eslesme secilir, olmazsa listeden kucuk harfle aranir.
+function qeTransition(isAudio, names) {
+  var i, tr, l, j, want;
+  for (i = 0; i < names.length; i++) {
+    tr = null;
+    try { tr = isAudio ? qe.project.getAudioTransitionByName(names[i]) : qe.project.getVideoTransitionByName(names[i]); } catch (e0) {}
+    var nm = ""; try { nm = tr ? String(tr.name) : ""; } catch (e1) {}
+    if (tr && nm.length) return tr;
+  }
+  try {
+    l = isAudio ? qe.project.getAudioTransitionList() : qe.project.getVideoTransitionList();
+    for (i = 0; i < names.length; i++) {
+      want = String(names[i]).toLowerCase();
+      for (j = 0; j < l.length; j++) {
+        if (String(l[j]).toLowerCase() === want) {
+          try { return isAudio ? qe.project.getAudioTransitionByName(l[j]) : qe.project.getVideoTransitionByName(l[j]); } catch (e2) {}
+        }
+      }
+    }
+  } catch (e3) {}
+  return null;
+}
+
 // Kesim noktalarina (ripple sonrasi yeni zamanlar) ses gecisi (Constant Power) ekler.
 // plan: {seqId, fps, frames, joints:[saniye,...] artan}
 function addAudioFades(plan) {
@@ -256,10 +280,8 @@ function addAudioFades(plan) {
     var seq = app.project.activeSequence;
     if (!seq || seq.sequenceID !== plan.seqId) return "ERR|Aktif sequence degisti.";
     var qs = qe.project.getActiveSequence();
-    var trans = null, names = ["Constant Power", "Sabit G\u00fc\u00e7"], i;
-    for (i = 0; i < names.length && !trans; i++) {
-      try { trans = qe.project.getAudioTransitionByName(names[i]); } catch (e0) {}
-    }
+    var names = ["Constant Power", "Sabit G\u00fc\u00e7"], i;
+    var trans = qeTransition(true, names);
     if (!trans) return "ERR|Ses gecisi (Constant Power) bulunamadi.";
     var fps = plan.fps, tol = 1 / fps, dur = tcFrames(plan.frames, fps);
     var at = seq.audioTracks, joints = plan.joints;
@@ -285,7 +307,7 @@ function addAudioFades(plan) {
           if (Math.abs(qstarts[k] - c.start.seconds) < tol / 2) { qi = k; break; }
         }
         if (qi < 0) { failed++; continue; }
-        try { qt.getItemAt(qi).addTransition(trans, true, dur); added++; }
+        try { if (qt.getItemAt(qi).addTransition(trans, true, dur) === false) failed++; else added++; }
         catch (e2) { failed++; }
       }
     }
