@@ -10,7 +10,7 @@
 
   const PREF_KEY = 'coliezautocut_all';
   const PREF_IDS = ['all_cut', 'all_cens', 'all_tlsubs', 'all_srt', 'all_zoom', 'all_zoomamt', 'all_zoomfreq', 'all_teaser', 'all_teaserlen', 'all_teasersub', 'all_teaserflash', 'all_fade', 'all_shorts', 'all_thumb',
-    'all_review'];
+    'all_review', 'all_submask'];
   U.bindPrefs(PREF_KEY, PREF_IDS, () => showOpts());
   U.showVal('all_zoomamt', (v) => v + '%');
   function showOpts() {
@@ -84,7 +84,8 @@
     $('all_box').classList.add('run');
     $('all_stop').style.display = 'block';
     let stopped = false;
-    const restore = override({ subs: want.tlsubs, cens: want.cens, subedit: review, censreview: false, fillreview: false });
+    const mask = $('all_submask').checked;
+    const restore = override({ subs: want.tlsubs, cens: want.cens, subedit: review, censreview: false, fillreview: false, submask: mask, vr_mask: mask });
     let restoreSrc = null;
     let srtFile = null;
     const stopCheck = () => { if (A.isCancelled() || stopped) { stopped = true; throw new Error(T('İptal edildi.')); } };

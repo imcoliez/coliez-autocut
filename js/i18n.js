@@ -276,6 +276,8 @@
     "Logo indirilemedi": "Couldn't download the logo",
     "Kapak kaydedildi": "Thumbnail saved",
     "Logo boyutu": "Logo size",
+    "Altyazılarda küfürleri sansürle": "Censor swear words in subtitles",
+    "(s***** · videoda, fragmanda, Shorts'ta ve altyazı dosyasında)": "(s***** \u00b7 in the video, the teaser, Shorts and the subtitle file)",
     "Videodaki en komik birkaç an art arda, altyazılı, en başta oynar": "The funniest few moments of the video play back to back at the start, with subtitles",
     "25 sn": "25 s",
     "Fragmana altyazı (Altyazı sekmesindeki stille)": "Subtitles on the teaser (Subtitles tab style)",
