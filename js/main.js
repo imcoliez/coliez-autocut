@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.16.1';
+  const VERSION = '1.17.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -598,7 +598,9 @@
     g.beginPath(); g.moveTo(0, y(r.thr)); g.lineTo(W, y(r.thr)); g.stroke();
   }
 
+  let focusOn = false; // is surerken Premiere'in kendini one atmasini engelleyen gozcu (js/focus.js)
   function setButtons() {
+    if (window.ACFOCUS && !!busy !== focusOn) { focusOn = !!busy; if (focusOn) window.ACFOCUS.start(); else window.ACFOCUS.stop(); }
     const has = !!(plan && plan.cuts.length);
     $('apply').disabled = busy || !(resume || has);
     $('apply').textContent = resume ? `Devam et (${resume.remaining.length} kesim kaldı)` : '2) Kes';
@@ -2462,7 +2464,9 @@
     LOGFILE = lf;
   } catch (e) {}
   // ---------- sekmeler / tema / rozet ----------
+  const TAB_MOVED = { cens: 'subs', log: 'set' }; // 1.17'de birlestirilen sekmeler
   function showTab(name) {
+    name = TAB_MOVED[name] || name;
     if (!document.querySelector(`.tabpane[data-pane="${name}"]`)) name = 'home'; // eski surumden kalan (Dolgu) sekme
     document.body.dataset.tab = name;
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
@@ -2470,7 +2474,7 @@
     try { localStorage.setItem('coliezautocut_tab', name); } catch (e) {}
   }
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
-  $('toast').onclick = () => showTab('log');
+  $('toast').onclick = () => { showTab('set'); $('logpane').scrollIntoView(); };
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
   // Shorts sekmesi: Shorts / Kapak secici (tek seferde biri gorunur)
   function showSub(id) {

@@ -263,10 +263,11 @@
   ::-webkit-scrollbar-thumb{background:#24365f;border-radius:4px}
   ::-webkit-scrollbar-thumb:hover{background:#2f4678}
   .camrow{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;margin-top:4px;font-size:11px}
+  .divider{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--border);padding:4px 0;margin:14px 0 8px}
 </style>
 </head>
 <body>
-  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.16.1</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.17.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -274,12 +275,10 @@
   <div class="tabs">
     <button class="tab on" data-tab="home">Ana</button>
     <button class="tab" data-tab="cut">Kes</button>
-    <button class="tab" data-tab="subs">Altyazı</button>
-    <button class="tab" data-tab="cens">Sansür</button>
+    <button class="tab" data-tab="subs">Altyazı · Sansür</button>
     <button class="tab" data-tab="shorts">Shorts</button>
     <button class="tab" data-tab="tools">Araçlar</button>
-    <button class="tab" data-tab="set">Ayarlar</button>
-    <button class="tab" data-tab="log">Kayıt</button>
+    <button class="tab" data-tab="set">Ayarlar · Kayıt</button>
   </div>
 
   <!-- ===== ANA SAYFA ===== -->
@@ -307,6 +306,7 @@
       <label class="chk" style="margin:8px 0 2px"><input id="all_submask" type="checkbox" checked> Altyazılarda küfürleri sansürle <small>(s***** · videoda, fragmanda, Shorts'ta ve altyazı dosyasında)</small></label>
       <label class="chk" style="margin:2px 0 2px"><input id="all_review" type="checkbox"> Altyazıyı kontrol etmem için dur <small>(bilgisayar başındaysan)</small></label>
       <button id="all_go" class="go big">Hepsini yap</button>
+      <button id="all_pause" class="sec" style="display:none">Duraklat</button>
       <button id="all_stop" class="stop">Durdur</button>
       <div id="all_now" class="now"></div>
       <div id="all_stat" class="jobstat"></div>
@@ -314,7 +314,7 @@
     </div>
     <div class="tiles">
       <button class="tile" data-go="cut"><b>Sadece kes</b><small>Analiz + kesim</small></button>
-      <button class="tile" data-go="subs"><b>Altyazı</b><small>Kontrol ekranı, sözlük</small></button>
+      <button class="tile" data-go="subs"><b>Altyazı</b><small>Kontrol ekranı, sözlük, sansür</small></button>
       <button class="tile" data-go="shorts"><b>Shorts</b><small>Viral anlar, kapak</small></button>
       <button class="tile" data-go="tools"><b>Araçlar</b><small>Zoom, bölümler, efektler</small></button>
     </div>
@@ -457,7 +457,8 @@
   </div>
 
   <!-- ===== SANSUR ===== -->
-  <div class="tabpane" data-pane="cens">
+  <div class="tabpane" data-pane="subs">
+    <div class="divider">Küfür sansürü</div>
     <div class="group">
       <h3>Küfür sansürü (ördek sesi)</h3>
       <div class="hint">Küfürleri kelime zamanıyla bulur. Orijinal sesi sadece o kelime boyunca kısar (anahtar kare, kesmez) ve boş bir ses track'ine ördek sesi koyar. Timeline'a sarı "Sansür" marker'ı ekler.</div>
@@ -736,7 +737,15 @@
   </div>
 
   <!-- ===== AYARLAR ===== -->
+  <!-- ===== KAYIT ===== -->
+  <div class="tabpane" data-pane="set" id="logpane">
+    <div class="divider" style="margin-top:0">Kayıt</div>
+    <div id="log"></div>
+    <div class="two"><button id="copylog" class="sec">Logu kopyala</button><button id="diagsave" class="sec" title="Sürüm, sistem, motor, ayarlar ve logla birlikte Coliez AutoCut klasörüne rapor dosyası yazar. Bana gönderirsen sorunu hızlı bulurum.">Hata kaydı oluştur</button></div>
+  </div>
+
   <div class="tabpane" data-pane="set">
+    <div class="divider">Ayarlar</div>
     <div class="group">
       <h3>Güncelleme</h3>
       <button id="updcheck2">Güncellemeleri kontrol et</button>
@@ -762,15 +771,9 @@
     <button id="diagsave2" class="sec">Hata kaydı oluştur</button>
   </div>
 
-  <!-- ===== KAYIT ===== -->
-  <div class="tabpane" data-pane="log">
-    <div id="log"></div>
-    <div class="two"><button id="copylog" class="sec">Logu kopyala</button><button id="diagsave" class="sec" title="Sürüm, sistem, motor, ayarlar ve logla birlikte Coliez AutoCut klasörüne rapor dosyası yazar. Bana gönderirsen sorunu hızlı bulurum.">Hata kaydı oluştur</button></div>
-  </div>
-
   <!-- ===== alt eylem cubugu ===== -->
   <div class="dock">
-    <div id="toast" title="Kayıt sekmesini aç"></div>
+    <div id="toast" title="Kaydı aç"></div>
     <div class="actions">
       <button id="oneclick" class="go wide">Tek tuş: analiz et + kes</button>
       <button id="analyze">1) Analiz et</button>
@@ -817,6 +820,7 @@
   <script src="js/speech.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/focus.js"></script>
   <script src="js/tools-core.js"></script>
   <script src="js/tools.js"></script>
   <script src="js/shortcover.js"></script>

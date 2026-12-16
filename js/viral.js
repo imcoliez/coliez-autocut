@@ -471,13 +471,14 @@
     frames.forEach((f) => { try { fs.unlinkSync(f.file); } catch (e) { /* kalabilir */ } });
     return out;
   }
-  async function exportList(items, review) {
+  async function exportList(items, review, hooks) {
     const dir = shortsDir(), t0 = Date.now();
     await prepareSubs(items);
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
     if (window.ACSHCOVER) window.ACSHCOVER.reset();
     for (let i = 0; i < items.length; i++) {
+      if (i > 0 && hooks && hooks.between) { await hooks.between(); if (A.isCancelled()) throw new Error(T('İptal edildi.')); }
       const k = vrState.items.indexOf(items[i]);
       A.setProgress(i / items.length);
       const out = await exportOne(items[i], k, dir, `${i + 1}/${items.length}`);
@@ -517,7 +518,7 @@
   // Kapak bolumu (js/thumb.js) viral anlari kullanir
   // ---------- basa fragman ("Hepsini yap") ----------
   // Videonun farkli yerlerinden birkac komik / heyecanli an (ilk dakika haric), toplam ~20 sn; altyazili ve zaman sirasiyla
-  const TEASER_PIECE = 6, TEASER_PMIN = 3.5, TEASER_PMAX = 8, TEASER_SKIP = 60, TEASER_SPREAD = 20, TEASER_FLASH = 6, TEASER_MAXN = 4;
+  const TEASER_MIN_VIDEO = 180, TEASER_PIECE = 6, TEASER_PMIN = 3.5, TEASER_PMAX = 8, TEASER_SKIP = 60, TEASER_SPREAD = 20, TEASER_FLASH = 6, TEASER_MAXN = 4;
   function teaserSubLines(picks) {
     const flags = $('submask').checked ? vrState.flags : null;
     const lines = [];
@@ -531,9 +532,11 @@
     return lines;
   }
   async function addTeaser(f, o) {
-    const target = Math.min(30, Math.max(10, (o && o.len) || 20));
     const items = await findVr(f, { len: TEASER_PIECE, n: 14 });
     if (!items) return false;
+    // kisa videoya fragman anlamsiz (videonun kendisini basa koyar); uzunda da videonun ~%8'ini gecmez
+    if (vrState.end < TEASER_MIN_VIDEO) { log('ℹ ' + T('Video 3 dakikadan kısa, fragman eklenmedi.')); return T('Video kısa, atlandı'); }
+    const target = Math.min(30, Math.max(10, (o && o.len) || 20), Math.max(10, vrState.end * 0.08));
     const lv = vrState.lv, step = 1 / A.WIN, thr = vrState.loudThr;
     const loudAt = (t) => { const i = Math.round(t * step); return i < lv.length && lv[i] >= thr; };
     const range = (it) => X.teaserRange(vrState.words, it.s, it.e, { min: TEASER_PMIN, max: TEASER_PMAX, total: vrState.end, gap: SNAP_GAP, back: SNAP_BACK, fwd: SNAP_FWD, loudAt });

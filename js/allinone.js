@@ -74,12 +74,16 @@
   async function seqName() {
     try { return JSON.parse(String(await A.evalJSX('getSeqFormat()'))).name || ''; } catch (e) { return ''; }
   }
+  let running = false; // duraklatilmisken panel mesgul gorunmez: ikinci kez baslatilmasin
   async function runAll() {
-    if (A.isBusy()) return;
+    if (A.isBusy() || running) return;
+    running = true;
+    if (window.ACFOCUS) window.ACFOCUS.start();
     const want = {};
     for (const k of ['cut', 'cens', 'tlsubs', 'srt', 'zoom', 'teaser', 'fade', 'shorts', 'thumb']) want[k] = $('all_' + k).checked;
     const review = $('all_review').checked;
     const rep = [], t0 = Date.now();
+    pausedMs = 0;
     renderReport(rep);
     $('all_box').classList.add('run');
     $('all_stop').style.display = 'block';
@@ -89,9 +93,35 @@
     let restoreSrc = null;
     let srtFile = null;
     const stopCheck = () => { if (A.isCancelled() || stopped) { stopped = true; throw new Error(T('İptal edildi.')); } };
-    $('all_stop').onclick = () => { stopped = true; $('stop').onclick(); };
+    // Duraklat: calisan adim bitince (Shorts'ta iki Shorts arasinda) bekler; Devam et ile surer, beklenen sure toplam sureye sayilmaz
+    pauseReq = false;
+    const pausePoint = async () => {
+      if (!pauseReq || stopped) return;
+      const p0 = Date.now(), now = $('all_now').textContent;
+      $('all_now').textContent = T('Duraklatıldı. Devam etmek için "Devam et"e bas.');
+      $('all_pause').textContent = T('Devam et');
+      $('all_pause').disabled = false;
+      log('ℹ ' + T('Hepsini yap duraklatıldı.'));
+      await new Promise((res) => { resumeFn = res; });
+      resumeFn = null; pauseReq = false;
+      $('all_pause').textContent = T('Duraklat');
+      $('all_now').textContent = now;
+      if (!stopped) log('ℹ ' + T('Hepsini yap devam ediyor.'));
+      pausedMs += Date.now() - p0;
+    };
+    const gate = async () => { stopCheck(); await pausePoint(); stopCheck(); };
+    pauseHook = pausePoint;
+    $('all_stop').onclick = () => { stopped = true; $('stop').onclick(); if (resumeFn) resumeFn(); };
+    $('all_pause').style.display = 'block';
+    $('all_pause').textContent = T('Duraklat');
     try {
       // 1) kesim (+ sansur, istenirse timeline'a altyazi): mevcut "tek tus" akisi
+      // kaynak "secili klipler" ama hicbir sey secili degilse: Hepsini yap tum videoyu (A1) dinler
+      if ($('src').value === 'sel') {
+        let nSel = 0;
+        try { nSel = parseInt(String(await A.evalJSX('(function(){try{return app.project.activeSequence.getSelection().length;}catch(e){return 0;}})()')), 10) || 0; } catch (e) {}
+        if (!nSel) { restoreSrc = override({ src: 'a1' }); log('ℹ ' + T('Seçili klip yok: Hepsini yap tüm videoyu (A1) kullanıyor.')); }
+      }
       if (want.cut) {
         $('all_now').textContent = T('Sessizlikler kesiliyor');
         const t1 = Date.now();
@@ -101,22 +131,22 @@
         const msg = !out ? T('Kesilecek yer bulunamadı ya da kaynak okunamadı (Kayıt sekmesine bak).')
           : out.type === 'ok' ? (out.stats ? `${fmt(out.stats.before)} → ${fmt(out.stats.after)} · ${out.stats.nS + out.stats.nF + out.stats.nB} ${T('kesim')}` : T('Kesim yapıldı.'))
             : out.type === 'paused' ? T('Duraklatıldı') : out.msg;
-        rep.push({ name: T('Kesim') + (want.cens ? ' + ' + T('sansür') : '') + (want.tlsubs ? ' + ' + T('altyazı') : ''), ok: ok || !out, msg, ms: Date.now() - t1 });
+        rep.push({ name: T('Kesim') + (want.cens ? ' + ' + T('sansür') : '') + (want.tlsubs ? ' + ' + T('altyazı') : ''), ok, msg, ms: Date.now() - t1 });
         renderReport(rep);
         if (out && out.type !== 'ok') throw new Error(T('Kesim tamamlanamadı, diğer adımlar yapılmadı.'));
-        stopCheck();
+        await gate();
         // kesimden sonra secim kalmaz: sonraki adimlar A1'in tamamini dinler
-        if ($('src').value === 'sel') restoreSrc = override({ src: 'a1' });
+        if (!restoreSrc && $('src').value === 'sel') restoreSrc = override({ src: 'a1' });
       } else if (want.cens || want.tlsubs) {
         if (want.cens) {
           await step(rep, T('Küfürler aranıyor'), async () => { await $('censfind').onclick(); return $('censstat').className.indexOf('ok') >= 0 ? $('censstat').textContent.replace(/^✔\s*/, '').split(' · ')[0] : false; }, true);
-          stopCheck();
+          await gate();
           if (!$('censapply').disabled) await step(rep, T('Sansür'), async () => { await $('censapply').onclick(); return $('censstat').className.indexOf('ok') >= 0 ? T('Sansür uygulandı.') : false; }, true);
-          stopCheck();
+          await gate();
         }
         if (want.tlsubs) {
           await step(rep, T('Altyazı (timeline)'), async () => { await $('subonly').onclick(); return $('substat').className.indexOf('ok') >= 0 ? T('Altyazı eklendi.') : false; }, true);
-          stopCheck();
+          await gate();
         }
       }
 
@@ -126,13 +156,13 @@
           const r = await U.punchZoom(f, { track: 0, zoom: +$('all_zoomamt').value, fx: 0.5, fy: 0.5, freq: +$('all_zoomfreq').value, backup: false });
           return `${r.n} ${T('zoom eklendi')}`;
         });
-        stopCheck();
+        await gate();
       }
 
       // 2a) basa fragman: farkli yerlerden birkac komik an (~20 sn, altyazili) videonun en basina (karartmadan once: siyahtan acilis fragmana uygulanir)
       if (want.teaser) {
         await step(rep, T('Başa fragman'), async (f) => U.addTeaser(f, { len: +$('all_teaserlen').value, subs: $('all_teasersub').checked, flash: $('all_teaserflash').checked }));
-        stopCheck();
+        await gate();
       }
 
       // 2b) videonun basinda ve sonunda karartma (Araclar > Basta ve sonda karartma ayarlariyla)
@@ -142,7 +172,7 @@
           if ($('ed_stat').className.indexOf('ok') < 0) throw new Error($('ed_stat').textContent.replace(/^⚠\s*/, '').split(' · toplam')[0]);
           return $('ed_stat').textContent.replace(/^✔\s*/, '').split(' · toplam')[0];
         }, true);
-        stopCheck();
+        await gate();
       }
 
       // 3) tam altyazi: masaustune SRT + zaman damgali metin
@@ -167,7 +197,7 @@
           log(`✔ ${T('Tam altyazı kaydedildi')}: ${srtFile}`);
           return `${lines.length} ${T('satır')} · ${base}.srt`;
         });
-        stopCheck();
+        await gate();
       }
 
       // 4) Shorts
@@ -175,9 +205,9 @@
         await step(rep, 'Shorts', async (f) => {
           const items = await U.findVr(f);
           if (!items) return false;
-          return U.exportList(items.filter((x) => x.on !== false), review);
+          return U.exportList(items.filter((x) => x.on !== false), review, { between: () => pauseHook && pauseHook() });
         });
-        stopCheck();
+        await gate();
       }
 
       // 5) kapak onerileri
@@ -187,24 +217,35 @@
           if ($('th_stat').className.indexOf('ok') < 0) throw new Error($('th_stat').textContent.replace(/^⚠\s*/, ''));
           return $('th_stat').textContent.replace(/^✔\s*/, '').split(' · ')[0];
         }, true);
-        stopCheck();
+        await gate();
       }
 
     } catch (e) {
       if (!rep.length || rep[rep.length - 1].msg !== e.message) rep.push({ name: T('Durdu'), ok: false, msg: e.message, ms: 0 });
     } finally {
+      running = false;
+      if (window.ACFOCUS) window.ACFOCUS.stop();
       restore();
       if (restoreSrc) restoreSrc();
       $('all_box').classList.remove('run');
       $('all_stop').style.display = 'none';
+      $('all_pause').style.display = 'none';
+      pauseReq = false; resumeFn = null; pauseHook = null;
       $('all_now').textContent = '';
       const bad = rep.filter((r) => !r.ok).length;
-      renderReport(rep, `${bad ? '⚠ ' + bad + ' ' + T('adımda sorun var') : '✔ ' + T('Hepsi bitti')} · ${T('toplam süre')} ${fmt((Date.now() - t0) / 1000)}` + (srtFile ? ` · ${srtFile}` : ''));
-      log(`${bad ? '⚠' : '✔'} ${T('Hepsini yap')}: ${rep.length - bad}/${rep.length} ${T('adım tamam')} (${fmt((Date.now() - t0) / 1000)})`);
+      renderReport(rep, `${bad ? '⚠ ' + bad + ' ' + T('adımda sorun var') : '✔ ' + T('Hepsi bitti')} · ${T('toplam süre')} ${fmt((Date.now() - t0 - pausedMs) / 1000)}` + (srtFile ? ` · ${srtFile}` : ''));
+      log(`${bad ? '⚠' : '✔'} ${T('Hepsini yap')}: ${rep.length - bad}/${rep.length} ${T('adım tamam')} (${fmt((Date.now() - t0 - pausedMs) / 1000)})`);
       if (A.playDone) A.playDone(!bad);
     }
   }
 
+  // duraklatma durumu (runAll disinda da dugme icin)
+  let pauseReq = false, resumeFn = null, pauseHook = null, pausedMs = 0;
+  $('all_pause').onclick = () => {
+    if (resumeFn) { resumeFn(); return; }
+    pauseReq = !pauseReq;
+    $('all_pause').textContent = pauseReq ? T('Bu adım bitince duraklar (iptal için bas)') : T('Duraklat');
+  };
   $('all_go').onclick = () => runAll();
   window.ACALL = { runAll };
 })();
