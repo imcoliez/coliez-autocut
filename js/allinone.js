@@ -9,13 +9,14 @@
   const path = require('path');
 
   const PREF_KEY = 'coliezautocut_all';
-  const PREF_IDS = ['all_cut', 'all_cens', 'all_tlsubs', 'all_srt', 'all_zoom', 'all_zoomamt', 'all_zoomfreq', 'all_fade', 'all_shorts', 'all_thumb',
+  const PREF_IDS = ['all_cut', 'all_cens', 'all_tlsubs', 'all_srt', 'all_zoom', 'all_zoomamt', 'all_zoomfreq', 'all_teaser', 'all_teaserlen', 'all_teasersub', 'all_teaserflash', 'all_fade', 'all_shorts', 'all_thumb',
     'all_review'];
   U.bindPrefs(PREF_KEY, PREF_IDS, () => showOpts());
   U.showVal('all_zoomamt', (v) => v + '%');
   function showOpts() {
     $('all_zoomopts').style.display = $('all_zoom').checked ? '' : 'none';
-    const n = PREF_IDS.filter((id) => /^all_(cut|cens|tlsubs|srt|zoom|fade|shorts|thumb)$/.test(id) && $(id).checked).length;
+    $('all_teaseropts').style.display = $('all_teaser').checked ? '' : 'none';
+    const n = PREF_IDS.filter((id) => /^all_(cut|cens|tlsubs|srt|zoom|teaser|fade|shorts|thumb)$/.test(id) && $(id).checked).length;
     $('all_go').disabled = !n;
     $('all_go').textContent = n ? `${T('Hepsini yap')} (${n} ${T('adım')})` : T('Adım seç');
   }
@@ -76,7 +77,7 @@
   async function runAll() {
     if (A.isBusy()) return;
     const want = {};
-    for (const k of ['cut', 'cens', 'tlsubs', 'srt', 'zoom', 'fade', 'shorts', 'thumb']) want[k] = $('all_' + k).checked;
+    for (const k of ['cut', 'cens', 'tlsubs', 'srt', 'zoom', 'teaser', 'fade', 'shorts', 'thumb']) want[k] = $('all_' + k).checked;
     const review = $('all_review').checked;
     const rep = [], t0 = Date.now();
     renderReport(rep);
@@ -124,6 +125,12 @@
           const r = await U.punchZoom(f, { track: 0, zoom: +$('all_zoomamt').value, fx: 0.5, fy: 0.5, freq: +$('all_zoomfreq').value, backup: false });
           return `${r.n} ${T('zoom eklendi')}`;
         });
+        stopCheck();
+      }
+
+      // 2a) basa fragman: farkli yerlerden birkac komik an (~20 sn, altyazili) videonun en basina (karartmadan once: siyahtan acilis fragmana uygulanir)
+      if (want.teaser) {
+        await step(rep, T('Başa fragman'), async (f) => U.addTeaser(f, { len: +$('all_teaserlen').value, subs: $('all_teasersub').checked, flash: $('all_teaserflash').checked }));
         stopCheck();
       }
 

@@ -266,7 +266,7 @@
 </style>
 </head>
 <body>
-  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.15.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1><span class="logo"><i></i><i></i><i></i></span>Coliez AutoCut <small>v1.16.0</small><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -292,6 +292,12 @@
       <div id="all_zoomopts" class="subopts">
         <div class="row"><label>Güç</label><input id="all_zoomamt" type="range" min="104" max="125" step="1" value="110"><span id="all_zoomamt_v" class="val"></span></div>
         <div class="row"><label>Sıklık</label><select id="all_zoomfreq"><option value="20" selected>Az (dakikada ~1)</option><option value="10">Normal (dakikada ~2)</option><option value="5">Çok (dakikada ~4)</option></select></div>
+      </div>
+      <label class="stepx"><input id="all_teaser" type="checkbox" checked><span><b>Başa fragman</b><small>Videodaki en komik birkaç an art arda, altyazılı, en başta oynar</small></span></label>
+      <div id="all_teaseropts" class="subopts">
+        <div class="row"><label>Süre</label><select id="all_teaserlen"><option value="15">15 sn</option><option value="20" selected>20 sn</option><option value="25">25 sn</option></select></div>
+        <label class="chk"><input id="all_teasersub" type="checkbox" checked> Fragmana altyazı (Altyazı sekmesindeki stille)</label>
+        <label class="chk"><input id="all_teaserflash" type="checkbox" checked> Fragmandan sonra beyaz flaş</label>
       </div>
       <label class="stepx"><input id="all_fade" type="checkbox" checked><span><b>Başta ve sonda karartma</b><small>Siyahtan açılır, siyaha kapanır; ses de yumuşar</small></span></label>
       <label class="stepx"><input id="all_srt" type="checkbox" checked><span><b>Tam altyazıyı dosyaya kaydet</b><small>Coliez AutoCut klasörüne SRT + zaman damgalı metin (YouTube'a yüklenebilir)</small></span></label>

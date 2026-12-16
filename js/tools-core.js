@@ -246,6 +246,49 @@
     return { s: a, e: Math.min(o.total, b) };
   }
 
+  // ---------- basa fragman araligi ----------
+  // Secilen viral pencereyi cumleye oturtur ve min..max saniyeye sigdirir: uzunsa sinirdan onceki son cumle sonunda biter,
+  // kisaysa min sureye uzar. o: {min, max, total, gap, back, fwd, loudAt}
+  function teaserRange(words, s, e, opts) {
+    const o = Object.assign({ min: 10, max: 15, total: Infinity, gap: 0.45, back: 2.5, fwd: 3, loudAt: null, post: 0.3 }, opts || {});
+    const r = snapClip(words, s, e, { gap: o.gap, back: o.back, fwd: o.fwd, loudAt: o.loudAt, total: o.total });
+    let a = r.s, b = r.e;
+    if (b - a > o.max) {
+      const lim = a + o.max;
+      let best = -1;
+      for (let k = 0; k < words.length; k++) {
+        const w = words[k], next = words[k + 1];
+        if (w.s < a || w.e + o.post > lim) continue;
+        if (!next || next.s - w.e >= o.gap) best = Math.max(best, w.e + o.post);
+      }
+      b = best >= a + o.min ? best : lim;
+    }
+    if (b - a < o.min) {
+      b = Math.min(o.total, a + o.min);
+      if (b - a < o.min) a = Math.max(0, b - o.min);
+    }
+    return { s: a, e: b };
+  }
+
+  // Fragman anlari: skor sirali adaylardan (s,e,score) birbirinden uzak, toplamda ~target sn olanlari secer; zaman sirasiyla dondurur.
+  // o: {target, skip (bastan atlanacak sn), spread (iki an arasi en az sn), maxN, range(it) -> {s,e}}
+  function teaserPicks(items, o) {
+    const c = Object.assign({ target: 20, skip: 60, spread: 20, maxN: 4, range: (it) => ({ s: it.s, e: it.e }) }, o || {});
+    const out = [];
+    let sum = 0;
+    for (const it of items) {
+      if (out.length >= c.maxN || sum >= c.target - 1.5) break;
+      if (it.s < c.skip) continue;
+      const r = c.range(it);
+      if (out.some((x) => r.s < x.e + c.spread && x.s < r.e + c.spread)) continue;
+      if (out.length && sum + (r.e - r.s) > c.target + 3) continue;
+      out.push({ s: r.s, e: r.e, score: it.score });
+      sum += r.e - r.s;
+    }
+    if (!out.length && items.length) { const r = c.range(items[0]); out.push({ s: r.s, e: r.e, score: items[0].score }); }
+    return out.sort((a, b) => a.s - b.s);
+  }
+
   // ---------- zoom anlari ----------
   // lines: satirlar; gapSec: iki zoom arasi en az sure. Vurgulu satir: heyecan kelimesi, unlem, kufur ya da hizli konusma.
   function zoomMoments(lines, gapSec, curse) {
@@ -549,7 +592,7 @@
     return `[${o.input}]scale=w='if(gt(a,${W}/${H}),-2,${wz})':h='if(gt(a,${W}/${H}),${hz},-2)',crop=${W}:${H}:'(iw-${W})*${fx}':'(ih-${H})/2',setsar=1`;
   }
 
-  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, punchMoments, zoomPlan, zoomFilter };
+  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, punchMoments, zoomPlan, zoomFilter };
   root.ACTOOLS = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

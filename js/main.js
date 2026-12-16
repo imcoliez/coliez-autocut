@@ -1,5 +1,5 @@
 (function () {
-  const VERSION = '1.15.0';
+  const VERSION = '1.16.0';
   const cep = window.__adobe_cep__;
   const fs = require('fs');
   const os = require('os');
@@ -1650,12 +1650,12 @@
   }
 
   // Vurgulu / animasyonlu altyazi: ASS -> libass ile seffaf (alfa) MOV -> en ustteki video track'i
-  async function styledSubtitles(lines, seqId, st, fpsIn) {
+  async function styledSubtitles(lines, seqId, st, fpsIn, durIn) {
     const fmtInfo = JSON.parse(String(await evalJSX('getSeqFormat()')));
     if (fmtInfo.error) throw new Error(fmtInfo.error);
     const fps = fpsIn || (state && state.fps) || 30;
     const endAt = parseFloat(String(await evalJSX('getSeqEnd()')));
-    const dur = Math.max(1, (endAt > 0 ? endAt : lines[lines.length - 1].e) + 0.5);
+    const dur = durIn > 0 ? durIn : Math.max(1, (endAt > 0 ? endAt : lines[lines.length - 1].e) + 0.5);
     const W = Math.round(fmtInfo.w / 2) * 2, H = Math.round(fmtInfo.h / 2) * 2; // qtrle cift boyut ister
     const ass = path.join(outDir(), `altyazi_vurgulu_${st}.ass`);
     fs.writeFileSync(ass, S.buildAss(lines, { w: W, h: H, color: $('subcolor').value, size: parseFloat($('subsize').value) || 1, preset: $('subpreset').value, pos: $('subpos').value }), 'utf8');

@@ -179,3 +179,45 @@ test('overlayAss end text options and flashes', () => {
   assert.match(a, /\\1c&H000000&\\1a&H18&\\p1}m 0 0 l 1080 0/, 'serit bandi');
   assert.ok(X.overlayAss({ w: 1080, h: 1920, dur: 5, flashes: [1] }));
 });
+
+test('teaserRange: a long moment ends at the last sentence end within the max', () => {
+  // cumleler: 100-104, 104.2-109 (bitis 109), 109.8-118 (sonrasi 0.8 sn bosluk)
+  const W = [];
+  for (let t = 100; t < 104; t += 0.5) W.push({ s: t, e: t + 0.4, text: 'a' });
+  for (let t = 104.6; t < 109; t += 0.5) W.push({ s: t, e: t + 0.4, text: 'b' });
+  for (let t = 109.8; t < 118; t += 0.5) W.push({ s: t, e: t + 0.4, text: 'c' });
+  const r = X.teaserRange(W, 100, 118, { min: 5, max: 12 });
+  assert.ok(r.e - r.s <= 12 + 1e-9, 'max asilmaz: ' + (r.e - r.s));
+  assert.ok(r.e - r.s >= 5, 'min altina inmez');
+  // 12 sn siniri icinde biten son cumle sonu: ikinci cumle (109.4 civari) + post
+  assert.ok(Math.abs(r.e - (W.filter((w) => w.text === 'b').pop().e + 0.3)) < 1e-6, 'cumle sonunda biter: ' + r.e);
+});
+
+test('teaserRange: a short moment is extended to the minimum and kept inside the video', () => {
+  const W = [{ s: 50, e: 50.5, text: 'x' }, { s: 50.6, e: 51, text: 'y' }];
+  const r = X.teaserRange(W, 50, 51, { min: 10, max: 15, total: 1000 });
+  assert.ok(Math.abs((r.e - r.s) - 10) < 1e-9);
+  const end = X.teaserRange(W, 50, 51, { min: 10, max: 15, total: 55 });
+  assert.ok(end.e <= 55 && Math.abs((end.e - end.s) - 10) < 1e-9, JSON.stringify(end));
+});
+
+test('teaserPicks: skips the opening, keeps moments apart, stops near the target and returns them in time order', () => {
+  const items = [
+    { s: 30, e: 36, score: 99 },   // ilk dakikada: atlanir
+    { s: 400, e: 406, score: 95 },
+    { s: 410, e: 416, score: 90 }, // 400'e cok yakin: atlanir
+    { s: 200, e: 206, score: 85 },
+    { s: 700, e: 707, score: 80 },
+    { s: 900, e: 906, score: 70 }  // hedefe ulasildi: alinmaz
+  ];
+  const r = X.teaserPicks(items, { target: 18, skip: 60, spread: 20, maxN: 4 });
+  assert.deepStrictEqual(r.map((x) => x.s), [200, 400, 700]);
+  const sum = r.reduce((a, x) => a + x.e - x.s, 0);
+  assert.ok(sum >= 16.5 && sum <= 21, String(sum));
+});
+
+test('teaserPicks: falls back to the best moment when nothing passes the filters', () => {
+  const r = X.teaserPicks([{ s: 10, e: 16, score: 50 }], { skip: 60 });
+  assert.strictEqual(r.length, 1);
+  assert.strictEqual(r[0].s, 10);
+});

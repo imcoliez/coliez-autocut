@@ -515,5 +515,46 @@
   }, 'vr_stat', null, T('Viral Shorts çıkarılıyor'));
 
   // Kapak bolumu (js/thumb.js) viral anlari kullanir
-  Object.assign(U, { findVr, exportList, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
+  // ---------- basa fragman ("Hepsini yap") ----------
+  // Videonun farkli yerlerinden birkac komik / heyecanli an (ilk dakika haric), toplam ~20 sn; altyazili ve zaman sirasiyla
+  const TEASER_PIECE = 6, TEASER_PMIN = 3.5, TEASER_PMAX = 8, TEASER_SKIP = 60, TEASER_SPREAD = 20, TEASER_FLASH = 6, TEASER_MAXN = 4;
+  function teaserSubLines(picks) {
+    const flags = $('submask').checked ? vrState.flags : null;
+    const lines = [];
+    let off = 0;
+    for (const p of picks) {
+      const ws = vrState.words.filter((w) => w.s >= p.s - 0.05 && w.e <= p.e + 0.05)
+        .map((w) => Object.assign({}, w, { s: Math.max(0, w.s - p.s) + off, e: Math.min(p.e - p.s, w.e - p.s) + off, _o: w }));
+      if (ws.length) lines.push(...S.buildLines(ws, { maxChars: Math.round(A.num('submax', 38, 10)), mask: flags ? (w) => flags.has(w._o) : null }));
+      off += p.e - p.s;
+    }
+    return lines;
+  }
+  async function addTeaser(f, o) {
+    const target = Math.min(30, Math.max(10, (o && o.len) || 20));
+    const items = await findVr(f, { len: TEASER_PIECE, n: 14 });
+    if (!items) return false;
+    const lv = vrState.lv, step = 1 / A.WIN, thr = vrState.loudThr;
+    const loudAt = (t) => { const i = Math.round(t * step); return i < lv.length && lv[i] >= thr; };
+    const range = (it) => X.teaserRange(vrState.words, it.s, it.e, { min: TEASER_PMIN, max: TEASER_PMAX, total: vrState.end, gap: SNAP_GAP, back: SNAP_BACK, fwd: SNAP_FWD, loudAt });
+    const picks = X.teaserPicks(items, { target, skip: Math.min(TEASER_SKIP, vrState.end * 0.1), spread: TEASER_SPREAD, maxN: TEASER_MAXN, range });
+    const info = await seqInfo();
+    const fr = (t) => Math.round(t * info.fps) / info.fps;
+    picks.forEach((p) => { p.s = fr(p.s); p.e = fr(p.e); });
+    const q = await jsx('toolTeaser', { seqId: info.seqId, ranges: picks.map((p) => [p.s, p.e]), fps: info.fps, name: `${info.name} - Fragman`,
+      flash: !!(o && o.flash), flashFrames: TEASER_FLASH, flashNames: ['Dip to White', 'Beyaza Dalma', 'Beyaza Geçiş', 'Beyaza Daldır'] });
+    const dur = +q[0];
+    let subs = '';
+    if (o && o.subs) {
+      const lines = teaserSubLines(picks);
+      if (lines.length) {
+        try { await A.styledSubtitles(lines, info.seqId, A.stamp() + '_fragman', info.fps, dur); subs = ` · ${T('altyazılı')}`; }
+        catch (e) { log('⚠ ' + T('Fragman altyazısı') + ': ' + e.message); }
+      }
+    }
+    log(`✔ ${T('Başa fragman eklendi')}: ${picks.map((p) => ytTime(p.s)).join(', ')} (${dur.toFixed(1)} ${T('sn')})`);
+    return `${picks.length} ${T('an')} · ${dur.toFixed(1)} ${T('sn')}${subs}` + (+q[3] ? ` · ${T('beyaz flaş')}` : '');
+  }
+
+  Object.assign(U, { addTeaser, findVr, exportList, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
 })();

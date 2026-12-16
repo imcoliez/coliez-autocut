@@ -324,6 +324,82 @@ function toolEdgeFades(plan) {
   } catch (e) { return "ERR|" + e.toString(); }
 }
 
+// ---------- basa fragman ----------
+// plan: {seqId, ranges:[[s,e],...] (zaman sirasiyla), name, fps, flash, flashFrames, flashNames:[...]}.
+// Her araligi tum track'leriyle alt sequence yapar (once hepsi: ekleme zamanlari kaydirmadan), sonra sirayla V1'in basina
+// insert eder (V1 + bagli ses ve sequence isaretleri kayar), insert'in kaydirmadigi diger track'leri toplam sure kadar kaydirir.
+// Donus: OK|toplam sure|kaydirilan klip|parca sayisi|flas(1/0)
+function teaserTracks(seq) {
+  var list = [], t;
+  for (t = 0; t < seq.videoTracks.numTracks; t++) list.push(seq.videoTracks[t]);
+  for (t = 0; t < seq.audioTracks.numTracks; t++) list.push(seq.audioTracks[t]);
+  return list;
+}
+function toolTeaser(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), i, t;
+    var v1 = seq.videoTracks[0];
+    if (!v1) return "ERR|Video track yok.";
+    if (!plan.ranges || !plan.ranges.length) return "ERR|Fragman icin an yok.";
+    if (v1.clips.numItems > 0) {
+      var c0 = v1.clips[0], mp = "x";
+      try { mp = c0.projectItem ? c0.projectItem.getMediaPath() : "x"; } catch (e0) {}
+      if (!mp && c0.start.seconds < 0.05 && /Fragman/.test(String(c0.name))) return "ERR|Basta zaten fragman var; ikinci kez eklenmedi.";
+    }
+    var tracks = teaserTracks(seq), counts = [];
+    for (t = 0; t < tracks.length; t++) {
+      if (tracks[t].clips.numItems > 0 && isLocked(tracks[t])) return "ERR|Kilitli track var (" + tracks[t].name + "): kilidi acip tekrar dene.";
+      counts.push(tracks[t].clips.numItems);
+    }
+    var oldIn = null, oldOut = null, subs = [];
+    try { oldIn = seq.getInPointAsTime().seconds; oldOut = seq.getOutPointAsTime().seconds; } catch (e1) {}
+    for (i = 0; i < plan.ranges.length; i++) {
+      seq.setInPoint(plan.ranges[i][0]); seq.setOutPoint(plan.ranges[i][1]);
+      var ns = seq.createSubsequence(true);
+      if (!ns) break;
+      try { ns.name = plan.name + (plan.ranges.length > 1 ? " " + (i + 1) : ""); } catch (e3) {}
+      subs.push(ns);
+      app.project.openSequence(plan.seqId);
+      seq = toolSeq(plan.seqId);
+    }
+    try { if (oldIn !== null) { seq.setInPoint(oldIn); seq.setOutPoint(oldOut); } } catch (e2) {}
+    if (!subs.length) return "ERR|Fragman sequence'i olusturulamadi.";
+    v1 = seq.videoTracks[0];
+    var at = 0, n0;
+    for (i = 0; i < subs.length; i++) {
+      n0 = v1.clips.numItems;
+      var tt = new Time(); tt.seconds = at;
+      v1.insertClip(subs[i].projectItem, tt.ticks);
+      if (v1.clips.numItems <= n0) return "ERR|Fragman timeline'a eklenemedi.";
+      var c = v1.clips[i];
+      at = c.end.seconds;
+    }
+    var d = at;
+    // insert'in kaydirmadigi track'ler (klip sayisi degismeyenler) toplam sure kadar kayar; isaretleri insert kendisi kaydirir
+    tracks = teaserTracks(seq);
+    var moved = 0, sh = new Time();
+    sh.seconds = d;
+    for (t = 0; t < tracks.length; t++) {
+      var cl = tracks[t].clips;
+      if (cl.numItems === 0 || cl.numItems !== counts[t]) continue;
+      for (i = cl.numItems - 1; i >= 0; i--) { try { cl[i].move(sh); moved++; } catch (e4) {} }
+    }
+    var flash = 0;
+    if (plan.flash) {
+      try {
+        app.enableQE();
+        var tr = qeTransition(false, plan.flashNames), qt = qe.project.getActiveSequence().getVideoTrackAt(0), tol = 1 / plan.fps;
+        for (i = 0; tr && i < qt.numItems; i++) {
+          var it = qt.getItemAt(i), st = -1;
+          try { st = it.start.secs; } catch (e7) {}
+          if (Math.abs(st - d) < tol / 2) { if (it.addTransition(tr, true, tcFrames(plan.flashFrames, plan.fps)) !== false) flash = 1; break; }
+        }
+      } catch (e8) {}
+    }
+    return "OK|" + d + "|" + moved + "|" + subs.length + "|" + flash;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
 // ---------- kutuphaneden oynatma kafasina ----------
 function libBin() {
   var root = app.project.rootItem, i, name = "Coliez Kutuphane";
