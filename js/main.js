@@ -78,7 +78,8 @@
     if (!logRaf) logRaf = (window.requestAnimationFrame || ((f) => setTimeout(f, 16)))(flushLog);
     if (LOGFILE) { try { fs.appendFile(LOGFILE, `[${new Date().toISOString().slice(11, 19)}] ${m}\n`, () => {}); } catch (e) {} }
   }
-  window.addEventListener('error', (e) => { log('⚠ Beklenmeyen hata: ' + (e && e.message)); });
+  // 'ResizeObserver loop' tarayicinin zararsiz bildirimi (panel boyutu degisince), hata degil
+  window.addEventListener('error', (e) => { if (/ResizeObserver loop/.test((e && e.message) || '')) return; log('⚠ Beklenmeyen hata: ' + (e && e.message)); });
   window.addEventListener('unhandledrejection', (e) => { log('⚠ Beklenmeyen hata: ' + (e && e.reason && (e.reason.message || e.reason))); });
   // ExtendScript (ES3) dizgi icinde ham U+2028 / U+2029'u satir sonu sayar ve kod kirilir. JSON.stringify bunlari kacirmaz:
   // butun cagrilar buradan gectigi icin tek yerde \u2028 / \u2029 olarak kacirilir (bizim kodumuzda dizgi disinda gecmez).
@@ -221,7 +222,7 @@
   const SETTINGS_VER = 3;
   const FIELDS = ['src', 'testwin', 'auto', 'db', 'mind', 'pad', 'minsp', 'astream', 'backup', 'ripple',
     'method', 'localthr', 'usecache', 'fill', 'fillmode', 'breath', 'fillmin', 'fillsens', 'keephmm', 'fillreview', 'fillauto', 'fade', 'fadef', 'donesound', 'donevol',
-    'subs', 'submodel', 'sublang', 'submax', 'submask', 'substyle', 'subcolor', 'subsize', 'subpreset', 'subpos', 'subedit', 'protect', 'protpad',
+    'subs', 'submodel', 'sublang', 'submax', 'submask', 'substyle', 'subcolor', 'subsize', 'subpreset', 'subpos', 'subedit', 'subai', 'protect', 'protpad',
     'cens', 'censinsult', 'censreview', 'censmute', 'censduck', 'censmark', 'censpad'];
   function saveSettings() {
     try {
@@ -764,8 +765,12 @@
   async function fetchClips() {
     fetchErr = '';
     const src = $('src').value;
-    const mode = src === 'sel' ? 'sel' : 'trk';
+    let mode = src === 'sel' ? 'sel' : 'trk';
     const ti = mode === 'sel' ? 0 : parseInt(src.slice(1), 10) - 1;
+    if (mode === 'sel') { // hicbir klip secili degilse butun video (A1) dinlenir, is hata vermeden calisir
+      const n = parseInt(String(await evalJSX('(function(){try{return userSelection(app.project.activeSequence).length;}catch(e){return -1;}})()')), 10);
+      if (n === 0) { mode = 'trk'; log('ℹ ' + T('Seçili klip yok: tüm video (A1) kullanılıyor.')); }
+    }
     let off = 0, total = Infinity, seqId = null, fps = 0, skipped = 0;
     const skip = { nested: 0, speed: 0, nomedia: 0 };
     const all = [];
@@ -1342,7 +1347,7 @@
     if (!wantSubs && !wantCens) return;
     let tw = null;
     mStepTo(wantSubs ? 'Altyazı' : 'Sansür');
-    try { tw = await timelineWords(job.clips, applied, job.ripple, wantSubs ? T('Altyazı') : T('Sansür')); }
+    try { tw = await timelineWords(job.clips, applied, job.ripple, wantSubs ? T('Altyazı') : T('Sansür'), wantSubs); }
     catch (e) { log('⚠ Konuşma tanınamadı: ' + e.message); return; }
     if (wantSubs) {
       try { await generateSubtitles(job.clips, applied, job.ripple, seqId, tw.words, job.fps, $('subedit').checked); } catch (e) { log('⚠ Altyazı: ' + e.message); }
@@ -1753,6 +1758,22 @@
     log(`✔ ${nw} ${T('kelime tanındı')} (${fmt((Date.now() - t0) / 1000)}).`);
     return x;
   }
+  // Dokumun denetlenmis hali: bir kez denetlenir, onbellege yazilir, butun adimlar ayni duzeltilmis metni kullanir
+  async function checkedTranscript(g, label) {
+    const tr = await getTranscript(g, label), C = window.ACSUBCHECK;
+    if (!C || !C.wants(tr, $('sublang').value)) return tr;
+    const segs = await C.run(tr.segs, g.media, g.stream, label);
+    if (!segs) return tr;
+    const x = Object.assign({}, tr, { segs, chk: C.VERSION });
+    transcripts.set(g.key, x);
+    protCache.clear();
+    const cf = $('usecache').checked ? trCacheFile(g.media, g.stream, tr.sig) : null;
+    if (cf) {
+      try { fs.writeFileSync(cf, JSON.stringify({ lo: x.lo, hi: x.hi, segs, speech: x.speech, lang: x.lang || '', chk: x.chk })); }
+      catch (e) { log('ℹ ' + T('Transkript önbelleğe yazılamadı: ') + e.message); }
+    }
+    return x;
+  }
   const speechOf = (key) => { const t = transcripts.get(key); return t ? t.speech : null; };
   // Son transkriptlerin tanidigi dil (altyazi yazim kurallari icin; "Dil: otomatik"te kullanilir)
   function detectedLang() {
@@ -1787,13 +1808,14 @@
   }
 
   // Kesimden sonraki timeline'a tasinmis kelimeler (sirali). ms/me/media: orijinal medya konumu
-  async function timelineWords(clips, cuts, ripple, label) {
+  // check: dokum altyazi / yazi icin kullanilacaksa yerel yapay zeka yanlis duyulan kelimeleri duzeltir (yalniz sansurde gerekmez)
+  async function timelineWords(clips, cuts, ripple, label, check = true) {
     const pieces = D.postCutPieces(clips, cuts, ripple);
     const words = [];
     let lang = '';
     for (const g of mediaGroups(clips)) {
       if (cancel) throw new Error(T('İptal edildi.'));
-      const tr = await getTranscript(g, label);
+      const tr = check ? await checkedTranscript(g, label) : await getTranscript(g, label);
       const list = S.flattenWords(tr.segs, 0, $('sublang').value, tr.lang).map((w) => ({ ...w, media: g.media, stream: g.stream, key: g.key }));
       for (const w of D.mapSubtitles(list, pieces.filter((p) => p.key === g.key), 0.02)) words.push(w);
       if (tr.lang) lang = tr.lang;
@@ -1903,6 +1925,36 @@
       return arr;
     } finally {
       try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+    }
+  }
+
+  // Yazilarin gercek sese uyumu. items: [{media, stream, lo, hi, texts}] -> [[puan, ...]] | null (olculemedi)
+  const SCORE_JOBS = 4;
+  async function scoreTexts(items, label) {
+    if (!items.length) return [];
+    const eng = await detectEngine();
+    if (!eng || eng.kind !== 'fw') return null;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coliez-s-'));
+    try {
+      const wavs = items.map((_, i) => path.join(tmp, `s${i}.wav`));
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(SCORE_JOBS, items.length) }, async () => {
+        while (next < items.length) { const i = next++; await extractWav(items[i].media, items[i].stream, items[i].lo, items[i].hi - items[i].lo, wavs[i]); }
+      }));
+      const list = path.join(tmp, 'list.json'), out = path.join(tmp, 'out.json');
+      fs.writeFileSync(list, JSON.stringify(items.map((x, i) => ({ wav: wavs[i], texts: x.texts }))));
+      let n = 0;
+      const show = () => { $('info').textContent = `${label}: ${T('düzeltmeler sesle karşılaştırılıyor')} ${n}/${items.length}`; };
+      show();
+      const lang = $('sublang').value === 'auto' ? 'tr' : $('sublang').value;
+      const r = await runFw(eng, ['score', list, out, $('submodel').value, lang], {
+        keep: 6000, onText: (t) => { n += (t.match(/P 1/g) || []).length; show(); }
+      }, out);
+      if (cancel) throw new Error(T('İptal edildi.'));
+      if (!fs.existsSync(out)) throw new Error(String(r.text).slice(-200));
+      return JSON.parse(fs.readFileSync(out, 'utf8')).scores || null;
+    } finally {
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* gecici klasor */ }
     }
   }
 
@@ -2214,8 +2266,10 @@
       const r = await fn(f);
       if (js) js.end(r !== false, r === false ? T('Konuşma bulunamadı.') : (typeof r === 'string' ? r : okMsg || T('Bitti.')));
     } catch (e) {
-      log('⚠ ' + e.message);
-      if (js) js.end(false, e.message);
+      // kullanici durdurduysa surecin cikis hatasi (kod 1) degil, iptal yazilir
+      const msg = cancel ? T('İptal edildi.') : e.message;
+      log((cancel ? 'ℹ ' : '⚠ ') + msg);
+      if (js) js.end(false, msg);
     } finally {
       busy = false; $('analyze').disabled = false; $('stop').style.display = 'none';
       $('info').textContent = ''; setButtons(); renderCensorList();
@@ -2338,7 +2392,7 @@
   setTimeout(showExportDir, 0);
 
   $('censfind').onclick = () => sourceJob(async (f) => {
-    const tw = await timelineWords(f.clips, [], true, T('Sansür'));
+    const tw = await timelineWords(f.clips, [], true, T('Sansür'), false);
     const items = await findCurses(tw, T('Sansür'));
     censorState = { seqId: f.info.seqId, fps: f.info.fps, items, tracks: f.tracks, media: [...new Set(f.clips.map((c) => c.media))], applied: false };
     log(items.length ? `${items.length} küfür bulundu. Listeyi kontrol et, sonra "Seçilenleri sansürle".` : 'Küfür bulunamadı.');
@@ -2627,7 +2681,7 @@
   $('stop').onclick = () => {
     cancel = true;
     killAll();
-    if (window.ACSTUDIO && window.ACSTUDIO.stop) window.ACSTUDIO.stop(); // ses/hikaye isi (python + llama-server)
+    if (window.ACSTUDIO && window.ACSTUDIO.stop) window.ACSTUDIO.stop(); // yazi isi (python + llama-server)
   };
 
   // ---------- kesim listesi ----------
@@ -2872,7 +2926,7 @@
   window.ACF = {
     $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
     evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
-    generateSubtitles, styledSubtitles, relisten, transcriptModel, detectedLang, D, S, WIN,
+    generateSubtitles, styledSubtitles, relisten, scoreTexts, transcriptModel, detectedLang, D, S, WIN,
     VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, rootDir, runPs, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
     isBusy: () => busy, isCancelled: () => cancel, preflight, setAutoStreams, backupOnce, procs, killAll

@@ -1,16 +1,13 @@
-﻿# Coliez Studio - ses, hikâye ve yapay zeka bileşenleri kurulumu (Windows, PowerShell 5.1+)
+﻿# Coliez Studio - yerel yapay zekâ kurulumu (Windows, PowerShell 5.1+)
 #
 #   -Check    : yalnızca planı yazar (ekran kartı, indirme boyutu, gereken disk), hiçbir şey kurmaz
-#   -Backend  : auto (varsayılan) | rocm | cuda (CUDA 13) | cuda126 (CUDA 12.6) | cpu
-#   -SkipAi   : ses/hikâye yapay zekâsını kurmaz (zayıf bilgisayar); kesim, altyazı, Shorts etkilenmez
+#   -SkipAi   : yapay zekâyı kurmaz (zayıf bilgisayar); kesim, altyazı, sansür etkilenmez
 #   -Panel    : panelden / kurulum programından çağrıldığında ilerleme çubuklarını kapatır
 #
 # Ne kurar (%LOCALAPPDATA%\ColiezAutoCut\runtime):
-#   ai-env\            ses klonu, ses ayırma, konuşmacı tanıma (Python 3.12 + sabit sürüm paketler)
-#   llm\bin | llm\cpu  hikâye modeli sunucusu (llama.cpp Vulkan: AMD, NVIDIA, Intel kartlarda çalışır; yoksa işlemci)
-#   llm\models\        Gemma 4 12B (hikâye, kapak yazısı, açıklama)
-#   models\            Kızagan TTS (VoxCPM2), ECAPA konuşmacı modeli, Demucs ses ayırma
-#   node\, tools\      taşınabilir Node.js ve yt-dlp (kanaldan ses indirme)
+#   llm\bin | llm\cpu  yazı modelini çalıştıran program (llama.cpp Vulkan: AMD, NVIDIA, Intel kartlarda; yoksa işlemci)
+#   llm\models\        Gemma 4 12B (fragman ve Shorts anları, kapak yazısı, başlık, açıklama)
+#   tools\             yt-dlp (kanal bağlama ve kanalın son başlıkları)
 #
 # Kurallar: her dosya scripts\ai\manifest.json'daki SHA256 ile doğrulanır; kaynak çalışmazsa sıradaki kaynak
 # (en son: Coliez Studio'nun kendi GitHub yedeği) denenir; büyük dosyalar kaldığı yerden devam eder;
@@ -18,7 +15,6 @@
 # Tekrar çalıştırmak güvenlidir: yalnızca eksik ya da bozuk olan tamamlanır.
 param(
   [switch]$Check,
-  [ValidateSet('auto', 'rocm', 'cuda', 'cuda126', 'cpu')] [string]$Backend = 'auto',
   [switch]$SkipAi,
   [string]$Lang = '',
   [switch]$Panel
@@ -26,9 +22,6 @@ param(
 . (Join-Path $PSScriptRoot 'common.ps1')
 $Problems = New-Object System.Collections.ArrayList
 $Man = Get-Content (Join-Path $PSScriptRoot 'ai\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$Req = Join-Path $PSScriptRoot 'ai\requirements.txt'
-$Env = Join-Path $RT 'ai-env'
-$EnvPy = Join-Path $Env 'Scripts\python.exe'
 $GB = 1073741824
 function Step([int]$n, [int]$of, [string]$tr, [string]$en) { Write-Host "ADIM $n/$of"; Say "• $tr" "• $en" }
 # kurulum programi icin ilerleme: "ILERLEME <biten bayt> <toplam bayt> <su an yapilan is>"
@@ -44,15 +37,6 @@ function Prog([int64]$Cur, [string]$Label, [switch]$Force) {
 }
 
 # ---------------------------------------------------------------- ekran kartı
-# AMD kart adından ROCm mimarisi (repo.amd.com/rocm/whl-multi-arch üzerindeki amd-torch-device-gfxXXXX paketleri)
-$AmdMap = @(
-  @('RX\s*90[7-9]0', 'gfx1201'), @('RX\s*90[56]0', 'gfx1200'),   # RX 9070/9070 XT/GRE = Navi 48 (gfx1201), RX 9060/9060 XT = Navi 44 (gfx1200)
-  @('RX\s*79[0-9]0', 'gfx1100'), @('RX\s*7[78][0-9]0(?!\s*S)', 'gfx1101'), @('RX\s*7[67][0-9]0', 'gfx1102'),
-  @('Radeon(?:\s|\(TM\)|™|®)*(8060S|8050S|8040S)', 'gfx1151'), @('Radeon(?:\s|\(TM\)|™|®)*(890M|880M)', 'gfx1150'),
-  @('Radeon(?:\s|\(TM\)|™|®)*(780M|760M|740M)', 'gfx1103'),
-  @('RX\s*69[0-9]0|RX\s*68[0-9]0', 'gfx1030'), @('RX\s*67[0-9]0', 'gfx1031'), @('RX\s*66[0-9]0', 'gfx1032'), @('RX\s*6[45][0-9]0', 'gfx1034'),
-  @('RX\s*57[0-9]0|RX\s*56[0-9]0', 'gfx1010'), @('RX\s*55[0-9]0', 'gfx1012')
-)
 function Get-VramGB([string]$Name) {
   # WMI AdapterRAM 4 GB'ta takılır; sürücü kaydındaki 64 bit değer doğrusu
   try {
@@ -71,101 +55,35 @@ function ConvertTo-Num([string]$s) {
   if ([double]::TryParse(($s -replace '[^0-9.]', ''), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return $d }
   return 0.0
 }
-# NVIDIA sürücüsünün kendi aracı: sürücü sürümü, compute capability (CUDA nesli) ve bellek
-function Get-NvSmi {
+# Kayıtta bellek yoksa NVIDIA'nın kendi aracından (MiB)
+function Get-NvVramGB {
   $exe = Join-Path $env:WINDIR 'System32\nvidia-smi.exe'
-  if (-not (Test-Path $exe)) { $exe = Join-Path $env:ProgramFiles 'NVIDIA Corporation\NVSMI\nvidia-smi.exe' }
-  if (-not (Test-Path $exe)) { return @() }
-  $rows = @()
-  # eski sürücüler compute_cap alanını tanımaz: o zaman onsuz tekrar sorulur
-  foreach ($q in @('name,driver_version,compute_cap,memory.total', 'name,driver_version,memory.total')) {
-    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { $out = @(& $exe "--query-gpu=$q" '--format=csv,noheader,nounits' 2>$null); $code = $LASTEXITCODE } catch { $out = @(); $code = 1 } finally { $ErrorActionPreference = $old }
-    if ($code -ne 0) { continue }
-    foreach ($l in $out) {
-      $c = @("$l" -split ',\s*')
-      if ($c.Count -lt 3) { continue }
-      $r = @{ name = $c[0].Trim(); driver = (ConvertTo-Num $c[1]); cc = 0.0; mem = 0.0 }
-      if ($c.Count -ge 4) { $r.cc = ConvertTo-Num $c[2]; $r.mem = ConvertTo-Num $c[3] } else { $r.mem = ConvertTo-Num $c[2] }
-      $rows += $r
-    }
-    if ($rows.Count) { break }
-  }
-  return $rows
-}
-# nvidia-smi compute capability vermezse karttan tahmin (yalnızca CUDA paketi seçimi için)
-function Get-NvCcGuess([string]$n) {
-  if ($n -match 'RTX\s*50\d\d|Blackwell') { return 12.0 }
-  if ($n -match 'RTX\s*40\d\d|Ada') { return 8.9 }
-  if ($n -match 'RTX\s*30\d\d|RTX\s*A\d{4}') { return 8.6 }
-  if ($n -match 'RTX\s*20\d\d|GTX\s*16\d\d|TITAN\s*RTX|Quadro\s*RTX') { return 7.5 }
-  if ($n -match 'GTX\s*10\d\d|GT\s*10\d0|TITAN\s*Xp?|Quadro\s*P\d') { return 6.1 }
-  if ($n -match 'GTX\s*9\d\d|GTX\s*75\d|Quadro\s*M\d') { return 5.0 }
-  if ($n -match 'GTX\s*[4-8]\d\d\b|GT\s*[1-7]\d\d\b') { return 3.0 }
-  return 0.0
+  if (-not (Test-Path $exe)) { return 0 }
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { $out = @(& $exe '--query-gpu=memory.total' '--format=csv,noheader,nounits' 2>$null) } catch { $out = @() } finally { $ErrorActionPreference = $old }
+  if ($out.Count) { return [math]::Round((ConvertTo-Num "$($out[0])") / 1024, 1) }
+  return 0
 }
 function Get-RamGB {
   try { return [math]::Round([double](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / $GB, 1) } catch { return 0 }
 }
+# En güçlü ekran kartı: vendor amd | nvidia | intel (Arc) | other (tümleşik ya da tanınmayan)
 function Get-Gpu {
-  $cards = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name })
-  $smi = $null
   $best = $null
-  foreach ($c in $cards) {
-    $n = $c.Name; $g = [ordered]@{ name = $n; vendor = 'other'; gfx = ''; vram = (Get-VramGB $n); driver = 0.0; cc = 0.0; drv = [string]$c.DriverVersion }
-    if ($n -match 'NVIDIA') {
-      $g.vendor = 'nvidia'
-      if ($null -eq $smi) { $smi = @(Get-NvSmi) }
-      $row = @($smi | Where-Object { $n -like "*$($_.name)*" -or $_.name -like "*$($n -replace '^NVIDIA\s*', '')*" } | Select-Object -First 1)
-      if (-not $row.Count -and $smi.Count) { $row = @($smi[0]) }
-      if ($row.Count) {
-        $g.driver = $row[0].driver; $g.cc = $row[0].cc
-        if (-not $g.vram -and $row[0].mem) { $g.vram = [math]::Round($row[0].mem / 1024, 1) }   # kayıtta bellek yoksa nvidia-smi (MiB)
-      }
-      if (-not $g.cc) { $g.cc = Get-NvCcGuess $n }
-    }
-    elseif ($n -match 'AMD|Radeon') {
-      $g.vendor = 'amd'
-      foreach ($m in $AmdMap) { if ($n -match $m[0]) { $g.gfx = $m[1]; break } }
-    }
-    $score = @{ nvidia = 3; amd = $(if ($g.gfx) { 2 } else { 1 }); other = 0 }[$g.vendor] * 100 + $g.vram
+  foreach ($c in @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name })) {
+    $n = $c.Name; $g = [ordered]@{ name = $n; vendor = 'other'; vram = (Get-VramGB $n); drv = [string]$c.DriverVersion }
+    if ($n -match 'NVIDIA') { $g.vendor = 'nvidia'; if (-not $g.vram) { $g.vram = Get-NvVramGB } }
+    elseif ($n -match 'AMD|Radeon') { $g.vendor = 'amd' }
+    elseif ($n -match 'Intel.*Arc') { $g.vendor = 'intel' }
+    $score = @{ nvidia = 300; amd = 200; intel = 100; other = 0 }[$g.vendor] + 20 * $g.vram
     if (-not $best -or $score -gt $best.score) { $g.score = $score; $best = $g }
   }
-  if (-not $best) { $best = [ordered]@{ name = '?'; vendor = 'other'; gfx = ''; vram = 0; driver = 0.0; cc = 0.0; score = 0 } }
+  if (-not $best) { $best = [ordered]@{ name = '?'; vendor = 'other'; vram = 0; drv = ''; score = 0 } }
   return $best
 }
 # plan ve kurulum ekranında gösterilecek not (Türkçe, İngilizce)
 $script:Note = @('', '')
 function Set-Note([string]$tr, [string]$en) { $script:Note = @($tr, $en) }
-# NVIDIA: CUDA 13 (cu130) sürücü >= 580 ve compute capability >= 7.5 (RTX 20 ve sonrası) ister; Maxwell/Pascal/Volta
-# desteği CUDA 13'te kaldırıldı. Eski kartlar ya da eski sürücü için CUDA 12.6 (cu126: sürücü >= 528, compute 5.0-9.0).
-# RTX 50 (compute 12.0) yalnızca CUDA 13 paketinde var. Desteklenmeyen durumda CUDA hiç denenmez (iki kez indirme olmaz).
-function Select-Nvidia($g) {
-  $d = [double]$g.driver; $cc = [double]$g.cc
-  if ($cc -gt 0 -and $cc -lt 5.0) {
-    Set-Note 'Bu NVIDIA kartı CUDA için çok eski; ses işleri işlemcide çalışacak.' 'This NVIDIA card is too old for CUDA; voice tasks will run on the CPU.'
-    return 'cpu'
-  }
-  if ($d -ge 580 -and ($cc -ge 7.5 -or $cc -eq 0)) { return 'cuda' }
-  if ($d -eq 0 -and $cc -ge 10) { return 'cuda' }   # sürücü sürümü okunamadı: yeni kartta CUDA 13 denenir (olmazsa işlemci)
-  if ($cc -ge 10) {
-    Set-Note "NVIDIA sürücüsü eski ($d): bu kart için 580 veya üstü gerekli. Sürücüyü güncelleyip kurulumu tekrar çalıştırırsan ekran kartı kullanılır; şimdilik işlemci." "The NVIDIA driver is old ($d): this card needs 580 or newer. Update the driver and run the setup again to use the graphics card; the CPU is used for now."
-    return 'cpu'
-  }
-  if ($d -eq 0 -or $d -ge 528) { return 'cuda126' }
-  Set-Note "NVIDIA sürücüsü çok eski ($d): 528 veya üstüne güncellersen ekran kartı kullanılır; şimdilik işlemci." "The NVIDIA driver is very old ($d): update to 528 or newer to use the graphics card; the CPU is used for now."
-  return 'cpu'
-}
-function Select-Backend($g) {
-  if ($Backend -ne 'auto') { return $Backend }
-  if ($g.vendor -eq 'nvidia') { return (Select-Nvidia $g) }
-  if ($g.vendor -eq 'amd' -and $g.gfx) { return 'rocm' }
-  if ($g.vendor -eq 'amd' -and -not $script:Note[0]) {
-    Set-Note "Bu AMD kartı ($($g.name)) ses yapay zekâsının ekran kartı sürümünde tanınmadı; ses işleri işlemcide çalışır (daha yavaş). Hikâye modeli yine ekran kartını kullanır." "This AMD card ($($g.name)) is not recognized by the graphics card build of the voice AI; voice tasks run on the CPU (slower). The story model still uses the graphics card."
-  }
-  return 'cpu'
-}
-
 # ---------------------------------------------------------------- dosyalar
 # Hızlı SHA256: tek okuma, 1 MB tampon, Windows'un yerel (CNG) uygulaması. Birden çok parça verilirse sırayla okur;
 # $OutFile verilirse parçaları aynı geçişte o dosyada birleştirir (birleştirme + doğrulama tek okuma).
@@ -466,7 +384,7 @@ function Get-Files($Files) {
 # tek dosya (eski çağıranlar için)
 function Get-Verified($f) { return [bool]((Get-Files @($f))[$f.id]) }
 # Ekran kartı belleğine göre dosya seçimi: 'vram_min' / 'vram_max' (GB) yazan dosyalar yalnızca o aralıkta kurulur
-# (ör. hikâye modeli: 12 GB+ kartta büyük ve en kaliteli sürüm, daha küçük kartta Premiere ile birlikte sığan hızlı sürüm).
+# (ör. yazı modeli: 12 GB+ kartta büyük ve en kaliteli sürüm, daha küçük kartta Premiere ile birlikte sığan hızlı sürüm).
 function Use-File($f) {
   $v = [double]$script:Vram
   if ($f.PSObject.Properties['vram_min'] -and $v -lt [double]$f.vram_min) { return $false }
@@ -516,136 +434,7 @@ function Install-Files([string[]]$Groups) {
   return $ok
 }
 
-# ---------------------------------------------------------------- Python ortamı
-$AiTest = @"
-import torch, torchaudio, voxcpm, speechbrain, audio_separator, soundfile, PIL
-dev = 'cpu'
-if torch.cuda.is_available():
-    x = torch.randn(512, 512, device='cuda'); float((x @ x).sum()); dev = 'gpu:' + torch.cuda.get_device_name(0)
-print('AIOK', torch.__version__, dev)
-"@
-function Test-Ai {
-  if (-not (Test-Path $EnvPy)) { return '' }
-  $f = Join-Path $RT 'ai-test.py'
-  [IO.File]::WriteAllText($f, $AiTest, (New-Object Text.UTF8Encoding $false))
-  # süre sınırı: donan ekran kartı sürücüsü kurulumu sonsuza dek bekletmesin (süre dolması = ekran kartı olmadı)
-  $code = Run $EnvPy @('-I', $f) -TimeoutMs 240000
-  if ($script:TimedOut) { Say '  ⚠ deneme 4 dakikada bitmedi (ekran kartı sürücüsü yanıt vermiyor)' '  ⚠ the test did not finish in 4 minutes (the graphics driver is not responding)' }
-  Remove-Item $f -Force -ErrorAction SilentlyContinue
-  $line = ($script:Out -split "`n" | Where-Object { $_ -like 'AIOK*' } | Select-Object -Last 1)
-  if ($code -eq 0 -and $line) { return $line }
-  return ''
-}
-# Ses ortami paketleri: kart turune gore kilitli liste (ai\locks\<tur>.txt, her paket tam surum).
-# Once GitHub yedeginden (ai\wheels.json, SHA256) indirip internetsiz kurar; olmazsa resmi kaynaklar.
-function Get-LockName([string]$Kind, [string]$Gfx) { if ($Kind -eq 'rocm') { return "rocm-$Gfx" } return $Kind }
-function Get-WheelBackup([string]$Lock, [string]$Dir) {
-  $wj = Join-Path $PSScriptRoot 'ai\wheels.json'
-  if (-not (Test-Path $wj)) { return $false }
-  $W = Get-Content $wj -Raw -Encoding UTF8 | ConvertFrom-Json
-  $names = @($W.locks.$Lock)
-  if ($names.Count -eq 0) { Say "    bu paket takımı ($Lock) için GitHub yedeği yok" "    there is no GitHub backup for this package set ($Lock)"; return $false }
-  New-Item -ItemType Directory -Force -Path $Dir | Out-Null
-  $todo = @()
-  foreach ($f in @($W.files | Where-Object { $names -contains $_.file })) {
-    $one = [pscustomobject]@{ id = $f.file; dest = ('downloads\wheels\' + $f.file); size = $f.size; sha256 = $f.sha256; parts = $f.parts; urls = @($W.mirror + $f.asset) }
-    if (-not (Test-Downloaded $one)) { $todo += $one }
-  }
-  if ($todo.Count -eq 0) { return $true }
-  # hepsi birlikte (paralel) iner ve SHA256 ile doğrulanır
-  $res = Get-Files $todo
-  foreach ($one in $todo) { if (-not $res[$one.id]) { return $false } }
-  return $true
-}
-# Kilit dosyası her paketi tam sürüm + SHA256 ile verir; __WHEELS__ eklentiyle gelen tekerlek klasörüne çevrilir
-# (VoxCPM'in sabit sürümü oradan, SHA256'sı yine kilitte). Kurulum --require-hashes: tek bir paket bile uyuşmazsa durur.
-function New-HashedLock([string]$Lock) {
-  $w = ([Uri](Join-Path $PSScriptRoot 'ai\wheels')).AbsoluteUri.TrimEnd('/')
-  $tmp = Join-Path $RT ('lock-' + [guid]::NewGuid().ToString('N') + '.txt')
-  [IO.File]::WriteAllText($tmp, ((Get-Content $Lock -Raw -Encoding UTF8) -replace 'file:///__WHEELS__', $w), (New-Object Text.UTF8Encoding $false))
-  return $tmp
-}
-# uv'nin son satırları kayda yazılır (sebep sonradan görülebilsin)
-function Write-UvReason {
-  $why = (@($script:Out -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) | Select-Object -Last 6) -join ' '
-  if ($why.Length -gt 400) { $why = $why.Substring(0, 400) }
-  if ($why) { Write-Host "    [uv] $why" }
-}
-function Install-Torch([string]$Uv, [string]$Kind, [string]$Gfx) {
-  $t = $Man.torch.$Kind
-  $src = Join-Path $PSScriptRoot ("ai\locks\" + (Get-LockName $Kind $Gfx) + '.txt')
-  if (-not (Test-Path $src)) { Say "  ⚠ kilit dosyası yok: $src (doğrulanmamış kurulum yapılmaz)" "  ⚠ lock file missing: $src (no unverified install)"; return $false }
-  $lock = New-HashedLock $src
-  $re = @(); if ($Kind -eq 'cpu') { $re = @('--reinstall-package', 'torch', '--reinstall-package', 'torchaudio', '--reinstall-package', 'torchvision') }
-  # 1) kendi yedeğimiz: paketler iner (SHA256), internetsiz kurulur. Yayıncının sitesi kapansa/dosyayı değiştirse de çalışır.
-  $dir = Join-Path $RT 'downloads\wheels'
-  if (Get-WheelBackup (Get-LockName $Kind $Gfx) $dir) {
-    Prog 0 'Kuruluyor: inen Python paketleri (birkaç dakika sürer)' -Force
-    $b = @('pip', 'install', '--python', $EnvPy, '--no-index', '--find-links', $dir, '--require-hashes', '--no-deps', '-r', $lock) + $re
-    if ((Run $Uv $b -Show:(-not $Panel)) -eq 0) {
-      Remove-Item $dir, $lock -Recurse -Force -ErrorAction SilentlyContinue
-      return $true
-    }
-    Write-UvReason
-  }
-  # 2) yedek olmadıysa resmi kaynaklar. unsafe-best-match: torch'un +rocm/+cu sürümleri yalnızca kendi dizininde, diğerleri
-  # PyPI'de; her dosya SHA256 ile sabitlendiği için dizinler arası karışma sahte dosya kurduramaz
-  Say '    yedekten kurulamadı, resmi paket kaynağı deneniyor' '    could not install from the backup, trying the official package source'
-  $a = @('pip', 'install', '--python', $EnvPy, '--index-url', $t.index, '--extra-index-url', 'https://pypi.org/simple',
-         '--index-strategy', 'unsafe-best-match', '--require-hashes', '--no-deps', '-r', $lock) + $re
-  $ok = (Run $Uv $a -Show:(-not $Panel)) -eq 0
-  if (-not $ok) { Write-UvReason }
-  Remove-Item $lock -Force -ErrorAction SilentlyContinue
-  return $ok
-}
-# Ekran kartı denemesi bir kez başarısız olduysa (aynı kart, sürücü ve torch sürümü için) tekrar denenmez:
-# her yeniden çalıştırmada GB'larca ekran kartı paketi boşuna inmesin. Sürücü güncellenince anahtar değişir, yeniden denenir.
-$GpuFailFile = Join-Path $RT 'gpu_failed.txt'
-function Get-GpuKey([string]$Kind, [string]$Gfx) {
-  $pin = ''
-  $lk = Join-Path $PSScriptRoot ("ai\locks\" + (Get-LockName $Kind $Gfx) + '.txt')
-  if (Test-Path $lk) { $m = [regex]::Match((Get-Content $lk -Raw -Encoding UTF8), '(?m)^torch(?:==| @ )(\S+)'); if ($m.Success) { $pin = $m.Groups[1].Value } }
-  return "$($gpu.name)|$($gpu.drv)|$Kind $Gfx|$pin"
-}
-function Install-AiEnv([string]$Kind, [string]$Gfx) {
-  $uv = Join-Path $RT 'uv\uv.exe'
-  if (-not (Test-Path $uv)) { Say '  ⚠ uv yok: önce setup-runtime.ps1 çalışmalı' '  ⚠ uv missing: run setup-runtime.ps1 first'; return '' }
-  $env:UV_PYTHON_INSTALL_DIR = Join-Path $RT 'python'
-  $env:UV_CACHE_DIR = Join-Path $RT 'cache\uv'   # setup-runtime.ps1 ile ortak: aynı paket bir daha inmez
-  # paketler önbellekten ortama bağlanır (GB'larca dosya ikinci kez yazılmaz); önbellek kurulum sonunda silinir
-  $env:UV_LINK_MODE = 'hardlink'
-  # yalnızca kendi Python'umuz; kullanıcının pip/uv ayar dosyaları ve kayıt defteri karışmaz
-  $env:UV_PYTHON_PREFERENCE = 'only-managed'; $env:UV_PYTHON_INSTALL_REGISTRY = '0'; $env:UV_NO_CONFIG = '1'
-  if ($Kind -ne 'cpu') {
-    $key = Get-GpuKey $Kind $Gfx
-    if ((Test-Path $GpuFailFile) -and ((Get-Content $GpuFailFile -Raw -Encoding UTF8).Trim() -eq $key)) {
-      Say '  ekran kartı sürümü bu kart ve sürücüyle daha önce çalışmadı: doğrudan işlemci sürümü (sürücüyü güncelleyince yeniden denenir)' '  the graphics card build did not work with this card and driver before: using the CPU build (it is tried again after a driver update)'
-      $Kind = 'cpu'
-    }
-  }
-  if (-not (Test-Path $EnvPy)) {
-    Set-PythonSource $Man.python
-    if ((Run $uv @('venv', '-q', '--python', $Man.python, $Env)) -ne 0) { Say "  ⚠ $script:Out" "  ⚠ $script:Out"; return '' }
-  }
-  $ok = Test-Ai
-  $want = $(if ($Kind -eq 'cpu') { 'cpu' } else { 'gpu' })
-  if ($ok -and ($ok -match " $want")) { Say "  ✔ $ok" "  ✔ $ok"; return $ok }
-  if ($Kind -ne 'cpu') {
-    Say "  ekran kartı paketi kuruluyor ($Kind $Gfx)..." "  installing the graphics card build ($Kind $Gfx)..."
-    $installed = Install-Torch $uv $Kind $Gfx
-    if ($installed) { Prog 0 'Deneniyor: ses modeli ekran kartında' -Force; $ok = Test-Ai }
-    if ($ok -match ' gpu') { Remove-Item $GpuFailFile -Force -ErrorAction SilentlyContinue; Say "  ✔ $ok" "  ✔ $ok"; return $ok }
-    # yalnızca ekran kartı paketi gerçekten kurulup deneme çalıştıysa ve olmadıysa hatırlanır
-    # (internet kopması gibi kurulum hatası bir dahaki çalıştırmada ekran kartını yeniden dener)
-    if ($installed -and (Test-Path $EnvPy)) { try { Write-Ptr 'gpu_failed.txt' $key } catch { } }
-    Say '  ⚠ ekran kartında çalışmadı, işlemci sürümüne geçiliyor (daha yavaş ama çalışır)' '  ⚠ did not run on the graphics card, switching to the CPU build (slower but works)'
-  }
-  if (Install-Torch $uv 'cpu' '') { $ok = Test-Ai }
-  if ($ok) { Say "  ✔ $ok" "  ✔ $ok" }
-  return $ok
-}
-
-# ---------------------------------------------------------------- hikâye modeli sunucusu
+# ---------------------------------------------------------------- yazı modelini çalıştıran program
 function Select-Llama {
   foreach ($d in @('llm\bin', 'llm\cpu')) {
     $exe = Join-Path $RT "$d\llama-server.exe"
@@ -669,16 +458,25 @@ function Test-LlamaModel([string]$Server, [string]$Model) {
   return ($c -eq 0 -and $script:Out -match '\[\s*\d')
 }
 
+# Eski sürümün artık kullanılmayan parçaları (ses klonlama ortamı ve modelleri, Node.js, indirme önbelleği: ~10 GB) silinir.
+# Yalnızca eklentinin kendi runtime klasöründeki bu adlar; bağlantı (junction) izlenmez.
+function Remove-OldParts {
+  foreach ($d in @('ai-env', 'rocm-env', 'cuda-env', 'tts-env', 'node', 'voxcpm-train', 'cache\uv', 'models\kizagan-tts-v1.0', 'models\ecapa', 'models\sep', 'voice_python.txt', 'node.txt', 'gpu_failed.txt')) {
+    $p = Join-Path $RT $d
+    if (-not (Test-Path -LiteralPath $p)) { continue }
+    if ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+    try { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop } catch { Write-Host "    [eski parça silinemedi] $d" }
+  }
+}
+
 # ---------------------------------------------------------------- plan
 $gpu = Get-Gpu
-$kind = Select-Backend $gpu
+$kind = $(if ($gpu.vendor -eq 'other') { 'cpu' } else { 'vulkan' })
 $ramGb = Get-RamGB
-# ekran kartı yok (işlemci) ve bellek 16 GB'tan az: hikâye/ses yapay zekâsı çok yavaş ya da hiç çalışmaz
+# ayrı ekran kartı yok ve bellek 16 GB'tan az: yazı modeli çok yavaş çalışır ya da hiç açılmaz
 $script:LowSpec = ($kind -eq 'cpu' -and $ramGb -gt 0 -and $ramGb -lt 15.5)
 if ($script:LowSpec) {
-  $prev = $script:Note
-  Set-Note "Ekran kartı kullanılamıyor ve bellek $ramGb GB: hikâye ve ses yapay zekâsı çok yavaş çalışır ya da hiç çalışmayabilir. Kesim, altyazı ve Shorts normal çalışır." "No usable graphics card and $ramGb GB of memory: the story and voice AI will be very slow or may not run at all. Cuts, subtitles and Shorts work normally."
-  if ($prev[0]) { $script:Note = @(($prev[0] + ' ' + $script:Note[0]), ($prev[1] + ' ' + $script:Note[1])) }
+  Set-Note "Ayrı ekran kartı yok ve bellek $ramGb GB: başlık, kapak yazısı ve açıklama yazdırmak yavaş olabilir ya da çalışmayabilir. Kesim, altyazı, sansür ve Shorts normal çalışır." "No dedicated graphics card and $ramGb GB of memory: writing titles, thumbnail text and descriptions may be slow or may not run. Cuts, subtitles, censoring and Shorts work normally."
 }
 [void](Set-HfHome)
 $need = 0; $dl = 0
@@ -692,10 +490,9 @@ foreach ($f in @($Man.files | Where-Object { Use-File $_ })) {
 }
 # parça parça inen dosya birleştirilirken bir an parçalar + birleşmiş dosya birlikte durur
 $need += $maxF
-$envGb = $(if (Test-Path $EnvPy) { 0 } else { [double]$Man.torch.$kind.disk_gb })
-# hiçbir şey inmeyecek/kurulmayacaksa (tekrar çalıştırma) disk ve internet denetimi gerekmez
-$nothingToDo = ($dl -eq 0 -and $envGb -eq 0)
-$dlGb = [math]::Round($dl / $GB + $envGb * 0.6, 1)
+# hiçbir şey inmeyecekse (tekrar çalıştırma) disk ve internet denetimi gerekmez
+$nothingToDo = ($dl -eq 0)
+$dlGb = [math]::Round($dl / $GB, 1)
 # ağ klasörüne yönlendirilmiş AppData'da (\\sunucu\...) sürücü harfi yok: boş yer ölçülemez, denetim atlanır
 $drvKey = Get-DriveKey $RT
 $drive = $(if ($drvKey) { Get-PSDrive -Name $drvKey.TrimEnd(':') -ErrorAction SilentlyContinue })
@@ -703,20 +500,21 @@ if (-not $drive) { $drive = [pscustomobject]@{ Name = '?'; Free = [double](1024 
 # altyazı motoru tarafı (faster-whisper ortamı, ffmpeg, konuşma modelleri) henüz kurulmadıysa o da bu sürücüye sayılır
 $coreGb = 0.0; $core = Get-CoreNeed
 foreach ($d in @($core.Keys)) { if ($d.TrimEnd(':') -eq $drive.Name) { $coreGb += $core[$d] } }
-if ($SkipAi) { $need = 0; $dl = 0; $envGb = 0; $dlGb = 0 }
-# uv önbelleği indirilen paketleri ayrıca saklar (ortamın ~%60'ı kadar)
-$diskGb = [math]::Round($need / $GB + $envGb * 1.6 + $coreGb + 1, 1)
+if ($SkipAi) { $need = 0; $dl = 0; $dlGb = 0 }
+$diskGb = [math]::Round($need / $GB + $coreGb + 1, 1)
+# indirme: yazı modeli + altyazı motoru ve konuşma modelleri (ekranda gerçek toplam görünsün)
+$hubOk = Test-WhisperModels (Get-HfHub)
+$pyPtr = Read-Ptr 'python.txt'
+$dlGb = [math]::Round($dlGb + $(if ($hubOk) { 0 } else { 3.5 }) + $(if ($pyPtr -and (Test-Path $pyPtr)) { 0 } else { 0.2 }), 1)
 $freeGb = [math]::Round($drive.Free / $GB, 1)
 $noteText = $(if ($Lang -eq 'tr') { $script:Note[0] } else { $script:Note[1] })
-Write-Host ("PLAN " + (@{ kart = $gpu.name; uretici = $gpu.vendor; mimari = $gpu.gfx; vram_gb = $gpu.vram; paket = $kind;
-  indirme_gb = $dlGb; disk_gb = $diskGb; bos_gb = $freeGb; surucu = $drive.Name; ram_gb = $ramGb; zayif = [bool]$script:LowSpec;
-  surucu_nv = $gpu.driver; cc = $gpu.cc; not = $noteText } | ConvertTo-Json -Compress))
+Write-Host ("PLAN " + (@{ kart = $gpu.name; uretici = $gpu.vendor; vram_gb = $gpu.vram; paket = $kind;
+  indirme_gb = $dlGb; disk_gb = $diskGb; bos_gb = $freeGb; surucu = $drive.Name; ram_gb = $ramGb; zayif = [bool]$script:LowSpec; not = $noteText } | ConvertTo-Json -Compress))
 if ($noteText) { Say "  Not: $($script:Note[0])" "  Note: $($script:Note[1])" }
-Say "Ekran kartı: $($gpu.name) → $kind$(if ($gpu.gfx) { ' (' + $gpu.gfx + ')' })" "Graphics card: $($gpu.name) → $kind$(if ($gpu.gfx) { ' (' + $gpu.gfx + ')' })"
+Say "Ekran kartı: $($gpu.name) → $kind" "Graphics card: $($gpu.name) → $kind"
 Say "İndirilecek: ~$dlGb GB · Gereken disk: ~$diskGb GB · Boş: $freeGb GB ($($drive.Name):)" "Download: ~$dlGb GB · Disk needed: ~$diskGb GB · Free: $freeGb GB ($($drive.Name):)"
 if ($Check) { exit 0 }
-$envBytes = [int64]($envGb * 0.6 * $GB)
-$script:Tot = [math]::Max([int64]1, [int64]$dl + $envBytes)
+$script:Tot = [math]::Max([int64]1, [int64]$dl)
 Prog 0 'Başlıyor' -Force
 if (-not $nothingToDo -and $freeGb -lt $diskGb + 1) {
   Say "YER YETMİYOR: $($drive.Name): sürücüsünde en az $([math]::Ceiling($diskGb + 1)) GB boş yer aç ve tekrar çalıştır." "NOT ENOUGH SPACE: free at least $([math]::Ceiling($diskGb + 1)) GB on drive $($drive.Name): and run again."
@@ -735,44 +533,34 @@ trap [System.IO.IOException] {
 }
 
 # ---------------------------------------------------------------- akış
-$t0 = Get-Date; $N = 6
+$t0 = Get-Date; $N = 5
 if ($SkipAi) {
-  Say '• Ses ve hikâye yapay zekâsı atlandı (-SkipAi). Kesim, altyazı ve Shorts etkilenmez.' '• Voice and story AI skipped (-SkipAi). Cuts, subtitles and Shorts are not affected.'
+  Say '• Yapay zekâ atlandı (-SkipAi). Kesim, altyazı ve sansür etkilenmez.' '• AI skipped (-SkipAi). Cuts, subtitles and censoring are not affected.'
   try { Write-Ptr 'ai_status.json' (([ordered]@{ date = (Get-Date).ToString('s'); skipped = $true; lowspec = [bool]$script:LowSpec; ram_gb = $ramGb; problems = @() }) | ConvertTo-Json) } catch { }
   $script:Done = $script:Tot; Prog 0 'Bitti' -Force
   exit 0
 }
 Step 1 $N 'Microsoft VC++ çalışma zamanı' 'Microsoft VC++ runtime'
 if (-not (Install-Vc)) { [void]$Problems.Add('vcredist') }
-Step 2 $N 'Araçlar (Node.js, yt-dlp)' 'Tools (Node.js, yt-dlp)'
+Step 2 $N 'Araçlar (yt-dlp)' 'Tools (yt-dlp)'
 [void](Install-Files @('tools'))
-Step 3 $N 'Modeller (hikâye, ses, ayırma; büyük dosyalar, sürebilir)' 'Models (story, voice, separation; large files, may take a while)'
+Step 3 $N 'Yazı modeli (büyük dosya, sürebilir)' 'Writing model (large file, may take a while)'
 [void](Install-Files @('ai'))
-Step 4 $N "Ses ortamı ($kind)" "Voice environment ($kind)"
-Prog 0 "Kuruluyor: ses ortamı ($kind, Python paketleri; birkaç dakika sürer)" -Force
-$ai = Install-AiEnv $kind $gpu.gfx
-$script:Done += $envBytes; Prog 0 'Ses ortamı hazır' -Force
-if (-not $ai) { [void]$Problems.Add('ai-env') }
-Step 5 $N 'Hikâye modeli sunucusu' 'Story model server'
+Step 4 $N 'Yazı modeli deneniyor' 'Testing the writing model'
 if ($Problems -contains 'vcredist') {
   # VC++ yokken llama-server çalıştırılırsa Windows görünmez bir "DLL bulunamadı" penceresinde bekler
-  Say '  VC++ kurulmadığı için hikâye modeli sunucusu denenmedi.' '  The story model server was not tried because VC++ is not installed.'
+  Say '  VC++ kurulmadığı için yazı modeli denenmedi.' '  The writing model was not tried because VC++ is not installed.'
   $ll = @('', ''); [void]$Problems.Add('llama')
 } else {
   $ll = Select-Llama
   if ($ll[0]) { Say "  ✔ $($ll[1])" "  ✔ $($ll[1])" } else { [void]$Problems.Add('llama') }
 }
-Step 6 $N 'Ayarlar kaydediliyor' 'Saving settings'
-$tr = Join-Path $PSScriptRoot 'ai\voxcpm-train'
-$trDst = Join-Path $RT 'voxcpm-train'
-New-Item -ItemType Directory -Force -Path $trDst | Out-Null
-Copy-Item (Join-Path $tr '*') $trDst -Force
-if ($ai) { Write-Ptr 'voice_python.txt' $EnvPy }
+Step 5 $N 'Ayarlar kaydediliyor' 'Saving settings'
 if ($ll[0]) { Write-Ptr 'llama.txt' $ll[0] }
 # işlemci sürümü her zaman ayrıca yazılır: panel ekran kartı sürümü sorun çıkarırsa buna döner
 $llCpu = Join-Path $RT 'llm\cpu\llama-server.exe'
 if (Test-Path $llCpu) { Write-Ptr 'llama_cpu.txt' $llCpu }
-# karta uygun hikâye modeli (kurulu olanlardan); büyük kartta kaliteli, küçükte hızlı sürüm
+# karta uygun yazı modeli (kurulu olanlardan); büyük kartta kaliteli, küçükte hızlı sürüm
 $llms = @($Man.files | Where-Object { $_.dest -like 'llm/models/*.gguf' -and (Use-File $_) -and (Test-Ok $_) })
 if ($llms.Count -eq 0) { $llms = @($Man.files | Where-Object { $_.dest -like 'llm/models/*.gguf' -and (Test-Ok $_) }) }
 if ($llms.Count -gt 0) {
@@ -780,24 +568,21 @@ if ($llms.Count -gt 0) {
   Write-Ptr 'llm_model.txt' $llmPath
   if ($ll[0] -and -not (Test-LlamaModel $ll[0] $llmPath)) {
     if ($RT -match '[^\x00-\x7F]') {
-      Say "  ⚠ hikâye modeli bu klasörden açılamadı (klasör adında Türkçe/özel harf var): $RT" "  ⚠ the story model could not be opened from this folder (the folder name has non-English letters): $RT"
-    } else { Say '  ⚠ hikâye modeli açılamadı (dosya bozuk olabilir; kurulumu tekrar çalıştır)' '  ⚠ the story model could not be opened (the file may be damaged; run the setup again)' }
+      Say "  ⚠ yazı modeli bu klasörden açılamadı (klasör adında Türkçe/özel harf var): $RT" "  ⚠ the writing model could not be opened from this folder (the folder name has non-English letters): $RT"
+    } else { Say '  ⚠ yazı modeli açılamadı (dosya bozuk olabilir; kurulumu tekrar çalıştır)' '  ⚠ the writing model could not be opened (the file may be damaged; run the setup again)' }
     [void]$Problems.Add('llm-model')
   }
 }
 $yt = Join-Path $RT 'tools\yt-dlp.exe'
 if (Test-Path "$yt.ok") { Write-Ptr 'ytdlp.txt' $yt }
-$nd = Join-Path $RT 'node\node.exe'
-if (Test-Path $nd) { Write-Ptr 'node.txt' $nd }
-$st = [ordered]@{ date = (Get-Date).ToString('s'); gpu = $gpu.name; vendor = $gpu.vendor; gfx = $gpu.gfx; vram_gb = $gpu.vram;
-  nv_driver = $gpu.driver; nv_cc = $gpu.cc; ram_gb = $ramGb; lowspec = [bool]$script:LowSpec; note = $script:Note[1];
-  backend = $(if ($ai -match ' gpu') { $kind } elseif ($ai) { 'cpu' } else { '' }); backend_planned = $kind
-  gpu_fallback = [bool]($kind -ne 'cpu' -and $ai -and $ai -notmatch ' gpu'); vc_reason = [string]$script:VcReason
-  ai = $ai; llama = $ll[1]; problems = @($Problems) }
+$st = [ordered]@{ date = (Get-Date).ToString('s'); gpu = $gpu.name; vendor = $gpu.vendor; vram_gb = $gpu.vram; ram_gb = $ramGb
+  lowspec = [bool]$script:LowSpec; note = $script:Note[1]; gpu_fallback = [bool]($kind -ne 'cpu' -and $ll[1] -eq 'cpu')
+  vc_reason = [string]$script:VcReason; llama = $ll[1]; problems = @($Problems) }
 try { Write-Ptr 'ai_status.json' ($st | ConvertTo-Json) } catch { }
 
-# kurulum bitti: indirme önbelleği (GB'larca) artık gerekmez; eksik varsa sonraki deneme için kalır
-if ($Problems.Count -eq 0) { Remove-Item (Join-Path $RT 'cache\uv'), (Join-Path $RT 'cache\python') -Recurse -Force -ErrorAction SilentlyContinue }
+Remove-OldParts
+# kurulum bitti: indirme önbelleği artık gerekmez; eksik varsa sonraki deneme için kalır
+if ($Problems.Count -eq 0) { Remove-Item (Join-Path $RT 'cache\python') -Recurse -Force -ErrorAction SilentlyContinue }
 $sec = [int]((Get-Date) - $t0).TotalSeconds
 $script:Done = $script:Tot; Prog 0 'Bitti' -Force
 if ($Problems.Count -eq 0) { Say "HAZIR ✔ ($sec sn)" "READY ✔ ($sec s)"; exit 0 }

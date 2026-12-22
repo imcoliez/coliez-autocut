@@ -1,0 +1,42 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const C = require('../js/cleanup.js');
+
+const HOUR = 3600 * 1000;
+function sandbox() { return fs.mkdtempSync(path.join(os.tmpdir(), 'coliez-test-')); }
+function put(root, rel, text) {
+  const f = path.join(root, rel);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, text || 'x');
+  return f;
+}
+
+test('only our own temp names match, and only when old enough', () => {
+  assert.ok(C.tempMatch('coliez-r-AbC123', 7 * HOUR));
+  assert.ok(C.tempMatch('ColiezStudioSetup-7036', 25 * HOUR));
+  assert.ok(!C.tempMatch('coliez-r-AbC123', HOUR));
+  assert.ok(!C.tempMatch('ColiezStudioSetup-7036', 7 * HOUR));
+  for (const n of ['coliez-videolarim', 'Coliez Studio', 'coliez_dinle_1.mp4', 'videom.mp4', 'coliez-test-AbC123']) assert.ok(!C.tempMatch(n, 999 * HOUR), n);
+});
+
+test('cleanAll keeps everything the timeline uses', () => {
+  const root = sandbox();
+  try {
+    const tmp = path.join(root, 'tmp'), voice = path.join(root, 'voice');
+    put(tmp, 'coliez-AbC123/a.wav'); put(tmp, 'kullanici.wav');
+    put(voice, 'giris/20261222_094021/seslendirme.wav'); put(voice, 'giris/20261222_094021/oyun_sesi.wav');
+    put(voice, 'giris/20261222_094021/abone_paneli.mov'); put(voice, 'giris/20261222_094021/satir/line_000.wav');
+    put(voice, 'giris/20261222_120000/satir/line_000.wav');        // yarim is: birlesik ses yok
+    put(voice, 'anlatim/20261222_094021/satir/line_000.wav');
+    put(voice, 'calisma/ckpt/latest/model.bin'); put(voice, 'calisma/wav/v.wav');
+    put(voice, 'calisma/learn_state.json', JSON.stringify({ biten: ['egitim', 'profil'] }));
+    put(voice, 'profil/lora/lora_weights.safetensors');
+    const has = (r) => fs.existsSync(path.join(root, r));
+    assert.ok(C.cleanAll(fs, path, { tmp, voice, now: Date.now() + 48 * HOUR }) > 0);
+    for (const r of ['tmp/coliez-AbC123', 'voice/giris/20261222_094021/satir', 'voice/calisma']) assert.ok(!has(r), r);
+    for (const r of ['tmp/kullanici.wav', 'voice/giris/20261222_094021/seslendirme.wav', 'voice/giris/20261222_094021/oyun_sesi.wav',
+      'voice/giris/20261222_094021/abone_paneli.mov', 'voice/giris/20261222_120000/satir/line_000.wav',
+      'voice/anlatim/20261222_094021/satir/line_000.wav', 'voice/profil/lora/lora_weights.safetensors']) assert.ok(has(r), r);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

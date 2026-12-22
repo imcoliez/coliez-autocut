@@ -1,7 +1,8 @@
 """Kapak yazisi (normal kapak + Shorts kapagi): her an icin o anda gercekten olani anlatan kisa, vurucu yazi secenekleri.
 
 Yerel model (llama.cpp + Gemma/Qwen) yazar; bu dosya secenekleri denetler ve siralar:
-  - en fazla 2 satir, satir basina LINE_MAX harf, buyuk harf, emoji/kufur yok
+  - model kucuk harfle yazar (buyuk harfle yazdirinca kucuk model heceleri bozuyor); buyutme ve satira bolme burada
+  - en fazla 2 satir, satir basina LINE_MAX harf, emoji/kufur yok
   - kalip ve bos cumleler ("BUNU GORMEN LAZIM", "EFSANE AN") elenir
   - anin dokumune ya da oyun adina dayanan secenek one alinir (uydurma olmasin)
 Girdi JSON: {"game": "...", "bad": ["kufur", ...], "items": [{"id": "1", "text": "anin konusmasi"}, ...]}
@@ -19,14 +20,15 @@ except Exception:
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from text_tools import lower_tr  # noqa: E402
 
 LINE_MAX = 16
 WORDS_MAX = 5
 OPTIONS = 3
-BATCH = 6
+BATCH = 8
 TEXT_CHARS = 700
-TEMP = 0.75
-MAX_TOKENS = 900
+TEMP = 0.6
+MAX_TOKENS = 1400
 
 CLICHES = ('BUNU GÖRMEN LAZIM', 'İNANAMADIM', 'OLAY ÇIKTI', 'BU NASIL OLDU', 'KİMSE BEKLEMİYORDU', 'EFSANE AN',
            'ŞOKE OLDUM', 'İZLEMEDEN GEÇME', 'SONUNA KADAR İZLE', 'ÇOK KOMİK', 'KOMİK ANLAR', 'EN İYİ AN')
@@ -35,44 +37,41 @@ SWEAR_ROOTS = ('amk', 'amına', 'amina', 'orospu', 'oç', 'piç', 'sik', 'siktir
 EMOJI_RE = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF]')
 KEEP_RE = re.compile(r"[^0-9A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû!?'.%+\- ]")
 
-PROMPT = """Sen Türk oyun YouTube kanallarına kapak (thumbnail) yazısı yazan bir editörsün. Oyun: {game}.
-Aşağıda videodan birkaç anın konuşma dökümü var. Her an için kapağa basılacak {n} farklı yazı seçeneği yaz.
+PROMPT = """Sen Türk oyun YouTube kanallarına kapak yazısı yazan bir editörsün. Oyun: {game}.
+Aşağıda videodan birkaç an var; bazılarında olay hazır verilmiş. Her an için önce o anda ne olduğunu tek cümleyle yaz ("olay"), sonra kapağa basılacak {n} farklı kısa yazı yaz ("yazilar").
 
 Kurallar:
-- Döküm otomatik ses tanımadan geliyor, yanlış duyulmuş anlamsız kelimeler olabilir: onları ASLA kapağa koyma, sadece anlaşılan olayı kullan.
-- Yazı o anda GERÇEKTEN olan olayı anlatsın; dökümde olmayan isim, yer, olay uydurma.
-- Düzgün, anlamlı bir Türkçe ifade olsun: okuyan herkes ne olduğunu hemen anlasın. Kelime yığını yazma.
-- Çok kısa ve vurucu: toplam 1-4 kelime. İki satıra bölünebilir: "l1" ana yazı, "l2" vurgu (tek kelime ya da kısa ek, boş olabilir).
-- Her satır en fazla {line} harf. Türkçe, büyük harf.
-- Büyük oyun kanallarının kapakları gibi: olayın kendisi, sonucu ya da yarattığı duygu ("POLİSTEN KAÇTIK", "1 CAN KALDI", "BANKAYI SOYDUK" / "5 YILDIZ", "HAİN ÇIKTI", "SON DAİRE" / "TEK BAŞIMA", "TAKIMI SATTI", "2 KİŞİ KALDIK", "BU NE ŞANS").
-- Her videoya uyacak düz ifade yazma ("CAN DOLU", "ALANA BAK", "SAAT KAÇ"): o ana özgü olsun.
-- Kalıp ve boş cümle YASAK: "BUNU GÖRMEN LAZIM", "İNANAMADIM", "EFSANE AN", "ŞOKE OLDUM", "OLAY ÇIKTI".
-- Küfür, argo, hakaret, emoji YOK. Konuşmadaki küfürleri yazıya taşıma.
-- Üç seçenek birbirinden farklı olsun (biri olay, biri sonuç, biri merak uyandıran).
+- Döküm otomatik ses tanımadan geliyor, içinde yanlış duyulmuş anlamsız kelimeler var: onları ASLA kullanma, yalnızca açıkça anlaşılan olayı kullan.
+- Yazı o anda gerçekten olanı anlatsın; dökümde olmayan isim, yer, olay uydurma.
+- Her yazı 2-4 kelimelik, kendi başına anlamlı, doğru yazılmış bir Türkçe ifade olsun. Çoğunda çekimli bir fiil bulunsun (kaçtık, kaldı, geldi, bastık). Yan yana dizilmiş ilgisiz kelimeler yazma.
+- Konuşmadan cümle KOPYALAMA ("gel buraya", "yakın durun" olmaz); dışarıdan bakan biri gibi olayı anlat.
+- Somut ol: kim, ne ya da kaç sorusunun cevabı yazıda olsun (mızrak, at, 9 asker, köy, patron). Yazıyı tek başına okuyan biri "ne olmuş ki?" diye tıklamak istesin.
+- Hepsi küçük harfle, noktasız. En fazla {chars} harf.
+- İyi örnekler: "polisten kaçtık", "tek can kaldı", "bankayı soyduk", "hain içimizden çıktı", "ordu bizi kovalıyor", "mızrak atı durdurdu", "9 kişi 90 kişiye karşı", "takımı sattı".
+- Kötü örnekler: "atın takılması tehlike", "can yok imkansız", "yürü savaşı yol" (anlamsız), "arazi çok zor", "gel buraya", "çok kötü öldük" (sıradan, bir şey anlatmıyor), "bunu görmen lazım", "efsane an" (kalıp).
+- Küfür, argo, hakaret, emoji yok.
+- Yazılar birbirinden farklı olsun: biri olay, biri sonuç, biri merak uyandıran.
 
 Anlar:
 {items}
 
 Sadece JSON döndür."""
 
-JUDGE_PROMPT = """Sen büyük bir Türk oyun YouTube kanalının kapak editörüsün. Oyun: {game}.
-Aşağıda her an için konuşma dökümü ve kapak yazısı adayları var. Her adaya 1-10 puan ver:
-- 9-10: anlamlı, düzgün Türkçe, olayı hemen anlatıyor, tıklatır (ör. "POLİSTEN KAÇTIK", "SON DAİRE / TEK BAŞIMA", "JOHN WICK MODU").
-- 5-8: idare eder.
-- 1-4: anlamsız, kelime yığını, yanlış duyulmuş kelime, yazım hatası, dökümle ilgisiz, ya da her videoya uyan sıradan ifade ("CAN DOLU", "ALANA BAK").
-Sert ol: ortalama bir kapak yazısı 6 alır. Okuyan biri "ne olmuş?" diye merak edip tıklamıyorsa 7'nin altında puan ver.
+JUDGE_PROMPT = """Sen titiz bir Türkçe öğretmeni ve YouTube kapak editörüsün. Oyun: {game}.
+Aşağıda her an için olay ve kapak yazısı adayları var. Her adaya 1-10 puan ver:
+- 9-10: her kelimesi doğru yazılmış gerçek Türkçe kelime, cümle düzgün, olayı hemen anlatıyor, merak ettiriyor.
+- 6-8: doğru Türkçe, olayı somut anlatıyor.
+- 5: doğru ama sıradan; hangi olay olduğu anlaşılmıyor ("arazi çok zor", "gel buraya").
+- 1-4: yazım hatası ya da uydurma kelime var, kelimeler birbirine bağlanmıyor, anlamsız ya da olayla ilgisiz.
+Emin olmadığın kelime varsa 4'ün üstüne çıkma.
 
 {items}
 
-Sadece JSON döndür: her aday için id, sira (0'dan başlar) ve puan."""
+Sadece JSON döndür: her adayın numarası ve puanı, ör. {{"1": 7, "2": 3}}."""
 
-JUDGE_SCHEMA = {
-    'type': 'object',
-    'properties': {'puanlar': {'type': 'array', 'items': {'type': 'object', 'properties': {
-        'id': {'type': 'string'}, 'sira': {'type': 'integer'}, 'puan': {'type': 'integer'}}, 'required': ['id', 'sira', 'puan']}}},
-    'required': ['puanlar'],
-}
-JUDGE_MIN = 7
+SURE_MIN = -2.5  # kelimenin ortasindaki en zayif jeton; gercek kelimeler olcumde neredeyse hep -2'nin ustunde
+JUDGE_MIN = 6
+ROUNDS = 1
 
 SCHEMA = {
     'type': 'object',
@@ -83,13 +82,10 @@ SCHEMA = {
                 'type': 'object',
                 'properties': {
                     'id': {'type': 'string'},
-                    'secenekler': {
-                        'type': 'array',
-                        'items': {'type': 'object', 'properties': {'l1': {'type': 'string'}, 'l2': {'type': 'string'}},
-                                  'required': ['l1', 'l2']},
-                    },
+                    'olay': {'type': 'string'},
+                    'yazilar': {'type': 'array', 'items': {'type': 'string'}},
                 },
-                'required': ['id', 'secenekler'],
+                'required': ['id', 'olay', 'yazilar'],
             },
         }
     },
@@ -107,6 +103,15 @@ def tidy(line):
     s = KEEP_RE.sub(' ', s)
     s = re.sub(r'\s+', ' ', s).strip(" .-'")
     return upper_tr(s)
+
+
+def split_lines(phrase):
+    """Tek ifadeyi iki dengeli satira boler; satirlar art arda okununca cumle bozulmaz ('polisten kactik' -> 2 satir)."""
+    ws = str(phrase or '').split()
+    if len(ws) < 2:
+        return [' '.join(ws), '']
+    cuts = [(' '.join(ws[:i]), ' '.join(ws[i:])) for i in range(1, len(ws))]
+    return list(min(cuts, key=lambda c: (max(len(c[0]), len(c[1])), -len(c[0]))))
 
 
 def _words(s):
@@ -167,7 +172,7 @@ def rank(options, source, bad=(), n=OPTIONS):
 
 
 def parse(raw):
-    """Model ciktisi -> {id: [[l1, l2], ...]}; bozuk JSON'da bos sozluk."""
+    """Model ciktisi -> {id: {'olay': ..., 'opts': [[l1, l2], ...]}}; bozuk JSON'da bos sozluk."""
     try:
         data = json.loads(raw)
     except ValueError:
@@ -180,74 +185,117 @@ def parse(raw):
             return {}
     res = {}
     for a in data.get('anlar', []) if isinstance(data, dict) else []:
-        opts = [[s.get('l1', ''), s.get('l2', '')] for s in a.get('secenekler', []) if isinstance(s, dict)]
-        res[str(a.get('id', ''))] = opts
+        if isinstance(a, dict):
+            res[str(a.get('id', ''))] = {'olay': str(a.get('olay', '')),
+                                         'opts': [split_lines(y) for y in a.get('yazilar', []) if isinstance(y, str)]}
     return res
 
 
-def judge_block(items, cands):
-    rows = []
-    for it in items:
-        opts = cands.get(it['id'], [])
-        if not opts:
-            continue
-        rows.append('[%s] Döküm: %s' % (it['id'], ' '.join(str(it.get('text', '')).split())[:TEXT_CHARS]))
-        rows += ['   %d) %s' % (k, ' / '.join(x for x in o if x)) for k, o in enumerate(opts)]
+def judge_block(ids, cands, events):
+    rows, n = [], 0
+    for i in ids:
+        if cands.get(i):
+            rows.append('Olay: %s' % events.get(i, ''))
+            for o in cands[i]:
+                n += 1
+                rows.append('   %d) %s' % (n, lower_tr(' '.join(x for x in o if x))))
     return '\n'.join(rows)
 
 
-def parse_scores(raw):
+def judge_keys(ids, cands):
+    """Her adaya bastan sona tek numara: [(id, sira)]. Numara ani ve sirayi ayri ayri yazdirinca model ikisini
+    karistiriyor, puan yanlis yaziya gidiyordu."""
+    return [(i, k) for i in ids for k in range(len(cands.get(i) or []))]
+
+
+def judge_schema(keys):
+    """Cevap {"1": puan, "2": puan ...}: her aday zorunlu, atlanamaz."""
+    names = [str(n) for n in range(1, len(keys) + 1)]
+    return {'type': 'object', 'properties': {n: {'type': 'integer', 'minimum': 1, 'maximum': 10} for n in names}, 'required': names}
+
+
+def write_schema(ids):
+    s = json.loads(json.dumps(SCHEMA))
+    s['properties']['anlar'].update(minItems=len(ids), maxItems=len(ids))
+    s['properties']['anlar']['items']['properties']['id'] = {'type': 'string', 'enum': list(ids)}
+    return s
+
+
+def unrepeat(res):
+    """Ayni yazi iki kapakta birinci olmasin: baska secenegi olan an onu one alir. res: {id: [secenek]} (sirali)."""
+    used, out = set(), {}
+    for k, opts in res.items():
+        fresh = [o for o in opts if tuple(o) not in used]
+        out[k] = fresh + [o for o in opts if tuple(o) in used]
+        if out[k]:
+            used.add(tuple(out[k][0]))
+    return out
+
+
+def parse_scores(raw, keys):
     """Editor puanlari -> {(id, sira): puan}; bozuksa bos."""
     try:
         data = json.loads(raw)
     except ValueError:
         return {}
     out = {}
-    for p in data.get('puanlar', []) if isinstance(data, dict) else []:
-        try:
-            out[(str(p['id']), int(p['sira']))] = int(p['puan'])
-        except (KeyError, TypeError, ValueError):
-            continue
+    for n, key in enumerate(keys, 1):
+        v = data.get(str(n)) if isinstance(data, dict) else None
+        if isinstance(v, int):
+            out[key] = v
     return out
 
 
-def apply_scores(cands, scores, n=OPTIONS):
-    """Dusuk puanli secenekleri at, kalanlari puana gore sirala. Puan yoksa eski sira kalir;
-    hepsi dusukse en iyisi yine kalir (kapak yazisiz kalmasin)."""
-    out = {}
-    for i, opts in cands.items():
-        sc = [(scores.get((i, k)), k, o) for k, o in enumerate(opts)]
-        if not any(v is not None for v, _, _ in sc):
-            out[i] = opts[:n]
-            continue
-        sc.sort(key=lambda x: (-(x[0] if x[0] is not None else 0), x[1]))
-        keep = [o for v, _, o in sc if v is not None and v >= JUDGE_MIN]
-        out[i] = (keep or [sc[0][2]])[:n]
-    return out
+def scored(opts, scores, i):
+    """[(puan, secenek)]: editorun puanlamadigi secenek 0 sayilir."""
+    return [(scores.get((i, k), 0), o) for k, o in enumerate(opts)]
+
+
+def choose(pool, n=OPTIONS):
+    """Puana gore sirala, JUDGE_MIN altini at; hepsi dusukse en iyisi yine kalir (kapak yazisiz kalmasin)."""
+    best = sorted(pool, key=lambda x: -x[0])
+    return [o for v, o in best if v >= JUDGE_MIN][:n] or [o for _, o in best[:1]]
 
 
 def items_block(items):
-    return '\n'.join('[%s] %s' % (it['id'], ' '.join(str(it.get('text', '')).split())[:TEXT_CHARS]) for it in items)
+    out = []
+    for it in items:
+        head = ''.join('%s: %s. ' % (k, ' '.join(str(it[f]).split()).strip(' .')) for k, f in (('Olay', 'olay'),) if it.get(f))
+        out.append('[%s] %s%s%s' % (it['id'], head, 'Konuşma: ' if head else '', ' '.join(str(it.get('text', '')).split())[:TEXT_CHARS]))
+    return '\n'.join(out)
+
+
+def source_of(it, game):
+    return ' '.join(str(it.get(k, '')) for k in ('text', 'olay')) + ' ' + game
+
+
+def drop_unsure(got, sure):
+    """Modelin yazarken bocaladigi (buyuk ihtimalle uydurdugu) kelimeyi iceren secenekleri atar."""
+    ok = lambda o: all(sure.get(w, 0) >= SURE_MIN for w in re.findall(r'[^\W\d_]+', lower_tr(' '.join(o))))
+    return {k: dict(v, opts=[o for o in v['opts'] if ok(o)]) for k, v in got.items()}
 
 
 def write(llm, game, items, bad, seed=0):
-    out = {}
-    for i in range(0, len(items), BATCH):
-        part = items[i:i + BATCH]
-        prompt = PROMPT.format(game=game or 'oyun', n=OPTIONS + 1, line=LINE_MAX, items=items_block(part))
-        got = {}
-        for attempt in range(2):
-            got = parse(llm.chat(prompt, TEMP, MAX_TOKENS, SCHEMA, seed=seed + i + attempt * 97))
-            if all(rank(got.get(it['id'], []), it.get('text', '') + ' ' + game, bad) for it in part):
-                break
-        cands = {it['id']: rank(got.get(it['id'], []), it.get('text', '') + ' ' + game, bad, n=OPTIONS + 1) for it in part}
-        try:
-            raw = llm.chat(JUDGE_PROMPT.format(game=game or 'oyun', items=judge_block(part, cands)), 0.2, MAX_TOKENS, JUDGE_SCHEMA, seed=seed)
-            cands = apply_scores(cands, parse_scores(raw))
-        except Exception:
-            cands = {i: o[:OPTIONS] for i, o in cands.items()}
-        out.update(cands)
-    return out
+    """Yaz + ayri turda puanla. Iyi yazisi cikmayan anlar baska tohumla yeniden yazilir (en fazla ROUNDS tur)."""
+    pools = {it['id']: [] for it in items}
+    for rnd in range(ROUNDS):
+        todo = [it for it in items if not any(v >= JUDGE_MIN for v, _ in pools[it['id']])]
+        for i in range(0, len(todo), BATCH):
+            part = todo[i:i + BATCH]
+            prompt = PROMPT.format(game=game or 'oyun', n=OPTIONS + 1, chars=LINE_MAX * 2 - 4, items=items_block(part))
+            raw, sure = llm.chat_words(prompt, TEMP, MAX_TOKENS, write_schema([it['id'] for it in part]), seed=seed + i + rnd * 97, repeat=1.0)
+            got = drop_unsure(parse(raw), sure)
+            events = {k: v['olay'] for k, v in got.items()}
+            cands = {it['id']: rank(got.get(it['id'], {}).get('opts', []), source_of(it, game), bad, n=OPTIONS + 1)
+                     for it in part}
+            if not any(cands.values()):
+                continue
+            judge = JUDGE_PROMPT.format(game=game or 'oyun', items=judge_block([it['id'] for it in part], cands, events))
+            keys = judge_keys([it['id'] for it in part], cands)
+            scores = parse_scores(llm.chat(judge, 0.1, MAX_TOKENS, judge_schema(keys), seed=seed, repeat=1.0), keys)
+            for k, opts in cands.items():
+                pools[k] += scored(opts, scores, k)
+    return unrepeat({k: choose(v) for k, v in pools.items()})
 
 
 def progress(**kw):
@@ -264,10 +312,10 @@ def main():
     a = ap.parse_args()
     t0 = time.time()
     req = json.load(open(a.input, encoding='utf-8'))
-    items = [{'id': str(it['id']), 'text': it.get('text', '')} for it in req.get('items', [])]
+    items = [dict(it, id=str(it['id'])) for it in req.get('items', [])]
     if not items:
         raise RuntimeError('Kapak yazisi icin an yok.')
-    from story_write import Llm
+    from llm import Llm
     progress(asama='model_yukleniyor')
     llm = Llm(a.llama, a.model, a.gpu_layers)
     try:

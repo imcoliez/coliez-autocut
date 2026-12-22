@@ -434,8 +434,45 @@ def run_refine(items, model_name, lang):
     return windows, main_language(langs)
 
 
+SCORE_MIN_FRAMES, SCORE_PAD, SCORE_MAX_FRAMES = 800, 200, 3000   # 100 kare = 1 sn
+
+
+def run_score(items, model_name, lang):
+    """Verilen yazilarin sese ne kadar uydugu: ses tanima modeline her yazi zorla okutulur, kelime parcalarinin
+    olasilik toplami (log) doner. items: [{wav, texts: [yazi, ...]}] -> [[puan, ...]]; yuksek olan sese daha uygun.
+    Kodlayiciya 30 sn yerine satirin boyu kadar pencere verilir: olculdu, 5 kat hizli ve ayni ayrimi yapiyor."""
+    from concurrent.futures import ThreadPoolExecutor
+    from faster_whisper.tokenizer import Tokenizer
+
+    workers = 3 if len(items) >= 3 and physical_cores() >= 4 else 1
+    model = make_model(model_name, workers)
+    tok = Tokenizer(model.hf_tokenizer, model.model.is_multilingual, task="transcribe", language=lang)
+
+    def one(it):
+        feats = model.feature_extractor(load_wav(it["wav"]))
+        n = min(feats.shape[-1], SCORE_MAX_FRAMES)
+        want = min(SCORE_MAX_FRAMES, max(SCORE_MIN_FRAMES, n + SCORE_PAD))
+        enc = model.encode(np.pad(feats[:, :n], ((0, 0), (0, want - n)), constant_values=float(feats.min())))
+        row = []
+        for text in it["texts"]:
+            res = model.model.align(enc, tok.sot_sequence, [tok.encode(" " + text.strip())], n)[0]
+            row.append(round(float(np.sum(np.log(np.maximum(res.text_token_probs, 1e-10)))), 3))
+        print("P 1", flush=True)
+        return row
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return list(ex.map(one, items))
+
+
 def main():
     mode = sys.argv[1]
+    if mode == "score":
+        with open(sys.argv[2], encoding="utf-8") as fh:
+            items = json.load(fh)
+        with open(sys.argv[3], "w", encoding="utf-8") as fh:
+            json.dump({"scores": run_score(items, sys.argv[4], sys.argv[5])}, fh)
+        print("DONE", flush=True)
+        return
     if mode == "refine":
         items = json.load(open(sys.argv[2], encoding="utf-8"))
         windows, lang = run_refine(items, sys.argv[4], sys.argv[5])

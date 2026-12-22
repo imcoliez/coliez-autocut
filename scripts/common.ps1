@@ -298,7 +298,7 @@ function Get-Bad([string]$Kind) {
 # ---------------------------------------------------------------- Hugging Face model önbelleği
 # Kullanıcı klasörünün yolunda ASCII dışı harf varsa (ör. C:\Users\Çağrı) bazı kütüphaneler model dosyasını
 # açamıyor; o durumda modeller ASCII bir klasöre iner ve yolu runtime\hf_home.txt'ye yazılır. Panel (main.js,
-# studio.js, fw_transcribe.py, voice_say.py) o klasörü DOĞRUDAN model önbelleği olarak kullanır (models--* klasörleri
+# studio.js, fw_transcribe.py) o klasörü DOĞRUDAN model önbelleği olarak kullanır (models--* klasörleri
 # onun içinde): bu yüzden indirmede de HF_HUB_CACHE = o klasör (alt "hub" klasörü yok).
 # Kullanıcı HF_HOME / HF_HUB_CACHE'i kendisi ayarladıysa ona dokunulmaz.
 function Test-Ascii([string]$s) { return ($s -notmatch '[^\x00-\x7F]') }
@@ -437,7 +437,7 @@ function Test-WhisperModels([string]$Hub) {
 
 # ---------------------------------------------------------------- disk ön kontrolü (setup-runtime kısmı)
 # Sürücü harfi -> gereken GB: faster-whisper ortamı + uv önbelleği, ffmpeg, konuşma modelleri (~3.5 GB, HF sürücüsünde)
-# ---------------------------------------------------------------- VC++ çalışma zamanı (ctranslate2/onnxruntime (altyazı), llama.cpp, torch için)
+# ---------------------------------------------------------------- VC++ çalışma zamanı (ctranslate2/onnxruntime (altyazı), llama.cpp için)
 # setup-runtime.ps1 ilk iş kurar (altyazı motoru da ister); setup-ai.ps1 tekrar dener.
 # Python'un kendisi: uv'nin istediği arşiv önce kendi yedeğimizden iner, uv onu yerel klasörden kurar (uv kendi içindeki
 # SHA256 ile bir kez daha doğrular). Yedek de olmazsa uv resmi adresinden dener.

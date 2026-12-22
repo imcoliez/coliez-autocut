@@ -14,7 +14,9 @@
   .chcard div{flex:1;min-width:0}
   .chcard b,.chcard small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .chcard small{color:var(--muted)}
+  .chlast:empty{display:none!important}
   .chcard button{width:auto;margin:0}
+  .subview{display:block;width:100%;margin-top:8px;border-radius:6px;background:linear-gradient(160deg,#3a4f35,#6b7a4a 55%,#2d3b2c)}
   .chlist .chcard{cursor:pointer}
   .powersel{width:auto;margin-left:auto;height:22px;padding:0 20px 0 7px;font-size:var(--t-s);background-position:right 6px center}
   .powersel+.badge{margin-left:6px}
@@ -59,11 +61,7 @@
   .mini button{width:auto;flex:1;white-space:nowrap}
   #prog{height:100%;width:0}
   .bar i{display:block;height:100%;width:0}
-  [data-pane=voice] textarea{width:100%;margin-top:6px;box-sizing:border-box;resize:vertical}
-  .vline{display:flex;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid var(--border);font-size:11px;border-bottom-color:var(--line)}
-  .vline span{flex:1}
-  .vline button{width:auto;padding:2px 6px;font-size:10px;margin:0}
-  .vline.warn span{color:var(--warn)}
+  [data-pane=pub] textarea{width:100%;margin-top:6px;box-sizing:border-box;resize:vertical}
   #toast.warn{color:var(--warn)}
   .actions{display:grid;grid-template-columns:1fr 1fr}
   .actions .wide{grid-column:1 / span 2}
@@ -313,11 +311,31 @@
   .trow button{min-height:22px;padding:0 8px;border:1px solid var(--line-2);background:transparent;color:var(--fg);font-size:var(--t-xs)}
   .trow button:hover:not(:disabled){background:var(--surface-2)}
   .trow .tm{color:var(--info)}
-  .vline button{min-height:22px;border:1px solid var(--line-2);background:transparent;color:var(--fg)}
   .chcard{gap:10px;padding:8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
   .chlist .chcard:hover{background:var(--surface-2);border-color:var(--line-2)}
   canvas.thumb{width:100%;height:auto;margin:0;border:2px solid transparent;cursor:move;border-radius:3px}
   canvas.thumb.on{border-color:var(--accent)}
+  .cs-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+  .cs-tile{padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);min-width:0}
+  .cs-tile b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+  .cs-tile span,.cs-tile small,.cs-last span,.cs-last small,.cs-foot small{display:block;color:var(--muted);font-size:11px}
+  .cs-last{display:flex;gap:10px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+  .cs-last img{width:112px;height:63px;object-fit:cover;border-radius:4px;flex:none}
+  .cs-last div{min-width:0;flex:1}
+  .cs-last b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px}
+  .cs-bars h4{margin:12px 0 4px;font-size:12px}
+  .cs-row{display:grid;grid-template-columns:1fr auto;gap:1px 8px;font-size:11px;margin-bottom:5px}
+  .cs-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cs-row b{font-variant-numeric:tabular-nums}
+  .cs-row div{grid-column:1/3;height:4px;background:var(--hover);border-radius:2px}
+  .cs-row i{display:block;height:4px;background:var(--accent);border-radius:2px}
+  .cs-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+  .cs-foot button{width:auto;margin:0}
+  .logos{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:4px 0}
+  .logos:empty,#th_suggest:empty{display:none}
+  .logos button{height:44px;margin:0;padding:4px;min-width:0;overflow:hidden;font-size:10px;border:1px solid transparent}
+  .logos button.on{border-color:var(--accent)}
+  .logos img{max-width:100%;max-height:100%;display:block;margin:auto}
   .seg{display:flex;gap:0;overflow:hidden;height:30px;margin:0 0 12px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--bg)}
   .seg button{height:100%;margin:0;border:0;border-left:1px solid var(--line-2);border-radius:0;background:none;color:var(--muted);font-weight:500}
   .seg button:first-child{border-left:0}
@@ -391,16 +409,19 @@
 <script defer src="js/tools.js"></script>
 <script defer src="js/shortcover.js"></script>
 <script defer src="js/covertext.js"></script>
+<script defer src="js/subcheck.js"></script>
+<script defer src="js/moments.js"></script>
 <script defer src="js/viral.js"></script>
 <script defer src="js/logo-finder.js"></script>
 <script defer src="js/thumb.js"></script>
 <script defer src="js/studio-core.js"></script>
 <script defer src="js/studio.js"></script>
-<script defer src="js/intro.js"></script>
-<script defer src="js/fullstory.js"></script>
+<script defer src="js/chstats.js"></script>
+<script defer src="js/subpanel.js"></script>
+<script defer src="js/calls.js"></script>
 <script defer src="js/meta.js"></script>
 <script defer src="js/allinone.js"></script>
-<script defer src="js/voicegate.js"></script>
+<script defer src="js/cleanup.js"></script>
 <script defer src="js/diag.js"></script>
 <script defer src="js/credits.js"></script>
 </head>
@@ -415,7 +436,6 @@
     <button class="tab" data-tab="cut">Kes</button>
     <button class="tab" data-tab="subs">Altyazı</button>
     <button class="tab" data-tab="shorts">Shorts · Kapak</button>
-    <button class="tab" data-tab="voice">Ses · Hikâye</button>
     <button class="tab" data-tab="pub">Kanal · Yayın</button>
     <button class="tab" data-tab="tools">Araçlar</button>
     <button class="tab" data-tab="set">Ayarlar</button>
@@ -440,15 +460,7 @@
         <label class="chk"><input id="all_teasersub" type="checkbox" checked> Fragmana altyazı (Altyazı sekmesindeki stille)</label>
         <label class="chk"><input id="all_teaserflash" type="checkbox" checked> Fragmandan sonra beyaz flaş</label>
       </div>
-      <div class="grp">Anlatım</div>
-      <label class="stepx"><input id="all_story" type="checkbox"><span><b>Giriş hikâyesi</b><small>Başa konan komik anların üstüne senin sesinle kısa hikâye okunur (sesini öğrettiysen). Açıksa fragman bunun içinde yapılır.</small></span></label>
-      <div id="all_storyopts" class="subopts">
-        <div class="row"><label>Kapsam</label><select id="all_storymode"><option value="intro" selected>Sadece giriş</option><option value="full">Giriş + tüm video (tam anlatım)</option></select></div>
-        <div class="hint" id="all_storyfullhint" style="display:none">Tüm video baştan sona senin sesinle anlatılır; komik anlarda anlatım susar, an olduğu gibi izletilir. 30 dakikalık videoda yazma + seslendirme uzun sürer (ekran kartına göre 1-3 saat).</div>
-        <div class="row"><label>Giriş süresi</label><select id="all_storylen"><option value="30">30 sn</option><option value="40" selected>40 sn</option><option value="50">50 sn</option><option value="60">60 sn</option></select></div>
-        <div class="row"><label>Çağrı</label><select id="all_storycta"><option value="az" selected>Tek çağrı</option><option value="normal">Bir iki çağrı</option><option value="kapali">Çağrı yok</option></select></div>
-        <label class="chk"><input id="all_storysub" type="checkbox" checked> Çağrı anında abone paneli (Kanal · Yayın sekmesindeki ad ve resimle)</label>
-      </div>
+      <label class="stepx"><input id="all_calls" type="checkbox" checked><span><b>Konuşmadaki abone çağrıları</b><small>Videoda "abone olun", "beğenin" ya da "yorumlara yazın" dediğin anda abone paneli çıkar</small></span></label>
       <div class="grp">Çıktılar</div>
       <label class="stepx"><input id="all_srt" type="checkbox" checked><span><b>Tam altyazıyı dosyaya kaydet</b><small>Coliez Studio klasörüne SRT + zaman damgalı metin (YouTube'a yüklenebilir)</small></span></label>
       <label class="stepx"><input id="all_tlsubs" type="checkbox"><span><b>Altyazıyı videoya yerleştir</b><small>Tüm videoya; uzun videoda genelde kapalı kalır</small></span></label>
@@ -468,7 +480,6 @@
       <button class="tile" data-go="cut"><b>Sadece kes</b><small>Analiz + kesim</small></button>
       <button class="tile" data-go="subs"><b>Altyazı · Sansür</b><small>Kontrol ekranı, sözlük, sansür</small></button>
       <button class="tile" data-go="shorts"><b>Shorts · Kapak</b><small>Viral anlar, kapak yapıcı</small></button>
-      <button class="tile" data-go="voice"><b>Ses · Hikâye</b><small>Sesimi öğren, hikâye, metni sese</small></button>
       <button class="tile" data-go="pub"><b>Kanal · Yayın</b><small>Kanal, başlık, açıklama, abone paneli</small></button>
       <button class="tile" data-go="tools"><b>Araçlar</b><small>Zoom, kamera, geçiş, efektler</small></button>
     </div>
@@ -582,6 +593,7 @@
       <div class="row"><label>Dil</label>
         <select id="sublang"><option value="tr" selected>Türkçe</option><option value="en">English</option><option value="auto">Otomatik</option></select></div>
       <button id="subonly" class="sec">Sadece altyazı üret (seçili kaynak, kesmeden)</button>
+      <label class="chk"><input id="subai" type="checkbox" checked> Altyazıyı yapay zekâ denetlesin <small>(yanlış duyulan kelimeleri düzeltir; internetsiz, ücretsiz)</small></label>
       <label class="chk"><input id="subedit" type="checkbox" checked> Eklemeden önce altyazıyı kontrol edeyim <small>(emin olunamayan kelimeler sarı)</small></label>
       <button id="subsrt" class="sec">SRT dosyasından altyazı ekle</button>
       <button id="subexport" class="sec">Altyazıyı dışarı çıkar (başlık / açıklama yazdırmak için)</button>
@@ -674,11 +686,12 @@
       <div id="vr_stat" class="jobstat"></div>
       <div id="vr_covers" class="thumbs vthumbs"></div>
       <div id="vr_cedit" style="display:none">
-        <div class="hint">Shorts kapakları: birine tıkla, yazıyı değiştir, kapağın üstünde sürükleyerek yerini ayarla, başka kare seç. Her değişiklik dosyaya anında kaydedilir.</div>
+        <div class="hint">Shorts kapakları: birine tıkla, yazıyı değiştir, yazıyı ya da logoyu sürükleyerek yerini ayarla, başka kare seç. Her değişiklik dosyaya anında kaydedilir.</div>
         <input id="vr_cl1" type="text" placeholder="1. satır (beyaz)">
         <input id="vr_cl2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
         <div id="vr_calts" class="mini" style="display:none" title="Yerel modelin yazdığı diğer seçenekler"></div>
         <div class="row"><label>Yazı boyutu</label><input id="vr_csize" type="range" min="50" max="160" step="5" value="100"></div>
+        <div class="row"><label class="chk" style="flex:1"><input id="vr_clogo" type="checkbox" checked> Oyun logosu</label><input id="vr_clogosize" type="range" min="40" max="200" step="5" value="100" title="Logo boyutu (%)"></div>
         <div class="mini"><button id="vr_cprev" class="sec">Önceki kare</button><button id="vr_cnext" class="sec">Sonraki kare</button><button id="vr_creset" class="sec">Yazı yerini sıfırla</button></div>
       </div>
       <button id="vr_cload" class="sec" title="Daha önce çıkarılmış (Hepsini yap dahil) Shorts kapaklarını açıp yazısını değiştir">Shorts kapaklarını aç ve düzenle</button>
@@ -755,14 +768,16 @@
     <details class="tool shbox" id="tl_th" open><summary>Kapak yapıcı (1280x720)</summary>
       <div class="hint">Altyazıyı okuyup videonun en heyecanlı anlarından kare alır, oyunun logosunu internetten bulur, kapak yazısını kendisi yazar ve kapak önerir. Ayarlar bütün kapaklara anında uygulanır ve hatırlanır.</div>
       <div class="row"><label>Oyun <small>(boşsa kendisi bulur)</small></label><input id="th_game" type="text" placeholder="ör. Minecraft" style="width:140px"></div>
+      <div id="th_suggest" class="mini"></div>
       <div class="row"><label>Kaç öneri</label><select id="th_n"><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option></select></div>
       <div class="row"><label>Logo: <b id="th_logo">aranmadı</b></label></div>
+      <div id="th_logos" class="logos"></div>
       <div class="row"><button id="th_logonext" class="sec tiny" title="Bulunan diğer logolara ve yazı logosuna geçer">Başka logo</button><button id="th_logoretry" class="sec tiny" title="İnternette yeniden arar">Yeniden ara</button><button id="th_logopick" class="sec tiny">Dosyadan seç</button></div>
       <button id="th_go" class="go">Kapak önerileri yap</button>
       <div id="th_list" class="thumbs"></div>
       <div id="th_edit" style="display:none">
         <div class="hint">Beğendiğin kapağa tıkla; yazıyı değiştir, düzeni çevir, kaydet.</div>
-        <div class="hint">Yazıyı ya da logoyu kapağın üstünde sürükleyerek yerini değiştir.</div>
+        <div class="hint">Yazıyı, logoyu ya da bölüm numarasını kapağın üstünde sürükleyerek yerini değiştir.</div>
         <input id="th_l1" type="text" placeholder="1. satır (beyaz)">
         <input id="th_l2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
         <div id="th_alts" class="mini" style="display:none" title="Yerel modelin yazdığı diğer seçenekler"></div>
@@ -789,8 +804,16 @@
         <div class="row"><label>Kontrast</label><input id="th_contrast" type="range" min="60" max="170" step="5" value="110"><span id="th_contrast_v" class="val"></span></div>
         <div class="row"><label>Renk doygunluğu</label><input id="th_sat" type="range" min="0" max="200" step="5" value="125"><span id="th_sat_v" class="val"></span></div>
         <div class="row"><label>Yakınlaştırma</label><input id="th_zoom" type="range" min="100" max="170" step="5" value="100"><span id="th_zoom_v" class="val"></span></div>
-        <div class="row"><label>Kenar karartma</label><input id="th_vigs" type="range" min="0" max="100" step="5" value="60"><span id="th_vigs_v" class="val"></span></div>
+        <div class="row"><label>Kenar karartma</label><input id="th_vigs" type="range" min="0" max="100" step="5" value="35"><span id="th_vigs_v" class="val"></span></div>
         <div class="row"><label>Renk tonu</label><input id="th_tint" type="range" min="-50" max="50" step="5" value="0" title="Sola soğuk (mavi), sağa sıcak (turuncu)"><span id="th_tint_v" class="val"></span></div>
+      </details>
+      <details class="sub"><summary>Bölüm numarası (#1, #2)</summary>
+        <label class="chk"><input id="th_ep" type="checkbox"> Kapağın köşesine bölüm numarası koy</label>
+        <div class="row"><label>Numara <small>(0 = kendisi bulur)</small></label><input id="th_epno" type="number" min="0" max="9999" value="0" style="width:60px"></div>
+        <div class="row"><label>Başındaki yazı</label><input id="th_eppre" type="text" maxlength="12" value="#" style="width:90px" title="ör. # ya da BÖLÜM ve bir boşluk"></div>
+        <div class="row"><label>Köşe</label><select id="th_eppos"><option value="auto" selected>Otomatik (boş köşe)</option><option value="lt">Sol üst</option><option value="rt">Sağ üst</option><option value="lb">Sol alt</option><option value="rb">Sağ alt</option></select><input id="th_epcol" type="color" value="#ffd600" class="col" title="Zemin rengi"></div>
+        <div class="row"><label>Boyut</label><input id="th_epsize" type="range" min="50" max="180" step="5" value="100"><span id="th_epsize_v" class="val"></span></div>
+        <div class="hint">Numaranın yerini kapağın üstünde sürükleyerek de değiştirebilirsin.</div>
       </details>
       <details class="sub"><summary>İşaret (daire / ok)</summary>
         <div class="hint">Kapağın üstünde sürükleyerek yerleştir.</div>
@@ -811,54 +834,19 @@
     </details>
   </div>
 
-  <!-- ===== SES VE HIKAYE ===== -->
-  <div class="tabpane" data-pane="voice">
-
-    <details class="tool" open><summary>Sesimi öğren</summary>
-      <div class="hint">Uygulama bağlı kanalının uzun videolarının sesini indirir, yalnızca senin net cümlelerini ayıklar ve sesini öğrenir. İlk sefer birkaç saat sürer, bilgisayar kullanılabilir kalır. İnternete bağlıyken çalışır.</div>
-      <button id="v_learn" class="sec">Sesimi öğren</button>
-      <button id="v_learn_files" class="sec">Kendi kayıtlarımdan öğren</button>
-      <div class="hint">Kanalında video yoksa: bilgisayarındaki kendi kayıtlarını (OBS, oyun videosu, ses kaydı) seç. En az 20 dakikalık kayıt seç; içinden en az 15 dakika net konuşman çıkmalı, iyi sonuç için 1-2 saatlik kayıt seç.</div>
-      <div class="bar"><i id="v_learn_bar"></i></div>
-      <div id="v_learn_stat" class="jobstat"></div>
-      <div id="v_prof" class="hint"></div>
-    </details>
-
-    <details class="tool" open><summary>Giriş hikâyesi</summary>
-      <div class="hint">Videodaki olayları yakalayıp senin tarzında giriş hikâyesi yazar. Tamamen bilgisayarında çalışır.</div>
-      <div class="row"><label>Oyun</label><input id="h_game" type="text" placeholder="Oyunun adı"></div>
-      <div class="row"><label>Başlık</label><input id="h_title" type="text" placeholder="Videonun başlığı (isteğe bağlı)"></div>
-      <div class="row"><label>Süre</label><select id="h_sec"><option value="30">30 sn</option><option value="40" selected>40 sn</option><option value="50">50 sn</option><option value="60">60 sn</option></select></div>
-      <div class="row"><label>Abone / beğeni çağrısı</label><select id="h_cta"><option value="az" selected>Az (tek, doğal)</option><option value="normal">Normal</option><option value="kapali">Kapalı</option></select></div>
-      <button id="h_write" class="sec">Hikâye yazdır</button>
-      <div class="bar"><i id="h_bar"></i></div>
-      <div id="h_stat" class="jobstat"></div>
-      <textarea id="h_text" rows="6" placeholder="Hikâye burada çıkar, istediğin gibi düzenleyebilirsin."></textarea>
-      <button id="h_read" class="sec">Hikâyeyi seslendir</button>
-    </details>
-
-    <details class="tool" open><summary>Metni sese çevir</summary>
-      <div class="hint">Yazdığın metni kendi sesinle okur. Boş satır paragraf arası sayılır. Beğenmediğin cümleyi tek başına yeniden okutabilirsin.</div>
-      <textarea id="v_text" rows="8" placeholder="Okunacak metin"></textarea>
-      <div class="mini"><button id="v_read">Oku</button><button id="v_stop" class="sec">Durdur</button></div>
-      <div class="bar"><i id="v_read_bar"></i></div>
-      <div id="v_read_stat" class="jobstat"></div>
-      <div id="v_lines" class="tlist"></div>
-      <div class="mini"><button id="v_place" class="sec">Timeline'a ekle</button><button id="v_open" class="sec">Klasörü aç</button></div>
-    </details>
-  </div>
-
   <!-- ===== KANAL VE YAYIN ===== -->
   <div class="tabpane" data-pane="pub">
     <details class="tool" open><summary>Kanalım</summary>
-      <div class="hint">Kanal adını yaz ve Bul'a bas, listeden kendi kanalını seç. Bulunamazsa kanal ya da video linkini yapıştır. Ses öğrenme, başlık kalıbı, bölüm numarası ve abone paneli bu kanaldan gelir. Giriş gerekmez, yalnızca herkese açık bilgiler kullanılır. İnternete bağlıyken çalışır.</div>
-      <div id="ch2_card" class="chcard" style="display:none"><img id="ch2_img" alt=""><div><b id="ch2_name"></b><small id="ch2_meta"></small></div><button id="ch2_change" class="sec tiny">Değiştir</button></div>
+      <div class="hint">Kanal adını yaz ve Bul'a bas, listeden kendi kanalını seç. Bulunamazsa kanal ya da video linkini yapıştır. Başlık kalıbı, bölüm numarası ve abone paneli bu kanaldan gelir. Giriş gerekmez, yalnızca herkese açık bilgiler kullanılır. İnternete bağlıyken çalışır.</div>
+      <div id="ch2_card" class="chcard" style="display:none"><img id="ch2_img" alt=""><div><b id="ch2_name"></b><small id="ch2_meta"></small><small id="ch2_last" class="chlast"></small></div><button id="ch2_change" class="sec tiny">Değiştir</button></div>
       <div id="ch2_form">
         <div class="row"><label>Kanal</label><input id="v_channel" type="text" placeholder="Kanal adı, @ad ya da link"></div>
         <button id="ch2_find" class="sec">Bul</button>
         <div id="ch2_list" class="chlist"></div>
       </div>
       <div id="ch2_stat" class="jobstat"></div>
+      <div id="cs_box"></div>
+      <div id="cs_stat" class="jobstat"></div>
     </details>
 
     <details class="tool" open><summary>Başlık ve açıklama</summary>
@@ -867,21 +855,25 @@
       <details><summary>Açıklama şablonu</summary>
         <div class="hint">Kendi şablonunu yapıştır. {ACIKLAMA}, {BOLUMLER}, {ETIKETLER}, {BASLIK} yerlerine yazılır; eski usul "-" satırları da olur (ilk "-" açıklama, BÖLÜMLER altındaki bölümler, ETİKET altındaki etiketler). Sabit kısımlar (sistem, iletişim) aynen kalır.</div>
         <textarea id="m_tpl" rows="8"></textarea>
-        <div class="mini"><button id="m_tplreset" class="sec">Varsayılana dön</button></div>
+        <div class="mini"><button id="m_pc" class="sec">Sistem bilgilerimi ekle</button><button id="m_tplreset" class="sec">Varsayılana dön</button></div>
       </details>
       <div class="mini"><button id="m_go">Oluştur</button></div>
       <div id="m_stat" class="jobstat"></div>
       <div id="m_titles" class="tlist"></div>
       <textarea id="m_desc" rows="10" placeholder="Açıklama"></textarea>
-      <div class="mini"><button id="m_copy" class="sec">Açıklamayı kopyala</button><button id="m_open" class="sec">Klasörü aç</button></div>
+      <div class="mini"><button id="m_copy" class="sec">Açıklamayı kopyala</button></div>
+      <textarea id="m_tags" rows="3" placeholder="Etiketler"></textarea>
+      <div class="mini"><button id="m_tagcopy" class="sec">Etiketleri kopyala</button><button id="m_open" class="sec">Klasörü aç</button></div>
+      <div class="hint">Başlıklar, açıklama, bölümler ve etiketler ayrı metin dosyaları olarak videonun klasörüne de kaydedilir.</div>
     </details>
 
     <details class="tool"><summary>Abone paneli</summary>
-      <div class="hint">Anlatım abone, beğeni ya da yorum istediği anda videonun altından çıkan panel. Ad ve resim kanalından gelir, istersen değiştir. İnternete bağlıyken kanaldan alınır.</div>
+      <div class="hint">Videoda abone, beğeni ya da yorum istediğin her yeri bulur; panel tam o anda alttan çıkar ve ne istediysen ona tıklar. Ad ve resim bağlı kanalından gelir, istersen değiştir.</div>
       <div class="row"><label>Ad</label><input id="s_name" type="text" placeholder="Kanal adı"></div>
       <div class="row"><label>Resim</label><input id="s_avatar" type="text" placeholder="Profil resmi dosyası"></div>
       <div class="row"><label>Ses</label><input id="s_sound" type="checkbox" checked><span class="hint">Hafif tık sesi</span></div>
-      <div class="mini"><button id="s_fetch" class="sec">Kanaldan al</button><button id="s_pick" class="sec">Resim seç</button><button id="s_make">Önizleme</button></div>
+      <div class="mini"><button id="s_pick" class="sec">Resim seç</button><button id="s_make" class="sec">Önizleme</button><button id="s_calls">Videoya ekle</button></div>
+      <canvas id="s_view" class="subview" style="display:none"></canvas>
       <div id="s_stat" class="jobstat"></div>
     </details>
 

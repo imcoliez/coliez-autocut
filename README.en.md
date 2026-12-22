@@ -9,7 +9,7 @@
 <h3 align="center">Turn a raw recording into a YouTube video without leaving Premiere Pro.</h3>
 
 <p align="center">
-  Cuts, subtitles, censoring, Shorts, thumbnails and narration in your own voice, in one panel.<br>
+  Cuts, subtitles, censoring, Shorts, a teaser, thumbnails and a subscribe panel, all in one place.<br>
   Free. No account, no subscription, no API key. Your video never leaves your computer.
 </p>
 
@@ -26,26 +26,104 @@
 
 ---
 
-## What it does
+## Features in detail
 
-Put your video on the timeline, choose the steps you want and press **Do everything**. Each step also works on its own.
+Put your video on the timeline, choose the steps you want and press **Do everything**. Each step also works on its own. The interface is available in English and Turkish and follows Premiere's language.
 
-- **Cuts:** removes silences and, if you want, filler sounds. It recognizes the words first, so quiet words and sentence endings are kept.
-- **Subtitles:** word-timed Turkish and English subtitles in seven styles, with SRT export and a correction dictionary.
-- **Censoring:** lowers the audio only for the swear word and adds a duck sound.
-- **Zoom, fades and teaser:** short zooms on loud moments, a fade at the start and end, and a teaser made from several funny moments.
-- **Shorts:** finds and scores the best moments and exports vertical, subtitled MP4 files with editable covers.
-- **Thumbnails:** picks a sharp frame, finds the game's logo and writes a short text about the moment. Everything can be edited.
-- **Your voice:** trains a local voice model on your own recordings, then reads an intro story, the whole video or any text you type. Story writing and narration are made for Turkish.
-- **Publishing details:** titles, description, chapters and tags that follow your channel's own style and episode numbers.
+### Cutting
+
+<img src="docs/img/panel-cut.png" width="270" align="right" alt="Cut tab">
+
+Finds the parts where nobody speaks and removes them. It recognizes the words first and cuts afterwards, so quiet words and sentence endings are kept.
+
+1. Choose what to analyze: the selected clips or an audio track.
+2. Pick a pace, from calm to fast, or set your own.
+3. Analyze. The parts to be cut are red on the waveform, with the number of cuts and the new length.
+4. Listen to any item in the list, untick what you want to keep, then cut.
+
+You can adjust the threshold, the shortest silence and the margins, find filler sounds and add short audio crossfades. The fast method builds a new sequence and never touches the original.
+
+<br clear="both">
+
+### Subtitles
+
+Word-timed subtitles in Turkish and English, matched to the timing after the cut.
+
+- **Seven styles**, with adjustable color, size, position and line length.
+- **AI proofreading:** after transcription, the AI on your computer reads the whole text and suggests fixes for misheard words. Every suggestion is compared with your actual recording; if it does not match the sound, it is not used. The corrected text is shared by the teaser, Shorts and the subtitle file.
+- **Three outputs:** an animated layer, an editable Premiere caption track or an SRT file.
+- **Review screen:** uncertain words are yellow. Click the time to hear that moment and fix it.
+- **Correction dictionary:** teach a word once and it is fixed in every later video.
+
+### Profanity censoring
+
+Finds swear words by word timing, lowers the original audio only for that word and adds a duck sound. You can check the list first, edit the word lists and use your own sound.
+
+### Teaser
+
+Builds a 15 to 25 second teaser at the start of the video. The AI on your computer reads everything you said, finds the events and scores them side by side: is it gripping, does it make sense on its own, does it have a funny or surprising peak?
+
+- The strongest moment plays first, the rest follow in order.
+- Every piece starts at the beginning of a sentence and includes the punch line and the reaction.
+- The picture moves in slightly on the punch line, with subtitles in your chosen style.
+- The first minute and the ending are never used, so nothing is spoiled.
+
+### YouTube Shorts
+
+<img src="docs/img/panel-shorts.png" width="270" align="right" alt="Shorts and Thumbnail tab">
+
+Uses the same AI selection as the teaser: scores the best moments out of 100, tells you why, and exports vertical MP4 files with subtitles.
+
+- 1 to 15 clips, each 15 to 90 seconds long.
+- Zooms on loud moments, shake, flash and a choice of backgrounds.
+- Title, channel name and closing text.
+- Clearer speech and audio leveled to -14 LUFS.
+- An editable 1080x1920 cover for every clip.
+
+<br clear="both">
+
+### Thumbnails
+
+Picks sharp frames, finds the game's logo and writes a short text about the moment. It recognizes the game by itself; if you type a name, it searches while you type and shows the logos it finds, even if you misspell it. You can put an episode number such as #1 in a corner. Click a suggestion to change the text, font, colors, frame, layout or logo, and drag items on the image. Saved as a 1280x720 PNG or JPG.
+
+### Subscribe panel
+
+Finds the places where you ask viewers to subscribe, like or comment. At that exact moment a panel with your channel's name and picture slides up, and the cursor clicks what you asked for, in the order you asked. It works in Turkish and English. Preview it in the panel, or add it with one button.
+
+### Publishing details
+
+<img src="docs/img/panel-pub.png" width="270" align="right" alt="Channel and Publish tab">
+
+- **Titles** that follow your channel's own style and episode numbers.
+- **Description** from your own template. Only the changing parts are filled in, ending with a question about the video and a request to like and subscribe.
+- **Chapters** with timestamps, about one every minute.
+- **Tags** made from the game's common names and things that really happen in the video.
+- Everything is also saved as separate text files in the video's folder.
+- **Channel statistics:** subscribers, total views, your latest video and Short, the last 10 videos, your most viewed videos and average views by game on one screen.
+
+Type your channel's name and pick it from the list, or paste a channel or video link. There is no sign-in; only public information is read.
+
+<br clear="both">
+
+### Other tools
+
+| Tool | What it does |
+|---|---|
+| **Auto zoom** | Adds short, soft zooms on shots, crashes and shouting |
+| **Fades** | Opens and closes the picture and audio smoothly |
+| **Repeated takes** | Finds sentences you said twice and keeps the last one |
+| **Vertical copy** | Makes a 9:16, 4:5 or 1:1 copy of the sequence |
+| **Camera by speaker** | Shows the camera of whoever is speaking |
+| **Transitions** | Adds a transition to every cut |
+| **Effects library** | Connects your own sounds, videos and images |
+
+### Example output
 
 <p align="center">
   <img src="docs/img/ornek-ciktilar.jpg" alt="Two automatic YouTube thumbnails, a Shorts cover and a subtitled Shorts frame">
 </p>
 
 <p align="center"><sub>Made by Coliez Studio from a Warband recording, with no manual edits.</sub></p>
-
-The interface is available in English and Turkish and follows Premiere's language.
 
 ## Install
 
@@ -59,16 +137,16 @@ If Windows shows "Windows protected your PC", choose *More info > Run anyway*. T
 |---|---|
 | **System** | Windows 10 or 11 (64-bit) |
 | **Premiere Pro** | 2020 (14.0) or later. Tested on 2025 |
-| **Memory** | 8 GB for cuts and subtitles, 16 GB for voice and story |
-| **Graphics card** | AMD (ROCm) and NVIDIA (CUDA) are accelerated. Without one it runs on the CPU, and voice features become much slower |
-| **Disk and download** | Depends on your card. On an RX 7600: 12.8 GB to download, about 26 GB of free space. The installer shows the exact numbers first |
+| **Memory** | 8 GB is enough; 16 GB is recommended for titles, thumbnail text and moment selection |
+| **Graphics card** | AMD, NVIDIA and Intel Arc cards speed things up. Without one it runs on the CPU, more slowly |
+| **Disk and download** | About 8 GB to download and about 9 GB once installed. Keep 15 GB free during setup. |
 
 macOS, Premiere Elements and Premiere Rush are not supported.
 
 ## Privacy and security
 
-- **Your video, voice and text are never sent anywhere.** Speech recognition, the language model and the voice model run on your computer. There is no tracking.
-- **The internet is only used** for installing, checking for updates, public channel information and game logos or summaries. After installation it also works offline.
+- **Your video, voice and text are never sent anywhere.** Speech recognition and the AI run on your computer. There is no tracking.
+- **The internet is only used** for installing, checking for updates, public channel information and game logos. After installation it also works offline.
 - **Updates are signed.** An update with a bad signature, or an older version, is not installed.
 - **Downloads are pinned and verified with SHA256**, and come from this repository's own backup; the official source is only the fallback.
 
@@ -77,7 +155,7 @@ macOS, Premiere Elements and Premiere Rush are not supported.
 Close Premiere and delete these two folders:
 
 - `%APPDATA%\Adobe\CEP\extensions\ColiezAutoCut`
-- `%LOCALAPPDATA%\ColiezAutoCut` (models and your trained voice)
+- `%LOCALAPPDATA%\ColiezAutoCut` (models)
 
 ## License
 

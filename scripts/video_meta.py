@@ -22,13 +22,15 @@ except Exception:
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import story_text  # noqa: E402 - saf yardimcilar (kanal adi -> isim)
+import text_tools  # noqa: E402 - saf yardimcilar (kanal adi -> isim)
 
-MIN_CHAPTER_GAP = 60.0      # iki bolum arasi (YouTube en az 10 sn ister; kisa bolum izleyiciye ise yaramaz)
-CHAPTER_EVERY = 210.0       # yaklasik her 3.5 dakikada bir bolum
-MIN_CHAPTERS, MAX_CHAPTERS = 3, 20
+MIN_CHAPTER_GAP = 25.0      # iki bolum arasi (YouTube en az 10 sn ister; kisa bolum izleyiciye ise yaramaz)
+CHAPTER_EVERY = 60.0        # yaklasik dakikada bir bolum (kullanici: 'daha fazla bolum')
+MIN_CHAPTERS, MAX_CHAPTERS = 3, 60
 CHAPTER_MAX_CHARS = 40
 TITLE_MAX = 100
+DESC_MAX = 900
+QUESTION_MAX = 120
 TITLE_OPTIONS = 5
 TAGS_MAX_CHARS = 480        # YouTube etiket kutusu siniri 500
 TEMP = 0.7
@@ -172,9 +174,29 @@ def apply_episode(title, ep):
     return (title.rstrip() + ' ' + tag).strip()
 
 
+def shouts(titles):
+    """Kanal basliklarini buyuk harfle mi yaziyor (parantez ici sayilmaz)?"""
+    main = [re.sub(r'\([^)]*\)', '', t) for t in titles]
+    big = [t for t in main if sum(c.isupper() for c in t) > 0.7 * max(1, sum(c.isalpha() for c in t))]
+    return bool(main) and len(big) * 2 >= len(main)
+
+
+def shout(title, game):
+    """Basligi buyut; parantez ici ve oyun adinin ozgun harfleri korunur (Warband -> WARBAND, Minecraft -> MINECRAFT)."""
+    parts = re.split(r'(\([^)]*\))', title)
+    out = []
+    for p in parts:
+        if p.startswith('('):
+            out.append(p)
+            continue
+        chunks = re.split('(%s)' % re.escape(game), p, flags=re.I) if game else [p]
+        out.append(''.join(c.upper() if game and c.lower() == game.lower() else upper_tr(c) for c in chunks))
+    return ''.join(out)
+
+
 def clean_line(s, limit):
     """Bosluk/emoji temizligi; sinira sigmazsa kelimenin ortasindan degil, son tam kelimeden keser."""
-    s = EMOJI_RE.sub('', str(s or ''))
+    s = re.sub(r'[*_`]', '', EMOJI_RE.sub('', str(s or '')))  # model bazen "WAR_BAND" / **kalin** yazar
     s = re.sub(r'\s+', ' ', s).strip().strip('"“”\'')
     if len(s) <= limit:
         return s
@@ -197,15 +219,22 @@ def pick_chapters(events, duration):
     """Olaylardan bolum zamanlari: komik/dramatik oncelikli, aralari en az MIN_CHAPTER_GAP, ilki 0:00 (Giris)."""
     want = int(max(MIN_CHAPTERS, min(MAX_CHAPTERS, duration / CHAPTER_EVERY)))
     rank = {'komik': 3, 'dramatik': 3, 'aksiyon': 2, 'normal': 1}
-    cands = sorted(events, key=lambda e: (-rank.get(e.get('tur'), 1), e['t']))
+    # once her zaman dilimine en ilginc olay (bolumler videoya yayilsin, bir yere yigilmasin), sonra kalanlar
+    slot, seen = duration / want, {}
+    order = sorted(events, key=lambda e: (-rank.get(e.get('tur'), 1), e['t']))
+    for e in order:
+        seen.setdefault(int(e['t'] / slot), e)
+    first = [e for e in order if seen.get(int(e['t'] / slot)) is e]
+    cands = first + [e for e in order if seen.get(int(e['t'] / slot)) is not e]
     chosen = [{'t': 0.0, 'olay': 'Giriş'}]
     for e in cands:
         if len(chosen) >= want:
             break
         if e['t'] < MIN_CHAPTER_GAP or e['t'] > duration - 15:
             continue
-        if all(abs(e['t'] - c['t']) >= MIN_CHAPTER_GAP for c in chosen):
-            chosen.append({'t': max(0.0, e['t'] - 3.0), 'olay': e['olay']})
+        at = max(0.0, e['t'] - 3.0)
+        if all(abs(at - c['t']) >= MIN_CHAPTER_GAP for c in chosen):
+            chosen.append({'t': at, 'olay': e['olay']})
     return sorted(chosen, key=lambda c: c['t'])
 
 
@@ -220,14 +249,62 @@ def chapter_text(ch):
     return '\n'.join('%s %s' % (mmss(c['t']), c['ad']) for c in ch)
 
 
-def tag_text(hashtags, tags):
+# Videoda gecmese de dogru olan arama sozcukleri
+TAG_COMMON = {'türkçe', 'oynanış', 'gameplay', 'komik', 'anlar', 'oyun', 'video', 'bölüm', 'seri', 'serisi', 'oynuyoruz', 've', 'ile', 'en'}
+
+
+def plain(s):
+    """Etiket yazimi: kucuk harf, noktalama yok, '&' -> 'and' ('Mount & Blade: Warband' -> 'mount and blade warband')."""
+    s = low_tr(clean_line(s, 60)).replace('&', ' and ').replace("'", ' ').replace('’', ' ')
+    return ' '.join(re.sub(r'[^0-9a-zçğıöşüâîû ]+', ' ', s).split())
+
+
+def seen_in(word, evidence):
+    """Sozcuk videoda geciyor mu (Turkce ekler icin kok karsilastirilir: 'haydutlar' ~ 'haydut')?"""
+    root = word[:max(4, len(word) - 3)] if len(word) > 4 else word
+    return word in evidence or (len(word) >= 4 and any(e.startswith(root) or (len(e) >= 4 and word.startswith(e)) for e in evidence))
+
+
+def make_tags(raw, game, aliases, evidence_text, channel, ep=None):
+    """Etiketler: once oyunun aranan adlari, sonra yalnizca videoda GERCEKTEN gecen seyler (model 'pvp' gibi uyduruyor), kanal."""
+    full, names = plain(game), []
+    for n in [plain(x) for x in aliases] + [full]:
+        if len(n) >= 3 and n not in names:
+            names.append(n)
+    names = ([full] if full else []) + [n for n in names if n != full][:3]
+    short = min((n for n in names if len(n) >= 4), key=len, default=full)
+    out = list(names)
+    out += ['%s türkçe' % short, '%s oynanış' % short, '%s gameplay' % short]
+    if ep:
+        out.append('%s bölüm %d' % (short, ep['siradaki']))
+    evidence = set(plain_words(evidence_text))
+    game_words = {w for n in names for w in n.split()}
+    for t in raw:
+        words = [w for w in plain(t).split() if w not in game_words]
+        real = [w for w in words if w not in TAG_COMMON]
+        if real and len(words) <= 5 and all(seen_in(w, evidence) or w.isdigit() for w in real):
+            out.append(' '.join([short] + words) if len(words) < 3 else ' '.join(words))
+    out.append(plain(text_tools.creator_name(channel)))
+    return [t for i, t in enumerate(out) if t and t not in out[:i]]
+
+
+def plain_words(text):
+    return re.findall(r'[0-9a-zçğıöşüâîû]+', low_tr(text))
+
+
+def tag_line(tags):
+    """YouTube etiket kutusuna yapistirilacak virgullu satir (sinira sigdigi kadar)."""
     out, n = [], 0
     for t in tags:
         if n + len(t) + 2 > TAGS_MAX_CHARS:
             break
         out.append(t)
         n += len(t) + 2
-    return (' '.join(hashtags) + '\n' + ', '.join(out)).strip()
+    return ', '.join(out)
+
+
+def tag_text(hashtags, tags):
+    return (' '.join(hashtags) + '\n' + tag_line(tags)).strip()
 
 
 def fill_template(tpl, first_line, chapters, tags_block, title=''):
@@ -236,7 +313,7 @@ def fill_template(tpl, first_line, chapters, tags_block, title=''):
     tpl = tpl or DEFAULT_TEMPLATE
     if '{' in tpl:
         # tek geciste: baslik/aciklama icinde '{BOLUMLER}' gibi yazi gecse de yeniden degistirilmez
-        return story_text.fill(tpl, {'ACIKLAMA': first_line, 'BOLUMLER': chapters, 'ETIKETLER': tags_block,
+        return text_tools.fill(tpl, {'ACIKLAMA': first_line, 'BOLUMLER': chapters, 'ETIKETLER': tags_block,
                                      'BASLIK': title})
     lines, out, section = tpl.split('\n'), [], 'ilk'
     for ln in lines:
@@ -270,12 +347,13 @@ Kanalın son video başlıkları (kalıbı buradan öğren: büyük harf kullan�
 {TITLES}
 
 {COVER}Şunları yaz:
-1) "basliklar": {N} farklı başlık. Kanalın kalıbına birebir uy. Videonun EN ilginç olayından yola çık, olmayan şey vaat etme. En fazla 90 karakter.{EPISODE}
-2) "aciklama": tek-iki cümle. "{FIRST}" diye başla ve videoda olanı süssüz, düz anlat (abartı, "efsane", "inanılmaz" yok).
+1) "basliklar": {N} farklı başlık. Kanalın kalıbına birebir uy (oyun adının yeri, parantez, ünlem) ama NORMAL yazımla yaz, tamamı büyük harf YAZMA (büyütmeyi biz yapacağız). Gerçek, doğru yazılmış Türkçe kelimeler kullan; çekimli bir fiille biten net bir olay anlat ("köyü yağmaladık", "polisten kaçtık"). Videonun EN ilginç olayından yola çık, olmayan şey vaat etme. En fazla 90 karakter.{EPISODE}
+2) "aciklama": 4-5 cümle. "{FIRST}" diye başla; videoda olanları baştan sona sırasıyla, süssüz ve düz anlat, somut olayları söyle (abartı, "efsane", "inanılmaz", "bu videoda bulabilirsiniz" yok; beğeni/abone isteme, onu biz ekleriz).
 3) "bolumler": aşağıdaki HER zaman için (zamanı aynen yaz) kısa bölüm adı: 2-4 kelime, en fazla 30 harf, isim gibi düz başlık (ör. "Araba Patlıyor", "Son Çatışma"), cümle değil, başında oyun adı OLMASIN, ilk bölüm "Giriş":
 {CHAPTERS}
-4) "etiketler": 12-18 arama etiketi (küçük harf, oyun adı, olaylar, tür; kanal adı da olsun).
-5) "hashtagler": 3 hashtag (# ile, boşluksuz).
+4) "etiketler": 18 arama etiketi. Bu videoyu arayan birinin YouTube'a yazacağı 1-3 kelimelik aramalar; yalnızca yukarıdaki olaylarda GEÇEN kişi, yer, eşya ve olaylardan ("haydut kampı", "kale kuşatması"). Videoda olmayan şey, genel tür adı ("rpg", "pvp") ve oyun adı YAZMA (oyun adını biz ekleriz).
+5) "soru": izleyiciye yorumlarda cevaplaması için videodaki en dikkat çekici olayla ilgili TEK kısa soru; "sen" diye seslen, soru işaretiyle bitir (ör. "Sen olsan o kaleye tek başına girer miydin?").
+6) "hashtagler": 3 hashtag (# ile, boşluksuz): oyun ve videodaki ana olay.
 Emoji, küfür, argo YOK. Sadece JSON döndür."""
 
 META_SCHEMA = {
@@ -283,35 +361,107 @@ META_SCHEMA = {
     'properties': {
         'basliklar': {'type': 'array', 'items': {'type': 'string'}},
         'aciklama': {'type': 'string'},
+        'soru': {'type': 'string'},
         'bolumler': {'type': 'array', 'items': {'type': 'object', 'properties': {'zaman': {'type': 'string'}, 'ad': {'type': 'string'}},
                                                  'required': ['zaman', 'ad']}},
         'etiketler': {'type': 'array', 'items': {'type': 'string'}},
         'hashtagler': {'type': 'array', 'items': {'type': 'string'}},
     },
-    'required': ['basliklar', 'aciklama', 'bolumler', 'etiketler', 'hashtagler'],
+    'required': ['basliklar', 'aciklama', 'soru', 'bolumler', 'etiketler', 'hashtagler'],
 }
+
+
+SPELL_PROMPT = """Aşağıdaki satırlarda yalnızca YAZIM hatalarını düzelt: eksik ya da yanlış harf ("Haydut Saldısı" -> "Haydut Saldırısı"), eksik Türkçe harf ("turkçe" -> "türkçe"), bozuk ek ("Kafa Ok Atışı" -> "Kafaya Ok Atışı"). Kelime değiştirme, anlamı ve büyük/küçük harfi koru; yalnızca DÜZELTTİĞİN satırları döndür, doğru satırları yazma (hepsi doğruysa liste boş). İngilizce kelimelere ve oyun adlarına dokunma.
+{LINES}
+JSON döndür: {"satirlar":[{"no":1,"metin":"..."}]}"""
+
+SPELL_SCHEMA = {'type': 'object', 'required': ['satirlar'], 'properties': {'satirlar': {'type': 'array', 'items': {
+    'type': 'object', 'required': ['no', 'metin'], 'properties': {'no': {'type': 'integer'}, 'metin': {'type': 'string'}}}}}}
+
+
+def near(a, b):
+    """Duzeltme gercekten kucuk bir yazim duzeltmesi mi (ayni kelime sayisi, her kelimede en fazla 3 harf, bas harf ayni)."""
+    from text_tools import lev
+    x, y = a.split(), b.split()
+    fold = lambda w: low_tr(w).translate(str.maketrans('çğıöşü', 'cgiosu'))  # noqa: E731
+    return bool(x) and len(x) == len(y) and all(fold(p)[:1] == fold(q)[:1] and lev(low_tr(p), low_tr(q)) <= 3 for p, q in zip(x, y))
+
+
+def spell_check(llm, raw):
+    """Model ciktisindaki baslik, bolum ve etiketlerde yazim denetimi. Cevap bozuksa ya da cok degismisse eski hali kalir."""
+    try:
+        d = json.loads(raw)
+        cells = [(d['basliklar'], i) for i in range(len(d['basliklar']))] + [(c, 'ad') for c in d['bolumler']] \
+            + [(d['etiketler'], i) for i in range(len(d['etiketler']))] + [(d, 'soru')] * bool(d.get('soru'))
+        lines = '\n'.join('%d) %s' % (n, box[k]) for n, (box, k) in enumerate(cells, 1))
+        got = json.loads(llm.chat(text_tools.fill(SPELL_PROMPT, {'LINES': lines}), 0.0, 1800, SPELL_SCHEMA, repeat=1.0))
+        for r in got['satirlar']:
+            n, new = int(r['no']) - 1, str(r['metin']).strip()
+            if 0 <= n < len(cells) and near(str(cells[n][0][cells[n][1]]), new):
+                cells[n][0][cells[n][1]] = new
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return raw
+    return json.dumps(d, ensure_ascii=False)
 
 
 def first_line_start(channel, game):
     """'Ben Coliez! GTA 5'te' ; kanal bagli degilse yalnizca 'GTA 5'te'. Kanal adi 'Ben Coliez!' de gelse cift olmaz."""
-    name = story_text.creator_name(channel)
+    name = text_tools.creator_name(channel)
     place = locative(game or 'oyun')
     return 'Ben %s! %s' % (name, place) if name else place
 
 
-def build(raw, chosen, a, ep, titles):
+VERB_END = re.compile(r'(?:[dt][ıiuü](?:k|m|n|lar|ler)?|yor(?:uz|um|lar)?|m[ıiuü]ş(?:[ıiuü]z)?|[ae]ca[kğ](?:[ıi]z)?|[ae]ce[kğ](?:[ıi]z)?|[ıiuüae]r(?:[ıiuü]z)?|m[ae]z)$')
+
+
+ASK_COMMENT = ('Yorumlara yaz.', 'Cevabını yorumlarda bekliyorum.', 'Yorumlarda buluşalım.')
+ASK_LIKE = ('Videoyu beğendiysen beğenmeyi unutma, kanala çok destek oluyor.', 'Bir beğeni bırakırsan video daha çok kişiye ulaşır.',
+            'Hoşuna gittiyse beğenini esirgeme, devamı için bana güç veriyor.')
+ASK_SUB = ('Yeni videoları kaçırmamak için abone olup bildirimleri açabilirsin.', 'Devamı gelecek, abone olursan kaçırmazsın.',
+           'Henüz abone değilsen abone ol, sıradaki videoda görüşelim.')
+
+
+def call_text(question, seed):
+    """Aciklamanin sonundaki yorum / begeni / abone istegi: her videoda farkli cumle, soru videodan gelir."""
+    n = sum(ord(c) * (i + 1) for i, c in enumerate(seed))
+    pick = lambda opts, k: opts[(n // k) % len(opts)]  # noqa: E731
+    q = clean_line(question, QUESTION_MAX)
+    first = (q + ' ' + pick(ASK_COMMENT, 1)) if q.endswith('?') else 'Videodaki en iyi an sence hangisiydi? ' + pick(ASK_COMMENT, 1)
+    return first + '\n' + pick(ASK_LIKE, 3) + ' ' + pick(ASK_SUB, 9)
+
+
+def title_core(t, game=''):
+    """Basligin olay kismi: parantez, bolum numarasi ve oyun adi olmadan."""
+    s = re.sub(r'\([^)]*\)|#\s?\d+|[!?.]', ' ', low_tr(t))
+    s = re.sub(re.escape(low_tr(game)) + r"['’]?\w*", ' ', s) if game else s
+    return ' '.join(s.split())
+
+
+def rank_titles(tl, game=''):
+    """Tam cumle olan (cekimli fiille biten) ve ayni olayi tekrar etmeyen basliklar one gelir."""
+    seen, good, rest = set(), [], []
+    for t in tl:
+        core = title_core(t, game)
+        ok = core not in seen and bool(VERB_END.search(core))
+        seen.add(core)
+        (good if ok else rest).append(t)
+    return good + rest
+
+
+def build(raw, chosen, a, ep, titles, evidence=''):
     """Model ciktisini kurallara gore toparla."""
     try:
         d = json.loads(raw)
     except ValueError:
         d = {}
     start = first_line_start(a.channel, a.game)
-    desc = clean_line(d.get('aciklama', ''), 400)
+    desc = clean_line(d.get('aciklama', ''), DESC_MAX)
     if not desc.startswith(start):
         rest = re.sub(r'^Ben [^!]*!\s*', '', desc).strip()
         if rest.startswith(start):  # isimsiz baslangic: model zaten "GTA 5'te ..." diye baslamis
             rest = rest[len(start):].strip()
         desc = start + ' ' + rest
+    desc = desc.strip() + '\n\n' + call_text(d.get('soru', ''), desc)
     raw_ch = [x for x in d.get('bolumler', []) if isinstance(x, dict)]
     by_time = {to_sec(x.get('zaman')): clean_line(x.get('ad', ''), CHAPTER_MAX_CHARS) for x in raw_ch}
     names = [by_time.get(int(c['t'])) or (clean_line(raw_ch[i].get('ad', ''), CHAPTER_MAX_CHARS) if i < len(raw_ch) else '')
@@ -324,20 +474,21 @@ def build(raw, chosen, a, ep, titles):
             nm = nm[len(a.game):].strip(' :-') or nm
         chapters.append({'t': round(c['t'], 1), 'ad': 'Giriş' if i == 0 else nm[:1].upper() + nm[1:]})
     tl = []
+    big = shouts(titles)
     for t in d.get('basliklar', []):
+        t = clean_line(t, TITLE_MAX)
+        t = shout(t, a.game) if big else t
         t = clean_line(apply_episode(clean_line(t, TITLE_MAX), ep), TITLE_MAX)
         if t and t not in tl and t not in titles:
             tl.append(t)
-    tags = []
-    for t in list(d.get('etiketler', [])) + [low_tr(a.game), low_tr(story_text.creator_name(a.channel))]:
-        t = clean_line(low_tr(t).lstrip('#'), 60)
-        if t and t not in tags:
-            tags.append(t)
+    aliases = [x for x in str(getattr(a, 'aliases', '') or '').split('|') if x.strip()]
+    tags = make_tags(d.get('etiketler', []), a.game, aliases, evidence, a.channel, ep)
     hashtags = []
     for h in d.get('hashtagler', []) + ['#' + re.sub(r'\s+', '', a.game)]:
         h = '#' + re.sub(r'[^0-9A-Za-zÇĞİÖŞÜçğıöşü]', '', str(h))
         if len(h) > 2 and h.lower() not in [x.lower() for x in hashtags]:
             hashtags.append(h)
+    tl = rank_titles(tl, a.game)
     fixed = series_title(titles, ep, a.game)
     if fixed:
         tl = [fixed] + [t for t in tl if t != fixed]
@@ -350,19 +501,19 @@ def progress(**kw):
 
 
 def main():
-    import story_text as st
-    import story_write as sw
+    import text_tools as st
+    import llm as sw
     ap = argparse.ArgumentParser()
     for k in ('transcript', 'out', 'llama', 'model'):
         ap.add_argument('--' + k, required=True)
     ap.add_argument('--game', default='oyun')
     ap.add_argument('--channel', default='')
+    ap.add_argument('--aliases', default='', help='oyunun kisa adlari, | ile ayrilmis')
     ap.add_argument('--titles', default='')
     ap.add_argument('--template', default='')
     ap.add_argument('--cover', default='')
     ap.add_argument('--source', default='', help='kayit dosyasinin adi (bolum numarasi ve seri ipucu)')
     ap.add_argument('--episode', type=int, default=0, help='elle bolum numarasi (0 = otomatik)')
-    ap.add_argument('--events', default='', help='hikayenin cikardigi olaylar (yeniden cikarmamak icin)')
     ap.add_argument('--gpu-layers', type=int, default=-1)
     a = ap.parse_args()
     t0 = time.time()
@@ -385,23 +536,22 @@ def main():
     progress(asama='model_yukleniyor')
     llm = sw.Llm(a.llama, a.model, a.gpu_layers)
     try:
-        if a.events and os.path.exists(a.events):
-            events = json.load(open(a.events, encoding='utf-8'))
-            events = events.get('olaylar', events) if isinstance(events, dict) else events
-        else:
-            events = sw.extract_events(llm, st.timeline(segs), a.game, '', story_text.creator_name(a.channel))
+        events = sw.extract_events(llm, st.timeline(segs), a.game, '', text_tools.creator_name(a.channel))
         chosen = pick_chapters(events, duration)
-        evs = '\n'.join('%s: %s' % (mmss(e['t']), e['olay']) for e in events[:60]) or '-'
-        name = story_text.creator_name(a.channel)
-        prompt = story_text.fill(META_PROMPT, {
+        evs = '\n'.join('%s: %s' % (mmss(e['t']), e['olay']) for e in text_tools.key_events(events, 60)) or '-'
+        name = text_tools.creator_name(a.channel)
+        prompt = text_tools.fill(META_PROMPT, {
             'CHANNEL': (' "%s"' % name) if name else '', 'GAME': a.game, 'EVENTS': evs,
             'TITLES': '\n'.join(titles[:15]) or '(yok: sade ve net yaz)',
             'COVER': ('Kapak yazısı: "%s" (başlık bununla aynı olaydan olsun).\n' % a.cover) if a.cover else '',
-            'N': TITLE_OPTIONS + 2, 'FIRST': first_line_start(a.channel, a.game),
+            'N': TITLE_OPTIONS + 3, 'FIRST': first_line_start(a.channel, a.game),
             'EPISODE': (' Seri numarası "%s" biçiminde olacak, sayı %d.' % (ep['kalip'], ep['siradaki'])) if ep else '',
             'CHAPTERS': '\n'.join('%s (%s)' % (mmss(c['t']), c['olay']) for c in chosen)})
         progress(asama='yaziliyor')
-        meta = build(llm.chat(prompt, TEMP, 1400, META_SCHEMA, repeat=1.0), chosen, a, ep, titles)
+        raw = llm.chat(prompt, TEMP, 1900 + 40 * len(chosen), META_SCHEMA, repeat=1.0)
+        progress(asama='son_okuma')
+        evidence = ' '.join([s['t'] for s in segs] + [e['olay'] for e in events])
+        meta = build(spell_check(llm, raw), chosen, a, ep, titles, evidence)
     finally:
         llm.close()
     if not valid_chapters(meta['bolumler'], duration):
@@ -409,7 +559,7 @@ def main():
     tags_block = tag_text(meta['hashtagler'], meta['etiketler'])
     meta['aciklama'] = fill_template(tpl, meta['ilk_satir'], chapter_text(meta['bolumler']), tags_block,
                                      meta['basliklar'][0] if meta['basliklar'] else '')
-    meta.update(bolum_no=ep, sure_sn=round(time.time() - t0, 1), olaylar=events)
+    meta.update(bolum_metni=chapter_text(meta['bolumler']), etiket_metni=tag_line(meta['etiketler']), bolum_no=ep, sure_sn=round(time.time() - t0, 1), olaylar=events)
     json.dump(meta, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     progress(asama='tamam', sure_sn=meta['sure_sn'])
 

@@ -1,6 +1,6 @@
 ﻿// Coliez Studio kurulum sihirbazi (.NET Framework 4.x, Windows 10/11'de hazir gelir; ek bir sey gerekmez).
 // Derleme: installer\build.ps1 (Windows'un kendi csc.exe'si). Eklenti paketi (ColiezAutoCut.zip) exe'nin icine gomulur:
-// internet olmasa da eklenti kurulur; ses/hikâye bilesenleri internetten (kaynak + GitHub yedegi) iner.
+// internet olmasa da eklenti kurulur; yerel yapay zeka internetten (kaynak + GitHub yedegi) iner.
 // Gorunum: sade koyu lacivert, 8 px izgara, ust bant (logo + adim gostergesi), alt bant (dugmeler). Tum olculer
 // Theme.S() ile ekran olcegine (DPI) gore buyur; yazilar Segoe UI Variable (yoksa Segoe UI).
 using System;
@@ -20,6 +20,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Coliez Studio Kurulum")]
 [assembly: AssemblyProduct("Coliez Studio")]
+[assembly: AssemblyCompany("Coliez")]
+[assembly: AssemblyDescription("Coliez Studio Kurulum")]
 [assembly: AssemblyVersion("2.0.0.0")]
 
 namespace ColiezStudioSetup
@@ -342,13 +344,13 @@ namespace ColiezStudioSetup
             new[] { "Shorts", T("En iyi anlardan dikey video", "Vertical clips of the best moments") },
             new[] { T("Kapak", "Thumbnails"), T("Videodan kapak hazırlar", "Made from your video's frames") },
             new[] { T("Başlık ve açıklama", "Title and description"), T("Kanalının düzenine uygun", "In your channel's own style") },
-            new[] { T("Hikâye", "Story intro"), T("Kendi sesinle anlatılan giriş", "Narrated in your own voice") },
-            new[] { T("Metinden sese", "Text to speech"), T("Yazdığını senin sesinle okur", "Reads your text in your voice") },
+            new[] { T("Fragman", "Teaser"), T("Başa en iyi anlardan kısa giriş", "A short opening from the best moments") },
+            new[] { T("Abone paneli", "Subscribe panel"), T("Abone, beğeni, yorum dediğin anda", "The moment you ask for it") },
         };
         static readonly string WhatInstalls = T(
-            "Premiere eklentisi, altyazı motoru, yazıları hazırlayan yerel yapay zekâ ve senin sesini öğrenen ses modeli. " +
+            "Premiere eklentisi, altyazı motoru ve altyazıyı denetleyen, en iyi anları seçen, kapak yazısını, başlığı, açıklamayı hazırlayan yerel yapay zekâ. " +
             "Videoların hiçbir yere gönderilmeden işlenebilsin diye hepsi bilgisayarına kurulur. Tamamen ücretsiz; hesap ya da abonelik yok.",
-            "The Premiere extension, the subtitle engine, a local AI that writes your texts and a voice model that learns your voice. " +
+            "The Premiere extension, the subtitle engine and a local AI that proofreads subtitles, picks the best moments and writes your thumbnail text, title and description. " +
             "Everything is installed on your computer, so your videos never leave it. Completely free; no account, no subscription.");
 
         // pencere: 880 x 600 (8 px izgara); ust bant 72, alt bant 72, icerik kenar boslugu 32
@@ -377,7 +379,7 @@ namespace ColiezStudioSetup
         const int ExitNoSpace = 3;
         // setup-ai.ps1: curl.exe yok (4); setup-ai/setup-runtime: internete ulasilamadi (5)
         const int ExitNoCurl = 4, ExitNoNet = 5;
-        Process proc;
+        static volatile Process proc;
         // kurulum kaydi (Belgeler\ColiezAutoCut\kurulum_log.txt): iki betigin her satiri geldigi anda yazilir
         StreamWriter logw;
         readonly object logLock = new object();
@@ -593,22 +595,19 @@ namespace ColiezStudioSetup
             go.Enabled = true;
             if (p == null) { SetPlan(0, T("Plan alınamadı", "Couldn't read the plan"), Theme.FgSoft); note.Text = T("Plan alınamadı; kurulum yine de yapılabilir.", "Couldn't read the plan; you can still install."); return; }
             string kind = J(p, "paket");
-            string how = kind == "rocm" ? "AMD · ROCm " + J(p, "mimari")
-                       : kind == "cuda" ? "NVIDIA · CUDA 13"
-                       : kind == "cuda126" ? "NVIDIA · CUDA 12.6"
-                       : T("İşlemci (ses işleri daha yavaş)", "CPU (voice tasks are slower)");
+            string how = kind == "vulkan" ? T("Ekran kartında (hızlı)", "On the graphics card (fast)") : T("İşlemcide (daha yavaş)", "On the CPU (slower)");
             double need = Num(J(p, "disk_gb")), free = Num(J(p, "bos_gb"));
             planOk = free >= need + 1;
             SetPlan(0, J(p, "kart"), Theme.Fg);
             SetPlan(1, how, Theme.Fg);
-            SetPlan(2, "~" + Dec(J(p, "indirme_gb")) + " GB", Theme.Fg);
+            SetPlan(2, J(p, "indirme_gb") == "0" ? T("Hepsi zaten yüklü", "Already installed") : "~" + Dec(J(p, "indirme_gb")) + " GB", Theme.Fg);
             SetPlan(3, J(p, "surucu") + ": " + Dec(J(p, "bos_gb")) + T(" GB boş · ~", " GB free · ~") + Dec(J(p, "disk_gb")) + T(" GB gerekli", " GB needed"), planOk ? Theme.Fg : Theme.Bad);
             // kurulum betiginin notu: zayif bilgisayar (ekran karti yok, bellek az) ya da eski NVIDIA surucusu
             bool weak = Regex.IsMatch(p, "\"zayif\"\\s*:\\s*true");
             string hint = J(p, "not");
             if (weak)
-                Warn(T("Ekran kartı kullanılamıyor ve bellek " + Dec(J(p, "ram_gb")) + " GB: hikâye ve ses yapay zekâsı çok yavaş çalışabilir. Kesim, altyazı ve Shorts normal çalışır.",
-                       "No usable graphics card and " + J(p, "ram_gb") + " GB of memory: the story and voice AI may be very slow. Cuts, subtitles and Shorts work normally."));
+                Warn(T("Ayrı ekran kartı yok ve bellek " + Dec(J(p, "ram_gb")) + " GB: başlık, kapak yazısı ve açıklama yazdırmak yavaş olabilir. Kesim, altyazı ve Shorts normal çalışır.",
+                       "No dedicated graphics card and " + J(p, "ram_gb") + " GB of memory: writing titles, thumbnail text and descriptions may be slow. Cuts, subtitles and Shorts work normally."));
             else if (hint.Length > 0) { note.Text = hint; note.ForeColor = Theme.FgSoft; }
             if (!planOk) Warn(T("Yer yetmiyor: önce ", "Not enough space: free up ") + Math.Ceiling(need + 1 - free) + T(" GB yer aç.", " GB first."));
             note.AutoEllipsis = true;
@@ -678,20 +677,14 @@ namespace ColiezStudioSetup
         {
             if (string.IsNullOrEmpty(s)) return null;
             if (Has(s, "altyazı motoru") || Has(s, "subtitle engine")) return T("Paneli Premiere Pro'ya ekler ve konuşmayı yazıya döken altyazı motorunu kurar.", "Adds the panel to Premiere Pro and installs the subtitle engine that turns speech into text.");
-            if (Has(s, "Ses ve hikâye bileşenleri") || Has(s, "Voice and story components")) return T("Kendi sesinle hikâye anlatımı ve metinden sese için gereken parçalar hazırlanıyor.", "Getting the parts ready for story narration and text to speech in your own voice.");
+            if (Has(s, "Yerel yapay zekâ") || Has(s, "local AI is")) return T("En iyi anları seçen, kapak yazısı, başlık ve açıklama hazırlayan yapay zekâ kuruluyor.", "Installing the AI that picks the best moments and writes thumbnail text, titles and descriptions.");
             if (Has(s, "VC++") || Has(s, "vc_redist")) return T("Programların çalışması için gereken Microsoft bileşeni.", "A Microsoft component the programs need to run.");
-            if (Has(s, "Araçlar") || Has(s, "Tools (")) return T("Kanalındaki videolardan sesini öğrenmek için video indirici ve onun çalışma ortamı.", "A video downloader and its runtime, used to learn your voice from your channel's videos.");
-            if (Has(s, "node")) return T("Video indiricinin YouTube'da çalışabilmesi için gereken ortam (Node.js).", "The runtime (Node.js) the video downloader needs to work with YouTube.");
-            if (Has(s, "yt-dlp")) return T("Kanalındaki videolardan sesini öğrenmek için video indirici.", "A video downloader, used to learn your voice from your channel's videos.");
-            if (Has(s, "gemma")) return T("Hikâye, kapak yazısı ve başlıkları yazan yerel yapay zekâ.", "The local AI that writes stories, thumbnail text and titles.");
-            if (Has(s, "llama") || Has(s, "Hikâye modeli sunucusu") || Has(s, "Story model server")) return T("Hikâye yazan yapay zekâyı ekran kartında ya da işlemcide çalıştırır.", "Runs the story-writing AI on your graphics card or CPU.");
-            if (Has(s, "htdemucs") || Regex.IsMatch(s, @"\.th\b")) return T("Oyun sesini konuşmandan ayırır; sesin temiz öğrenilir.", "Separates game audio from your speech, so your voice is learned cleanly.");
-            if (Has(s, ".ckpt") || Has(s, "hyperparams")) return T("Videodaki konuşanları birbirinden ayırt eder.", "Tells apart the different speakers in a video.");
-            if (Has(s, "safetensors") || Has(s, "audiovae") || Has(s, "tokeniz") || Has(s, "manifest") || Has(s, "inference.py") ||
-                Has(s, "config.json") || Has(s, "LICENSE") || Has(s, "NOTICE")) return T("Senin sesinle konuşan ses modeli.", "The voice model that speaks in your voice.");
-            if (Has(s, "ses ortamı") || Has(s, "Voice environment") || Has(s, "Python paketleri") || Has(s, "Deneniyor") || s.IndexOf(".whl", StringComparison.OrdinalIgnoreCase) >= 0) return T("Ses modellerinin ekran kartında hızlı çalışması için gereken Python paketleri.", "Python packages that let the voice models run fast on your graphics card.");
+            if (Has(s, "Araçlar") || Has(s, "Tools (")) return T("Kanalını bağlamak ve son başlıklarına bakmak için küçük bir araç.", "A small tool that links your channel and reads its latest titles.");
+            if (Has(s, "yt-dlp")) return T("Kanalını bağlamak ve son başlıklarına bakmak için küçük bir araç.", "A small tool that links your channel and reads its latest titles.");
+            if (Has(s, "gemma")) return T("Altyazıyı denetleyen, fragman ve Shorts anlarını seçen; kapak yazısı, başlık ve açıklama yazan yerel yapay zekâ.", "The local AI that proofreads subtitles, picks teaser and Shorts moments and writes thumbnail text, titles and descriptions.");
+            if (Has(s, "llama") || Has(s, "Yazı modeli deneniyor") || Has(s, "Testing the writing model")) return T("Yapay zekâyı ekran kartında, olmazsa işlemcide çalıştırır.", "Runs the AI on your graphics card or CPU.");
             if (Has(s, "whisper") || Has(s, "Konuşma") || Has(s, "speech model")) return T("Konuşmayı yazıya döker; altyazı, kesim ve sansür bunu kullanır.", "Turns speech into text; subtitles, cuts and censoring rely on it.");
-            if (Has(s, "Modeller") || Has(s, "Models (")) return T("Hikâye, ses ve ses ayırma için yerel yapay zekâ modelleri (büyük dosyalar).", "Local AI models for stories, voice and audio separation (large files).");
+            if (Has(s, "Yazı modeli") || Has(s, "Writing model")) return T("Yazıları hazırlayan yerel yapay zekâ (büyük dosya, bir kez iner).", "The local AI that writes your texts (a large file, downloaded once).");
             if (Has(s, "ffmpeg")) return T("Videodan sesi alır ve dosyaları dönüştürür.", "Extracts audio from videos and converts files.");
             if (Has(s, "uv (")) return T("Python'u ve paketlerini kuran küçük yardımcı.", "A small helper that installs Python and its packages.");
             if (Has(s, "Premiere") || Has(s, "Eklenti") || Has(s, "extension")) return T("Coliez Studio panelini Premiere Pro'ya ekler.", "Adds the Coliez Studio panel to Premiere Pro.");
@@ -706,16 +699,11 @@ namespace ColiezStudioSetup
         static string Lbl(string s)
         {
             if (!Lang.En || s == null) return s;
-            var m = Regex.Match(s, @"^Kuruluyor: ses ortamı \((\w+), Python paketleri; birkaç dakika sürer\)$");
-            if (m.Success) return "Installing: voice environment (" + m.Groups[1].Value + ", Python packages; takes a few minutes)";
-            if (s == "Kuruluyor: inen Python paketleri (birkaç dakika sürer)") return "Installing: downloaded Python packages (takes a few minutes)";
-            if (s == "Deneniyor: ses modeli ekran kartında") return "Testing: voice model on the graphics card";
             string[,] map = { { "İndiriliyor", "Downloading" }, { "Doğrulanıyor", "Verifying" }, { "Kuruluyor", "Installing" },
                               { "Bağlantı bekleniyor", "Waiting for the connection" } };
             for (int i = 0; i < map.GetLength(0); i++)
                 if (s.StartsWith(map[i, 0])) return map[i, 1] + s.Substring(map[i, 0].Length);
             if (s == "Başlıyor") return "Starting";
-            if (s == "Ses ortamı hazır") return "Voice environment ready";
             if (s == "Bitti") return "Done";
             return s;
         }
@@ -739,7 +727,7 @@ namespace ColiezStudioSetup
             }
         }
 
-        // ilerleme: 1. kisim eklenti + altyazi motoru (0-25%), 2. kisim ses/hikâye (25-100%, ADIM n/N ile)
+        // ilerleme: 1. kisim eklenti + altyazi motoru (0-25%), 2. kisim yerel yapay zeka (25-100%, ADIM n/N ile)
         void InstallAll()
         {
             int code1 = -1, code2 = -1;
@@ -751,9 +739,9 @@ namespace ColiezStudioSetup
                 SetStep(T("Eklenti ve altyazı motoru kuruluyor", "Installing the extension and subtitle engine"), 0.02, null);
                 code1 = RunPs(Path.Combine(ext, "scripts", "install.ps1"), "-Panel" + LangArg, Add);
                 if (cancelled) return;
-                // yer yoksa ses/hikâye kismina hic gecilmez (o da yer ister); dogrudan disk sayfasi
+                // yer yoksa yapay zeka kismina hic gecilmez (o da yer ister); dogrudan disk sayfasi
                 if (code1 == ExitNoSpace || code1 == ExitNoNet) { Ui(() => Finish(false, code1, -1)); return; }
-                SetStep(T("Ses ve hikâye bileşenleri hazırlanıyor", "Preparing the voice and story components"), 0.10, null);
+                SetStep(T("Yerel yapay zekâ kuruluyor", "The local AI is being installed"), 0.10, null);
                 code2 = RunPs(Path.Combine(ext, "scripts", "setup-ai.ps1"), "-Panel" + LangArg, line => {
                     if (line.StartsWith("ADIM ")) return;
                     var m = Regex.Match(line, @"^ILERLEME (\d+) (\d+) (.*)$");
@@ -858,7 +846,7 @@ namespace ColiezStudioSetup
                 T("Premiere Pro'yu aç (açıksa kapatıp yeniden aç).", "Open Premiere Pro (restart it if it's already open)."),
                 T("Pencere > Uzantılar > Coliez Studio", "Window > Extensions > Coliez Studio"),
                 T("Kanal · Yayın sekmesinde kanalını bağla.", "Connect your channel in the Channel · Publish tab."),
-                T("Ses · Hikâye sekmesinde \"Sesimi öğren\"e bas.", "In the Voice · Story tab, press \"Learn my voice\"."),
+                T("Videonu timeline'a koy, \"Hepsini yap\"a bas.", "Put your video on the timeline and press \"Do it all\"."),
             };
             for (int i = 0; i < items.Length; i++)
             {
@@ -870,8 +858,8 @@ namespace ColiezStudioSetup
             }
             // ekran karti surumu bu bilgisayarda calismadi: her sey islemcide calisir (daha yavas), kullanici bilsin
             if (JsonStr(ReadStatus("ai_status.json"), "gpu_fallback") == "true")
-                page.Controls.Add(At(L(T("Ekran kartı ses yapay zekâsında kullanılamadı; ses işleri işlemcide çalışır (daha yavaş). Sürücüyü güncelleyip kurulumu tekrar çalıştırırsan yeniden denenir.",
-                                         "The graphics card couldn't be used for the voice AI; voice tasks run on the CPU (slower). Update the driver and run the setup again to retry."),
+                page.Controls.Add(At(L(T("Ekran kartı yapay zekâda kullanılamadı; işlemcide çalışacak (daha yavaş). Sürücüyü güncelleyip kurulumu tekrar çalıştırırsan yeniden denenir.",
+                                         "The graphics card couldn't be used for the AI; it will run on the CPU (slower). Update the driver and run the setup again to retry."),
                     Theme.Text(9.5f), Theme.Warn), M, 386, cw, 44));
         }
 
@@ -947,6 +935,26 @@ namespace ColiezStudioSetup
         static readonly string TaskkillExe = Path.Combine(Environment.SystemDirectory, "taskkill.exe");
         // her calistirmada rastgele adli gecici klasor (onceden hazirlanmis bir klasor kullanilamasin)
         static readonly string WorkDir = Path.Combine(Path.GetTempPath(), "ColiezStudioSetup-" + Guid.NewGuid().ToString("N"));
+        static void DeleteTree(string dir)
+        {
+            try { if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0) Directory.Delete(dir, true); } catch { }
+        }
+        public static void DropWork()
+        {
+            var c = proc;
+            try { if (c != null && !c.HasExited) KillTree(c.Id); } catch { }   // sistem denetimi hala calisiyorsa dosyalari tutar
+            for (int i = 0; i < 15 && Directory.Exists(WorkDir); i++) { DeleteTree(WorkDir); if (Directory.Exists(WorkDir)) Thread.Sleep(200); }
+        }
+        // onceki kurulumlardan (elektrik kesintisi, gorev yoneticisinden kapatma) kalan paket klasorleri
+        public static void DropOldWork()
+        {
+            try
+            {
+                foreach (var d in Directory.GetDirectories(Path.GetTempPath(), "ColiezStudioSetup-*"))
+                    if (Regex.IsMatch(Path.GetFileName(d), "^ColiezStudioSetup-([0-9a-f]{32}|[0-9]+)$") && (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d)).TotalHours > 24) DeleteTree(d);
+            }
+            catch { }
+        }
         // guncelleme imzasinin ortak anahtari (scripts/update-extension.ps1 ile ayni; gizli anahtar cevrimdisi)
         static readonly string[] UpdatePubKeys = {
             "<RSAKeyValue><Modulus>wFSEQfJuV3oAG39PpdLpooy4n0ZUKmBTXx4JTObeWVuDNhonzdWrIlFUhd4rTw6nUc6iLfC8Cl1AsqqF86xk2c98k6eWr/URnKTdiMTWx3TSAtBOwaJiOxpl0KCXtLCCQzB+0iDEKLonBYam9XtWZdkqlyJZce1HNca1Scmn2m+79qIryvl1Jue7pZ1zO+yhp67gTdoKDYdDyphsJuh0vyh4zg3nlKe+gDW+v0PwBBrxSD9dNnUkeWi97KXa21RemFKF2E1BO26puxTkUtvjKy8EwU5rb1Wt9LziVLFvggBwg2RAuVwL4yl350VuJcHLKM0R0y72PjvLq15m+Qx/1Rg61P3yMX1NYlpElrDdxrpmse7CqnbOk9ovUUW0N8y8Gy36STyroIVbPRsd4VH5e1yvrtZ1rq+x++NDudnCet1OeIUf0aC2I7ahga3nvCquUaQOQhj8ILRN2rsZsGglaw0Fk5zr32EWEAH1pTm733kHNb3Q/dnIWrHiza5o21Tr</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>",
@@ -1130,9 +1138,8 @@ namespace ColiezStudioSetup
             switch (id)
             {
                 case "vcredist": return T("Microsoft VC++ çalışma zamanı", "Microsoft VC++ runtime");
-                case "ai-env": return T("Ses yapay zekâsı ortamı", "Voice AI environment");
-                case "llama": return T("Hikâye modeli sunucusu", "Story model server");
-                case "llm-model": return T("Hikâye modeli (dosya açılamadı)", "Story model (file could not be opened)");
+                case "llama": return T("Yapay zekâ çalıştırıcısı", "AI runner");
+                case "llm-model": return T("Yazı modeli (dosya açılamadı)", "Writing model (file could not be opened)");
                 case "models": return T("Altyazı konuşma modelleri", "Subtitle speech models");
                 case "faster-whisper": return T("Altyazı motoru", "Subtitle engine");
                 case "ffmpeg": return T("ffmpeg (video ve ses işleme)", "ffmpeg (video and audio processing)");
@@ -1174,15 +1181,15 @@ namespace ColiezStudioSetup
         // yalnizca tasarim onizlemesi (build.ps1 bunu derlemez): kurulumu baslatmadan sayfalari gosterir
         public void Preview(string which)
         {
-            if (which == "plan") { ShowPlan("{\"paket\":\"rocm\",\"mimari\":\"gfx1102\",\"kart\":\"AMD Radeon RX 7600\",\"indirme_gb\":\"9.4\",\"disk_gb\":\"18.2\",\"surucu\":\"C\",\"bos_gb\":\"212.5\"}"); return; }
-            if (which == "zayif") { ShowPlan("{\"paket\":\"cpu\",\"kart\":\"Intel(R) UHD Graphics 620\",\"indirme_gb\":\"9.4\",\"disk_gb\":\"18.2\",\"surucu\":\"C\",\"bos_gb\":\"212.5\",\"ram_gb\":\"7.9\",\"zayif\":true}"); return; }
-            if (which == "yer") { ShowPlan("{\"paket\":\"cuda\",\"kart\":\"NVIDIA GeForce RTX 3060\",\"indirme_gb\":\"9.4\",\"disk_gb\":\"18.2\",\"surucu\":\"C\",\"bos_gb\":\"7.1\"}"); return; }
+            if (which == "plan") { ShowPlan("{\"paket\":\"vulkan\",\"kart\":\"AMD Radeon RX 7600\",\"indirme_gb\":\"8.1\",\"disk_gb\":\"15.2\",\"surucu\":\"C\",\"bos_gb\":\"212.5\"}"); return; }
+            if (which == "zayif") { ShowPlan("{\"paket\":\"cpu\",\"kart\":\"Intel(R) UHD Graphics 620\",\"indirme_gb\":\"8.1\",\"disk_gb\":\"15.2\",\"surucu\":\"C\",\"bos_gb\":\"212.5\",\"ram_gb\":\"7.9\",\"zayif\":true}"); return; }
+            if (which == "yer") { ShowPlan("{\"paket\":\"vulkan\",\"kart\":\"NVIDIA GeForce RTX 3060\",\"indirme_gb\":\"8.1\",\"disk_gb\":\"15.2\",\"surucu\":\"C\",\"bos_gb\":\"7.1\"}"); return; }
             if (which == "kurulum")
             {
                 BuildInstallPage();
                 Add(T("Coliez Studio kuruluyor...", "Installing Coliez Studio...")); Add(T("  • Eklenti dosyaları kopyalandı", "  • Extension files copied")); Add(T("  • Altyazı motoru (faster-whisper) hazır", "  • Subtitle engine (faster-whisper) ready"));
-                Add(T("  • Microsoft VC++ çalışma zamanı hazır", "  • Microsoft VC++ runtime ready")); Add(T("  • Araçlar (Node.js, yt-dlp) hazır", "  • Tools (Node.js, yt-dlp) ready")); Add(T("  • Modeller indiriliyor", "  • Models (story, voice, separation; large files)"));
-                SetStep("İndiriliyor: gemma-4-12b-it-UD-IQ3_XXS.gguf (4425 MB)", 0.47, "4.1 / 9.4 GB");
+                Add(T("  • Microsoft VC++ çalışma zamanı hazır", "  • Microsoft VC++ runtime ready")); Add(T("  • Araçlar (yt-dlp) hazır", "  • Tools (yt-dlp) ready")); Add(T("  • Yazı modeli (büyük dosya)", "  • Writing model (large file)"));
+                SetStep("İndiriliyor: gemma-4-12b-it-UD-IQ3_XXS.gguf (4425 MB)", 0.47, "2.1 / 4.4 GB");
                 return;
             }
             if (which == "bitti") Finish(true, 0, 0);
@@ -1190,7 +1197,7 @@ namespace ColiezStudioSetup
             if (which == "disk") Finish(false, 3, -1);
             if (which == "internet") Finish(false, 5, -1);
             if (which == "cokme") { crashed = true; Finish(false, 0, -1); }
-            if (which == "eksik") { PreviewStatus = "{\"problems\": [\"vcredist\", \"ai-env\", \"llama\", \"gemma-4-12b\"], \"vc_reason\": \"declined\"}"; Finish(false, 0, 1); }
+            if (which == "eksik") { PreviewStatus = "{\"problems\": [\"vcredist\", \"llama\", \"gemma-4-12b\"], \"vc_reason\": \"declined\"}"; Finish(false, 0, 1); }
             if (which == "gpusuz") { PreviewStatus = "{\"gpu_fallback\": true, \"problems\": []}"; Finish(true, 0, 0); }
         }
 #endif
@@ -1220,6 +1227,7 @@ namespace ColiezStudioSetup
                 return;
             }
 #endif
+            System.Threading.ThreadPool.QueueUserWorkItem(x => MainForm.DropOldWork());
             var f = new MainForm();
 #if PREVIEW
             if (args.Length > 1 && args[0] == "olc")
@@ -1268,6 +1276,7 @@ namespace ColiezStudioSetup
             }
 #endif
             Application.Run(f);
+            MainForm.DropWork();   // hangi ekranda kapatilirsa kapatilsin acilan paket geride kalmaz
         }
     }
 }

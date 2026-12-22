@@ -1,7 +1,7 @@
 """Kanalin herkese acik adi ve profil resmi (anahtarsiz, girissiz): abone paneli icin.
 
   python channel_info.py --channel @kanal --ytdlp <yt-dlp.exe> --out <klasor>
-Cikti (stdout, tek satir): PROGRESS {"asama":"tamam","ad":..., "resim": <yol ya da "">}
+Cikti (stdout, tek satir): PROGRESS {"asama":"tamam","ad":..., "id", "kulp", "abone", "resim": <yol ya da "">, "son": son video}
 
   python channel_info.py --channel @kanal --ytdlp <yt-dlp.exe> --titles <basliklar.json>
 Son video basliklari (baslik kalibi + bolum numarasi icin). Iki anahtarsiz kaynak: yt-dlp kanal listesi, yoksa
@@ -23,6 +23,7 @@ except Exception:
     pass
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 TIMEOUT = 60
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
@@ -86,13 +87,55 @@ def pick_avatar(thumbs):
     return https_only(max(sq, key=lambda t: t['width'])['url']) if sq else ''
 
 
-def fetch(ch, ytdlp):
-    r = subprocess.run([ytdlp, '--flat-playlist', '--playlist-items', '0', '-J', channel_url(ch)],
-                       capture_output=True, timeout=TIMEOUT, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+def ytdlp_json(ytdlp, args, timeout=TIMEOUT):
+    r = subprocess.run([ytdlp, '--flat-playlist', '-J'] + args, capture_output=True, timeout=timeout,
+                       creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     if r.returncode != 0:
-        raise RuntimeError('Kanal bulunamadi: ' + r.stderr.decode('utf-8', 'replace').strip()[-300:])
-    d = json.loads(r.stdout.decode('utf-8'))
-    return (d.get('channel') or d.get('uploader') or d.get('title') or '').strip(), pick_avatar(d.get('thumbnails'))
+        raise RuntimeError(friendly(r.stderr.decode('utf-8', 'replace')))
+    return json.loads(r.stdout.decode('utf-8'))
+
+
+NET_RE = re.compile(r'getaddrinfo|urlopen error|timed out|Unable to download (?:API|webpage).*(?:resolve|connect)|Failed to resolve', re.I)
+
+
+def friendly(err):
+    """yt-dlp hatasindan kullaniciya gosterilecek kisa mesaj."""
+    if NET_RE.search(err):
+        return 'İnternete bağlanılamadı. Bağlantını kontrol edip tekrar dene.'
+    if re.search(r'404|not exist|not found|unavailable', err, re.I):
+        return 'Kanal bulunamadı. Adını ya da linkini kontrol et.'
+    return 'YouTube yanıt vermedi: ' + err.strip()[-200:]
+
+
+def info_of(d):
+    """Kanal ya da video ciktisindan kanal bilgisi (video linki de yapistirilabilir)."""
+    cid = d.get('channel_id') or ''
+    return {'id': cid if CID_RE.fullmatch(cid) else '', 'ad': (d.get('channel') or d.get('uploader') or d.get('title') or '').strip(),
+            'kulp': d.get('uploader_id') if str(d.get('uploader_id') or '').startswith('@') else '', 'abone': d.get('channel_follower_count'),
+            'url': pick_avatar(d.get('thumbnails')) if d.get('_type') == 'playlist' else ''}
+
+
+def fetch(ch, ytdlp):
+    d = ytdlp_json(ytdlp, ['--playlist-items', '0', channel_url(ch)])
+    c = info_of(d)
+    if d.get('_type') != 'playlist' and c['id']:   # video linki: kanalin kendisi okunur (resim, abone sayisi)
+        c = info_of(ytdlp_json(ytdlp, ['--playlist-items', '0', 'https://www.youtube.com/channel/' + c['id']]))
+    if c['abone'] is None and c['id']:   # kanal sayfasi abone sayisini vermiyorsa arama sonucundan
+        try:
+            q = SEARCH_URL + urllib.parse.quote(c['kulp'] or c['ad'])
+            same = [x for x in parse_search(ytdlp_json(ytdlp, ['--playlist-end', str(SEARCH_MAX), q])) if x['id'] == c['id']]
+            c = dict(c, abone=same[0]['abone'] if same else None, kulp=c['kulp'] or (same[0]['kulp'] if same else ''))
+        except RuntimeError:
+            pass
+    return c
+
+
+def last_title(cid):
+    """Kanalin son uzun videosu (kartta gosterilir); okunamazsa bos."""
+    try:
+        return (merge_titles(titles_rss('', cid)) or [''])[0] if cid else ''
+    except Exception:  # noqa: BLE001 - yalnizca bilgi amacli
+        return ''
 
 
 SEARCH_MAX = 8
@@ -117,29 +160,46 @@ def parse_search(d):
     return out[:SEARCH_MAX]
 
 
+def ascii_handle(q):
+    return re.sub(r'[^\w.\-]', '', q.strip().lstrip('@').lower().translate(str.maketrans('çğıöşü', 'cgiosu')))
+
+
 def search(query, ytdlp, out):
-    r = subprocess.run([ytdlp, '--flat-playlist', '-J', '--playlist-end', str(SEARCH_MAX),
-                        SEARCH_URL + urllib.parse.quote(query.strip())],
-                       capture_output=True, timeout=TIMEOUT, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    if r.returncode != 0:
-        raise RuntimeError('Arama yapilamadi: ' + r.stderr.decode('utf-8', 'replace').strip()[-300:])
-    found = parse_search(json.loads(r.stdout.decode('utf-8')))
-    os.makedirs(out, exist_ok=True)
-    for c in found:
-        url, c['resim'] = c.pop('url'), ''
-        if not url:
-            continue
-        img = os.path.join(out, c['id'] + '.jpg')
+    err = None
+    try:
+        found = parse_search(ytdlp_json(ytdlp, ['--playlist-end', str(SEARCH_MAX), SEARCH_URL + urllib.parse.quote(query.strip())]))
+    except RuntimeError as e:
+        found, err = [], e
+    if not found:   # ikinci yol: yazilan ad dogrudan kanal adresi olabilir (@ad)
+        handle = safe_channel('@' + ascii_handle(query))
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': UA})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = read_capped(resp)
-            with open(img, 'wb') as fh:
-                fh.write(data)
-            c['resim'] = img
-        except Exception:
-            pass  # resimsiz kart da secilebilir
-    return found
+            c = fetch(handle, ytdlp) if handle else None
+        except RuntimeError:
+            c = None
+        if c and c['id']:
+            found = [c]
+        elif err:
+            raise err
+    os.makedirs(out, exist_ok=True)
+    # resimler ayni anda iner: 8 sonuc tek tek beklenmez
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        imgs = list(ex.map(lambda c: save_image(c['url'], os.path.join(out, c['id'] + '.jpg')), found))
+    return [dict({k: v for k, v in c.items() if k != 'url'}, resim=img) for c, img in zip(found, imgs)]
+
+
+def save_image(url, img):
+    """Resmi indirir; olmazsa '' (resimsiz kart da secilebilir)."""
+    if not https_only(url):
+        return ''
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': UA})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = read_capped(resp)
+        with open(img, 'wb') as fh:
+            fh.write(data)
+        return img
+    except Exception:  # noqa: BLE001
+        return ''
 
 
 TITLES_MAX = 30
@@ -240,17 +300,9 @@ def main():
     if not a.out:
         ap.error('--out ya da --titles gerekli')
     os.makedirs(a.out, exist_ok=True)
-    name, url = fetch(a.channel, a.ytdlp)
-    img = ''
-    url = https_only(url)
-    if url:
-        img = os.path.join(a.out, 'avatar.jpg')
-        req = urllib.request.Request(url, headers={'User-Agent': UA})
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            data = read_capped(resp)
-        with open(img, 'wb') as fh:
-            fh.write(data)
-    progress(asama='tamam', ad=name, resim=img)
+    c = fetch(a.channel, a.ytdlp)
+    img = save_image(c['url'], os.path.join(a.out, 'avatar.jpg'))
+    progress(asama='tamam', id=c['id'], ad=c['ad'], kulp=c['kulp'], abone=c['abone'], resim=img, son=last_title(c['id']))
 
 
 if __name__ == '__main__':

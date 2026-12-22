@@ -17,7 +17,7 @@
     fast: ['-preset', 'ultrafast', '-crf', '23']
   };
   const FADE_IN = 0.25, FADE_OUT = 0.4;
-  const PREF_IDS = ['vr_subedit', 'vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
+  const PREF_IDS = ['vr_clogo', 'vr_clogosize', 'vr_subedit', 'vr_len', 'vr_n', 'vr_onlyuse', 'vr_style', 'vr_subsize', 'vr_subpos', 'vr_subcol', 'vr_mask', 'vr_focus', 'vr_bg', 'vr_zoom',
     'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean',
     'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_cover', 'vr_q', 'vr_fps',
     'vr_preset', 'vr_pz', 'vr_shake', 'vr_flash', 'vr_slowzoom', 'vr_rhythm',
@@ -163,6 +163,7 @@
     for (const c of clips || []) h = (h * 31 + Math.round(c.start * 100) * 7 + Math.round(c.end * 100) * 13 + Math.round(c.inPoint * 100)) % 2147483647;
     return `${(clips || []).length}:${h}`;
   }
+  const AI_WEIGHT = 0.7, AI_USE = 65, AI_OK = 45;
   async function findVr(f, opts) {
     const tw = await timelineWords(f.clips, [], true, T('Viral anlar'));
     if (!tw.words.length) return null;
@@ -178,11 +179,29 @@
     const flags = S.findProfane(tw.words, A.curseRules());
     const idx = new Map(tw.words.map((w, i) => [w, i]));
     const len = (opts && opts.len) || +$('vr_len').value, n = (opts && opts.n) || +$('vr_n').value;
-    const items = X.highlights(tw.words, info.end, { len, n, loud, curse: (w) => !!flags[idx.get(w)] });
+    const curse = (w) => !!flags[idx.get(w)];
+    // once yapay zeka: olayi anlayarak secer. Yetmezse (ya da kurulu degilse) ses + kelime puanlamasi tamamlar.
+    const game = (window.ACTHUMB ? window.ACTHUMB.gameOf(f.clips[0] && f.clips[0].media, info.name, tw.words) : '');
+    const smart = window.ACMOMENTS ? await window.ACMOMENTS.find({ words: tw.words, clips: f.clips, loud, game, covers: (opts && opts.covers) || 0,
+      bad: window.ACCOVERTEXT ? window.ACCOVERTEXT.badWords({ flags: new Set(tw.words.filter((w, i) => flags[i])) }) : [] }) : null;
+    const items = [];
+    for (const m of smart || []) {
+      if (items.length >= n) break;
+      const r = opts && opts.teaser ? { s: m.s, e: m.e } : X.momentRange(m, len, info.end);
+      if (!items.some((x) => r.s < x.e && x.s < r.e)) items.push(Object.assign({}, m, r, { ai: m.score, text: m.event }));
+    }
+    if (items.length < n) {
+      for (const h of X.highlights(tw.words, info.end, { len, n: n * 2, loud, curse })) if (items.length < n && !items.some((x) => h.s < x.e && x.s < h.e)) items.push(h);
+    }
     if (!items.length) throw new Error(T('Video bu klip uzunluğu için çok kısa.'));
     // mutlak viral skor: en iyisi uste; zayif olanlar secili gelmez
     for (const it of items) {
-      it.vs = X.viralScore({ words: tw.words.filter((w) => w.s >= it.s && w.e <= it.e), s: it.s, e: it.e, loud, curse: (w) => !!flags[idx.get(w)] });
+      it.vs = X.viralScore({ words: tw.words.filter((w) => w.s >= it.s && w.e <= it.e), s: it.s, e: it.e, loud, curse });
+      if (it.ai != null) {
+        // olayin kendisi belirleyici, ses ve tempo yardimci
+        const score = Math.round(it.ai * AI_WEIGHT + it.vs.score * (1 - AI_WEIGHT));
+        it.vs = Object.assign({}, it.vs, { score, verdict: score >= AI_USE ? 'use' : score >= AI_OK ? 'ok' : 'weak' });
+      }
       it.score = it.vs.score;
       it.on = $('vr_onlyuse').checked ? it.vs.verdict === 'use' : it.vs.verdict !== 'weak';
     }
@@ -253,6 +272,15 @@
     if (!wins.length) return;
     const res = await A.relisten(wins, T('Shorts altyazısı'));
     if (!res) return;
+    const C = window.ACSUBCHECK, dl = { lang: res.lang || vrState.lang };
+    if (C && C.wants(dl, $('sublang').value)) {
+      // her ses dosyasi kendi icinde denetlenir
+      for (const key of new Set(wins.map((w) => w.media + '|' + w.stream))) {
+        const idx = wins.map((w, i) => i).filter((i) => wins[i].media + '|' + wins[i].stream === key);
+        const fixed = await C.run(idx.map((i) => ({ words: res[i] })), wins[idx[0]].media, wins[idx[0]].stream, T('Shorts altyazısı'));
+        if (fixed) fixed.forEach((s, j) => { res[idx[j]] = s.words; });
+      }
+    }
     for (const it of items) it.subWords = [];
     res.forEach((ws, i) => {
       const { it, off, p } = owner[i];
@@ -550,6 +578,8 @@
   }
   // Shorts / Reels kapagi: klibin vurgu anlarindan dikey kadrajla (altyazisiz) 3 aday kare, en canlisina yazi
   const COVER_CANDS = 3;
+  const STILL_PROBE = 0.5;   // sn
+  const COVER_SPARE = [0.4, 0.7];
   const COVER_SPREAD = [-0.8, 0, 0.7];   // her vurgu aninin cevresinde: en net kare secilir
   // Klibin t anindaki dikey kare (Shorts kadraji, altyazisiz)
   async function grabVertical(t, file, clips) {
@@ -565,10 +595,15 @@
     list.forEach((x) => {
       const p = piecesOf(clips || vrState.f.clips, x.t, x.t + 0.1)[0];
       if (!p) return;
-      const k = got.length;
+      const k = got.length * 2;
       ins.push('-ss', p.m0.toFixed(3), '-i', p.media);
       fc.push(X.shortsFilter({ w: C.CW, h: C.CH, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: `${k}:v` }) + `[o${k}]`);
       outs.push('-map', `[o${k}]`, '-frames:v', '1', '-q:v', '2', x.file);
+      // yarim saniye sonrasi kucuk boy: goruntu hic degismediyse kare menu / harita / yukleme ekranidir
+      x.probe = x.file.replace(/\.jpg$/i, '_s.jpg');
+      ins.push('-ss', (p.m0 + STILL_PROBE).toFixed(3), '-i', p.media);
+      fc.push(X.shortsFilter({ w: C.CW, h: C.CH, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: `${k + 1}:v` }) + `,scale=108:192[o${k + 1}]`);
+      outs.push('-map', `[o${k + 1}]`, '-frames:v', '1', '-q:v', '2', x.probe);
       got.push(x);
     });
     if (!got.length) return [];
@@ -578,14 +613,16 @@
       for (const x of got) { const f = await grabVertical(x.t, x.file, clips); if (f) res.push({ file: f, t: x.t }); }
       return res;
     }
-    return got.filter((x) => fs.existsSync(x.file)).map((x) => ({ file: x.file, t: x.t }));
+    return got.filter((x) => fs.existsSync(x.file)).map((x) => ({ file: x.file, t: x.t, probe: fs.existsSync(x.probe) ? x.probe : null }));
   }
   async function makeCover(it, dir, tag) {
     const C = window.ACSHCOVER;
     if (!C || !$('vr_cover').checked) return null;
     const [s, e] = it.range, clips = vrState.f.clips;
-    const hits = (it.punch || []).map((p) => s + p.t).filter((t) => t > s + 0.5 && t < e - 0.5);
-    const base = (hits.length ? hits : [s + (e - s) * 0.35, s + (e - s) * 0.5, s + (e - s) * 0.65]).slice(0, COVER_CANDS);
+    // once vurucu cumle, sonra ses patlamalari
+    const hits = (it.hit != null ? [it.hit + 0.4, (it.hit + it.hitEnd) / 2] : []).concat((it.punch || []).map((p) => s + p.t)).filter((t) => t > s + 0.5 && t < e - 0.5);
+    const base = (hits.length ? hits : [s + (e - s) * 0.35, s + (e - s) * 0.5, s + (e - s) * 0.65]).slice(0, COVER_CANDS)
+      .concat(hits.length ? COVER_SPARE.map((k) => s + (e - s) * k) : []);   // vurgu ani menu ekranindaysa baska yerden kare bulunsun
     const times = [];
     for (const t of base) for (const o of COVER_SPREAD) { const x = t + o; if (x > s + 0.3 && x < e - 0.3) times.push(x); }
     const frames = await grabVerticalMany(times.map((t, i) => ({ t, file: path.join(dir, `${tag}_kare${i}.jpg`) })), clips);
@@ -593,7 +630,7 @@
     const opts = !own && it.coverOpts && it.coverOpts.length ? it.coverOpts : null;
     const text = own || (opts ? opts[0] : momentLine(vrState, it.s, it.e, HOOK_MAX) || '');
     const out = await C.make(frames, text, path.join(dir, `${tag}_kapak.jpg`), (t, f) => grabVertical(t, f, clips), opts);
-    frames.forEach((f) => { try { fs.unlinkSync(f.file); } catch (e) { /* kalabilir */ } });
+    frames.forEach((f) => { for (const x of [f.file, f.probe]) if (x) { try { fs.unlinkSync(x); } catch (e) { /* kalabilir */ } } });
     return out;
   }
   async function exportList(items, review, hooks) {
@@ -604,11 +641,16 @@
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
     if (window.ACSHCOVER) window.ACSHCOVER.reset();
+    const src = vrState.f.clips[0], game = (window.ACTHUMB ? window.ACTHUMB.gameOf(src && src.media, vrState.name, vrState.words) : '');
+    if ($('vr_cover').checked && window.ACSHCOVER && window.ACTHUMB) {
+      try { window.ACSHCOVER.setLogo(await window.ACTHUMB.logoFor(game), game); } catch (e) { log('⚠ ' + T('Logo indirilemedi') + ': ' + e.message); }
+    }
     // kapak yazilari: butun anlar icin tek seferde yerel model (olaya dayali, kalip degil)
     if ($('vr_cover').checked && !$('vr_hooktxt').value.trim() && window.ACCOVERTEXT) {
-      const map = await window.ACCOVERTEXT.write(vrState, items.map((it, i) => ({ id: i, s: it.range[0], e: it.range[1] })), ($('th_game') && $('th_game').value.trim()) || '');
+      const map = await window.ACCOVERTEXT.write(vrState, items.map((it, i) => ({ id: i, s: it.range[0], e: it.range[1], it })), game);
       items.forEach((it, i) => { it.coverOpts = map ? map.get(String(i)) || null : null; });
     }
+    if (hooks && hooks.ready) hooks.ready();   // yazi modeli bosta: baska yazi isi Shorts kodlanirken yurur
     // ekran karti kodlayicisinda 2 Shorts ayni anda, libx264'te tek tek (x264 zaten tum cekirdekleri kullanir)
     const encRef = await pickEncoder();
     const conc = HW_ENC[encRef.enc] ? Math.min(HW_PARALLEL, items.length) : 1;
@@ -660,7 +702,7 @@
     return `${items.length} ${T('an bulundu')} · ${T('en iyisi')} ${items[0].score}/100 · ${use} ${T('tanesi kesin kullanılmalı')}`;
   }, 'vr_stat', null, T('Viral anlar aranıyor'));
   $('vr_auto').onclick = () => sourceJob(async (f) => {
-    const items = await findVr(f);
+    const items = await findVr(f, { covers: $('vr_cover').checked ? +$('vr_n').value : 0 });
     if (!items) return false;
     return exportList(items.filter((x) => x.on !== false));
   }, 'vr_stat', null, T('Viral Shorts çıkarılıyor'));
@@ -668,7 +710,8 @@
   // Kapak bolumu (js/thumb.js) viral anlari kullanir
   // ---------- basa fragman ("Hepsini yap") ----------
   // Videonun farkli yerlerinden birkac komik / heyecanli an (ilk dakika haric), toplam ~20 sn; altyazili ve zaman sirasiyla
-  const TEASER_MIN_VIDEO = 180, TEASER_PIECE = 6, TEASER_PMIN = 3.5, TEASER_PMAX = 8, TEASER_SKIP = 60, TEASER_SPREAD = 20, TEASER_FLASH = 6, TEASER_MAXN = 4;
+  const TEASER_MIN_VIDEO = 180, TEASER_PIECE = 6, TEASER_PMIN = 3.5, TEASER_PMAX = 8, TEASER_SKIP = 60, TEASER_SPREAD = 20, TEASER_FLASH = 6, TEASER_MAXN = 4,
+    TEASER_TAIL = 0.92, TEASER_FLOOR = 50, TEASER_ZOOM = 112;   // videonun sonu fragmanda soylenmez; vurucu cumlede hafif yakinlasma
   function teaserSubLines(picks) {
     const flags = $('submask').checked ? vrState.flags : null;
     const lines = [];
@@ -682,21 +725,38 @@
     return lines;
   }
   async function addTeaser(f, o) {
-    const items = await findVr(f, { len: TEASER_PIECE, n: 14 });
+    const items = await findVr(f, { len: TEASER_PIECE, n: 14, teaser: true });
     if (!items) return false;
     // kisa videoya fragman anlamsiz (videonun kendisini basa koyar); uzunda da videonun ~%8'ini gecmez
     if (vrState.end < TEASER_MIN_VIDEO) { log('ℹ ' + T('Video 3 dakikadan kısa, fragman eklenmedi.')); return T('Video kısa, atlandı'); }
     const target = Math.min((o && o.maxLen) || 30, Math.max(10, (o && o.len) || 20), Math.max(10, vrState.end * ((o && o.maxShare) || 0.08)));
     const lv = vrState.lv, step = 1 / A.WIN, thr = vrState.loudThr;
     const loudAt = (t) => { const i = Math.round(t * step); return i < lv.length && lv[i] >= thr; };
-    const range = (it) => X.teaserRange(vrState.words, it.s, it.e, { min: TEASER_PMIN, max: TEASER_PMAX, total: vrState.end, gap: SNAP_GAP, back: SNAP_BACK, fwd: SNAP_FWD, loudAt });
-    const picks = X.teaserPicks(items, { target, skip: Math.min(TEASER_SKIP, vrState.end * 0.1), spread: TEASER_SPREAD, maxN: TEASER_MAXN, range });
+    const lim = { min: TEASER_PMIN, max: TEASER_PMAX, total: vrState.end, gap: SNAP_GAP, loudAt };
+    const range = (it) => (it.hit != null ? X.teaserCut(vrState.words, it, lim) : X.teaserRange(vrState.words, it.s, it.e, Object.assign({ back: SNAP_BACK, fwd: SNAP_FWD }, lim)));
+    const picks = X.teaserPicks(items, { target, skip: Math.min(TEASER_SKIP, vrState.end * 0.1), spread: TEASER_SPREAD, maxN: TEASER_MAXN, until: vrState.end * TEASER_TAIL, floor: TEASER_FLOOR, range });
+    return placeTeaser(X.hookFirst(picks), o);
+  }
+  // picks: [{s, e}] timeline araliklari; verilen sirayla art arda basa konur
+  async function placeTeaser(picks, o) {
     const info = await seqInfo();
     const fr = (t) => Math.round(t * info.fps) / info.fps;
     picks.forEach((p) => { p.s = fr(p.s); p.e = fr(p.e); });
     const q = await jsx('toolTeaser', { seqId: info.seqId, ranges: picks.map((p) => [p.s, p.e]), fps: info.fps, name: `${info.name} - Fragman`,
       flash: !!(o && o.flash), flashFrames: TEASER_FLASH, flashNames: ['Dip to White', 'Beyaza Dalma', 'Beyaza Geçiş', 'Beyaza Daldır', 'Weißblende', 'Fondu en blanc', 'Pasar a blanco', 'Fundido a blanco', 'Dissolvenza al bianco', 'Tuffo nel bianco', 'Mergulhar no branco', 'Transição para branco', 'ホワイトアウト', '흰색으로 물들이기', '흰색으로 디졸브'] });
     const dur = +q[0];
+    // vurucu cumle gelince goruntu hafifce yaklasir
+    const zooms = [];
+    let at = 0;
+    for (const p of picks) {
+      const len = p.e - p.s;
+      if (p.hit != null && p.hit - p.s < len - 0.8) zooms.push({ s: at + Math.max(0.2, p.hit - p.s), e: at + len - 0.05 });
+      at += len;
+    }
+    if (zooms.length) {
+      try { await jsx('toolZoomKeys', { seqId: info.seqId, track: 0, moments: zooms, zoom: TEASER_ZOOM, inDur: 0.15, outDur: 0.05, fx: 0.5, fy: 0.5 }); }
+      catch (e) { log('⚠ ' + T('Fragman zoom') + ': ' + e.message); }
+    }
     let subs = '';
     if (o && o.subs) {
       const lines = teaserSubLines(picks);
@@ -706,7 +766,6 @@
       }
     }
     log(`✔ ${T('Başa fragman eklendi')}: ${picks.map((p) => ytTime(p.s)).join(', ')} (${dur.toFixed(1)} ${T('sn')})`);
-    if (o && o.detail) return { picks, dur, seqId: info.seqId, fps: info.fps };
     return `${picks.length} ${T('an')} · ${dur.toFixed(1)} ${T('sn')}${subs}` + (+q[3] ? ` · ${T('beyaz flaş')}` : '');
   }
 

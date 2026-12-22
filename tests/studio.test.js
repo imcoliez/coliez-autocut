@@ -11,21 +11,54 @@ test('parseProgress handles split chunks and noise', () => {
   assert.deepStrictEqual(C.parseProgress('', 'PROGRESS {bozuk\n').events, []);
 });
 
-test('describe maps events to user text', () => {
-  assert.strictEqual(C.describe({ asama: 'adim', adim: 'egitim', sira: 5, toplam: 6 }).text, 'Ses modeli eğitiliyor');
-  assert.strictEqual(C.describe({ asama: 'bitti_satir', satir: 1, toplam: 4 }).pct, 50);
-  assert.ok(C.describe({ asama: 'hata', mesaj: 'x' }).error);
-  assert.strictEqual(C.describe({ asama: 'bilinmeyen' }), null);
+const said = (line, s0) => line.split(' ').map((text, i) => ({ text, s: (s0 || 0) + i * 0.4, e: (s0 || 0) + i * 0.4 + 0.3 }));
+
+test('findCalls hears the calls people really say, with the right kind', () => {
+  const cases = { 'O yüzden abone olup like atın': 'like sub', 'Öyle işte yani abone olun.': 'sub', 'Kanala abone olmayı ve videoyu beğenmeyi unutmayın': 'like sub',
+    'videoyu beğenin': 'like', 'like atmayı unutmayın': 'like', "videoyu like'layın": 'like', 'sizce kim kazanır yorumlara yazın': 'comment', 'O yüzden yorumlarda belirtin': 'comment',
+    'yazın yorumlara': 'comment', 'beğenin abone olun yorum atın': 'comment like sub', 'abone olum lütfen': 'sub', 'beyenip abone olursanız sevinirim': 'like sub',
+    'bildirimleri açmayı unutmayın': 'sub', 'düşüncelerinizi yorum olarak yazın': 'comment', 'kanalıma abone olabilirsiniz': 'sub', 'aşağıya yazın bakalım': 'comment',
+    'hit the like button': 'like', 'leave a comment below': 'comment', 'please subscribe': 'sub' };
+  for (const t of Object.keys(cases)) assert.strictEqual(Array.from(new Set(C.findCalls(said(t)).map((c) => c.kind))).sort().join(' '), cases[t], t);
+  assert.deepStrictEqual(C.findCalls(said('Tamam abone olun', 10)), [{ s: 10.4, kind: 'sub' }]);
 });
 
-test('splitScript keeps paragraphs and short lines', () => {
-  const t = 'Bu birinci cümle ve yeterince uzun bir cümle oluyor aslında. Kısa.\n\nİkinci paragraf burada başlıyor!';
-  const l = C.splitScript(t);
-  assert.strictEqual(l.length, 3);
-  assert.deepStrictEqual(l.map((x) => x.para), [0, 0, 1]);
-  const long = ('kelime '.repeat(60) + '.').trim();
-  assert.ok(C.splitScript(long + ' ' + long).every((x) => x.text.length <= C.MAX_LINE + 1 || !x.text.includes('. ')));
-  assert.deepStrictEqual(C.splitScript('  \n\n  '), []);
+test('findCalls ignores talk that is not a call', () => {
+  for (const t of ['bin abone olduk çok şükür', 'abone sayısı arttı', 'kanaldaki yorumları gidene kadar okudum', 'ben bunu beğendim abi',
+    'videoyu çekiyorum artık', 'adama ok atın', 'bir yorum yazmış adam', 'abone olan herkese teşekkürler', 'bu silahı beğenen var mı', 'kapıyı açın',
+    'köyü yağmala at bas', 'I like the way', '']) assert.deepStrictEqual(C.findCalls(said(t)), [], t);
+  assert.deepStrictEqual(C.findCalls(null), []);
+});
+
+test('groupCalls + panelSpots: one panel per moment, each button clicked when it is said', () => {
+  const plan = require('../js/subpanel.js').plan;
+  const g = C.groupCalls([{ s: 50, kind: 'sub' }, { s: 53, kind: 'like' }, { s: 54, kind: 'sub' }, { s: 90, kind: 'comment' }]);
+  assert.deepStrictEqual(g.map((x) => x.items.map((i) => i.kind)), [['sub', 'like'], ['comment']]);
+  const r = C.panelSpots(g, { taken: [], end: 600, plan });
+  assert.strictEqual(r.length, 2);
+  assert.ok(Math.abs(r[0].at + r[0].clicks[1].at - 53.35) < 0.1);
+  assert.deepStrictEqual(C.panelSpots(g, { taken: [48, 88], end: 600, plan }), []);
+  const last = C.panelSpots([{ s: 599, items: [{ s: 599, kind: 'like' }] }], { taken: [], end: 600, plan })[0];
+  assert.ok(last.at + last.dur <= 600.001);
+  assert.deepStrictEqual(C.panelSpots(g, { taken: [], end: 1, plan }), []);
+});
+
+test('subpanel: slides in, clicks only what was asked, leaves; sound is a valid wav', () => {
+  const P = require('../js/subpanel.js'), p = P.plan(['comment']);
+  assert.deepStrictEqual(p.clicks.map((c) => c.kind), ['comment']);
+  assert.strictEqual(P.plan().clicks.length, 3);
+  assert.ok(P.slide(0, p) === 0 && P.slide(1, p) === 1 && P.slide(p.dur, p) === 0);
+  const pos = { comment: { x: 500, y: 80 } };
+  assert.deepStrictEqual(P.cursorAt(p.clicks[0].at + 0.1, p, pos), pos.comment);
+  const w = P.soundWav(p, 48000);
+  assert.strictEqual(w.length, 44 + Math.round(p.dur * 48000) * 2);
+  assert.strictEqual(w.toString('latin1', 0, 4), 'RIFF');
+});
+
+test('describe maps events to user text', () => {
+  assert.strictEqual(C.describe({ asama: 'olaylar', sira: 2, toplam: 6 }).text, 'Videodaki olaylar çıkarılıyor (2/6)');
+  assert.ok(C.describe({ asama: 'hata', mesaj: 'x' }).error);
+  assert.strictEqual(C.describe({ asama: 'bilinmeyen' }), null);
 });
 
 test('normalizeChannel accepts handles and youtube links only', () => {
@@ -41,21 +74,6 @@ test('normalizeChannel accepts handles and youtube links only', () => {
   assert.strictEqual(C.normalizeChannel('https://WWW.YouTube.com/channel/UCabc?x=1#frag'), 'https://www.youtube.com/channel/UCabc?x=1');
   assert.strictEqual(C.normalizeChannel('https://youtu.be/dQw4w9WgXcQ'), 'https://youtu.be/dQw4w9WgXcQ');
   assert.strictEqual(C.normalizeChannel('a b'), '');
-});
-
-test('placeFull puts sentences in their block, skips moments and drops overflow', () => {
-  const blocks = [
-    { tip: 'anlatim', t0: 0, t1: 10, cumleler: [{ metin: 'a', cagri: false }, { metin: 'b', cagri: true }] },
-    { tip: 'an', t0: 10, t1: 18 },
-    { tip: 'anlatim', t0: 18, t1: 25, cumleler: [{ metin: 'c' }, { metin: 'd' }] },
-    { tip: 'an', t0: 25, t1: 30 }
-  ];
-  const lines = [{ wav: 'a.wav', sure: 4 }, { wav: 'b.wav', sure: 4 }, { wav: 'c.wav', sure: 5 }, { wav: 'd.wav', sure: 5 }];
-  const r = C.placeFull(blocks, lines);
-  assert.deepStrictEqual(r.place.map((p) => [p.wav, p.at]), [['a.wav', 0.3], ['b.wav', 4.55], ['c.wav', 18.3]]);
-  assert.deepStrictEqual(r.ranges, [[0.3, 8.55], [18.3, 23.3]]);
-  assert.deepStrictEqual(r.ctas, [4.55]);
-  assert.deepStrictEqual(r.dropped, ['d']);
 });
 
 test('panel kaydi: CEP gibi module tanimliyken de global ACSTUDIOCORE yazilir', () => {
@@ -98,10 +116,13 @@ test('isModelMissing: Hugging Face internetsiz/onbellekte yok hatalari taninir',
   assert.ok(!C.isModelMissing('RuntimeError: HIP out of memory'));
 });
 
-test('voiceGate decides whether Do-it-all must learn the voice first', () => {
-  assert.strictEqual(C.voiceGate({ storyOn: false, hasProfile: false, hasChannel: false }), 'go');
-  assert.strictEqual(C.voiceGate({ storyOn: true, hasProfile: true, hasChannel: false }), 'go');
-  assert.strictEqual(C.voiceGate({ storyOn: true, hasProfile: false, hasChannel: true }), 'learn');
-  assert.strictEqual(C.voiceGate({ storyOn: true, hasProfile: false, hasChannel: false }), 'connect');
-  assert.strictEqual(C.voiceGate(), 'go');
+test('withPcInfo inserts the block before tags and updates existing lines', () => {
+  const info = { gpu: 'AMD Radeon RX 7600', board: 'MSI A520M', cpu: 'Ryzen 5', ram: '32 GB $1' };
+  const out = C.withPcInfo('{ACIKLAMA}\n---\nETİKETLER\n---\n{ETIKETLER}', info).split('\n');
+  assert.ok(out.indexOf('SİSTEM BİLGİLERİM') > 0 && out.indexOf('RAM: 32 GB $1') < out.indexOf('ETİKETLER'));
+  const twice = C.withPcInfo(out.join('\n'), { ...info, gpu: 'RTX 4060' });
+  assert.equal(twice.match(/EKRAN KARTI/g).length, 1);
+  assert.ok(twice.includes('EKRAN KARTI: RTX 4060'));
+  assert.equal(C.withPcInfo('x', null), 'x');
+  assert.ok(C.withPcInfo('Merhaba', info).endsWith('RAM: 32 GB $1'));
 });

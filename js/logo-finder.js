@@ -52,6 +52,22 @@
   const EDITION = new Set(['enhanced', 'remastered', 'remaster', 'definitive', 'edition', 'special', 'goty', 'game', 'of', 'the', 'year', 'legendary',
     'complete', 'anniversary', 'deluxe', 'ultimate', 'reforged', 'classic', 'legacy', 'tm', 'r']);
   const MATCH_MIN = 0.8;
+  // Yazim hatasi payi: 5+ harfli kelimede 1, 8+ harflide 2 harf (yer degistiren iki harf tek hata sayilir)
+  function typo(a, b) {
+    const max = a.length >= 8 ? 2 : a.length >= 5 ? 1 : 0;
+    if (!max || Math.abs(a.length - b.length) > max || /\d/.test(a + b)) return false;
+    let p2 = [], p = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i];
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1);
+      }
+      p2 = p; p = c;
+    }
+    return p[b.length] <= max;
+  }
   // Ad benzerligi 0..1. Tum aranan kelimeler olmali; fazladan her kelime (surum adi degilse) puan dusurur.
   function nameScore(query, name) {
     const q = norm(query), n = norm(name);
@@ -60,11 +76,13 @@
     // "Good Pizza, Great Pizza - Cozy Cooking Simulator": tireden onceki ana ad tam esitse
     const main = norm(String(name).split(/\s[-–—]\s/)[0]);
     if (main === q) return JUNK.test(n) && !JUNK.test(q) ? 0.3 : 0.95;
-    const qa = q.split(' '), na = n.split(' ');
+    const na = n.split(' ');
+    let slips = 0;
+    const qa = q.split(' ').map((w) => { const f = na.includes(w) ? w : na.find((x) => typo(w, x)); if (f && f !== w) slips++; return f || w; });
     const miss = qa.filter((w) => !na.includes(w)).length;
     if (miss) return Math.max(0, 0.7 * (1 - miss / qa.length));
     const extra = na.filter((w) => !qa.includes(w) && !EDITION.has(w)).length;
-    let sc = 1 - 0.25 * extra - (extra ? 0 : 0.02);
+    let sc = 1 - 0.25 * extra - (extra ? 0 : 0.02) - 0.08 * slips;
     if (JUNK.test(n) && !JUNK.test(q)) sc -= 0.6;
     return Math.max(0, Math.min(0.99, sc));
   }
@@ -227,7 +245,31 @@
     return out;
   }
 
+  // Yanlis yazilan ad: once bilinen oyunlar, sonra Wikipedia'nin yazim onerisi. Bulunamazsa ''
+  async function fixName(text) {
+    const n = norm(text), near = n.length >= 5 && !ALIAS[n] && Object.values(KNOWN).find((k) => { const x = norm(k); return x !== n && nameScore(text, k) >= MATCH_MIN && x.split(' ').length === n.split(' ').length; });
+    if (near) return near;
+    try {
+      const d = await getJson('https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srinfo=suggestion&srlimit=1&srsearch=' + encodeURIComponent(text));
+      const s = d.query && d.query.searchinfo && d.query.searchinfo.suggestion;
+      return s && nameScore(text, s) >= MATCH_MIN ? s : '';
+    } catch (e) { return ''; }
+  }
+  // Yazarken oneri: yazilana benzeyen oyun adlari (Steam magaza aramasi; muzik / demo gibi ekler elenir)
+  async function suggestGames(text, max) {
+    const name = resolveName(text), known = name !== String(text).trim() ? [name] : [];
+    let items = await steamSearch(name);
+    if (!items.length && !known.length) {
+      const fix = await fixName(name);
+      if (fix) { known.push(fix); items = await steamSearch(fix); }
+    }
+    const names = items.map((x) => x.name).filter((n) => !JUNK.test(norm(n)) || JUNK.test(norm(name)));
+    const seen = new Set();
+    return known.concat(names).filter((n) => { const k = norm(n); if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, max || 6);
+  }
+
   // ---------- ana is ----------
+  const STEAM_APPS = 5;
   // Bir oyun icin gecerli logo adaylarini sirayla bulur. opts: { dir, max (kac aday), log(fn) }
   // Donus: [{ file, w, h, alpha, source, title }] - en guvenilir once. Hic yoksa bos dizi.
   async function findLogos(game, opts) {
@@ -250,7 +292,7 @@
     // 2) Steam: arama + (varsa) Wikidata'nin verdigi kimlik
     let apps = [];
     try { apps = await steamApps(name, wd ? wd.steam : []); } catch (e) { o.log('steam: ' + e.message); }
-    for (const a of apps.slice(0, 3)) {
+    for (const a of apps.slice(0, STEAM_APPS)) {
       if (out.length >= o.max) break;
       const u = await steamLogoUrls(a.id);
       const before = out.length;
@@ -262,6 +304,10 @@
     // 4) Wikipedia dosya aramasi
     if (out.length < o.max) {
       try { for (const url of await wikiFileSearch(name)) await add(url, 'Wikipedia', name); } catch (e) { o.log('wikipedia: ' + e.message); }
+    }
+    if (!out.length && !o.noFix) {
+      const fix = await fixName(name);
+      if (fix) return findLogos(fix, { ...o, noFix: true });
     }
     // DLC / alt baslik (ör. "Mount & Blade: Warband - Viking Conquest"): hic yoksa ana oyunun logosu
     if (!out.length && !o.noParent) {
@@ -316,7 +362,10 @@
     return '';
   }
 
-  const api = { findLogos, nameScore, MATCH_MIN, gameFromName, norm, resolveName, gameKey, pngInfo, ALIAS };
+  // Oyunun arandigi kisa adlar ('Grand Theft Auto V' -> gta 5, gta v ...)
+  const shortNames = (game) => { const k = norm(resolveName(game)); return Object.keys(ALIAS).filter((a) => norm(ALIAS[a]) === k && norm(a) !== k); };
+
+  const api = { shortNames, findLogos, suggestGames, nameScore, MATCH_MIN, gameFromName, norm, resolveName, gameKey, pngInfo, ALIAS };
   root.ACLOGO = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

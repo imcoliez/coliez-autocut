@@ -1,10 +1,9 @@
-// Coliez Studio - Ses ve Hikaye sekmesi: Sesimi ogren, Metni sese cevir, Giris hikayesi yazdir.
+// Coliez Studio - Kanal · Yayin sekmesi: kanal baglama ve abone paneli; ayrica Python araclarini calistiran ortak yardimci.
 const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows') + '\\explorer.exe';
-// Agir isler Python araclarinda (scripts/voice_*.py, story_*.py); burada yalnizca baslatma, ilerleme ve sonuc.
 (function () {
   'use strict';
   const A = window.ACF, C = window.ACSTUDIOCORE;
-  if (!A || !C || !document.getElementById('v_learn')) return;
+  if (!A || !C || !document.getElementById('ch2_find')) return;
   const { $, T, log } = A;
   const fs = require('fs');
   const os = require('os');
@@ -14,32 +13,26 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   // ---------- yollar ----------
   const LA = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   const RT = path.join(LA, 'ColiezAutoCut', 'runtime');
-  const VOICE = path.join(LA, 'ColiezAutoCut', 'voice');
-  const PROFILE = path.join(VOICE, 'profil');
+  const DATA = path.join(LA, 'ColiezAutoCut', 'kanal');   // kanal resmi, arama sonuclari
+  const PANELS = path.join(LA, 'ColiezAutoCut', 'panel'); // timeline'da kullanilan abone panelleri: silinmez
   const ptr = (name) => {
     try { const p = fs.readFileSync(path.join(RT, name), 'utf8').replace(/^\uFEFF/, '').trim(); return p && fs.existsSync(p) ? p : ''; }
     catch (e) { return ''; }
   };
   const first = (...ps) => ps.find((p) => p && fs.existsSync(p)) || '';
   const P = {
-    gpuPy: () => first(ptr('voice_python.txt'), path.join(RT, 'ai-env', 'Scripts', 'python.exe'), path.join(RT, 'rocm-env', 'Scripts', 'python.exe'), path.join(RT, 'cuda-env', 'Scripts', 'python.exe')),
     mainPy: () => first(ptr('python.txt'), path.join(RT, 'python', 'python.exe')),
     script: (n) => path.join(A.extDir(), 'scripts', n),
-    base: () => path.join(RT, 'models', 'kizagan-tts-v1.0'),
-    trainer: () => path.join(RT, 'voxcpm-train', 'train_voxcpm_finetune.py'),
-    ytdlp: () => first(ptr('ytdlp.txt'), path.join(RT, 'tts-env', 'Scripts', 'yt-dlp.exe')),
-    ecapa: () => path.join(RT, 'models', 'ecapa'),
-    node: () => first(ptr('node.txt'), path.join(RT, 'node', 'node.exe')),
-    llama: () => first(ptr('llama.txt'), path.join(RT, 'llm', 'bin', 'llama-server.exe'), path.join(RT, 'llm', 'test_b12400', 'llama-server.exe')),
-    llm: () => first(ptr('llm_model.txt'), path.join(RT, 'llm', 'models', 'gemma-4-12b-it-Q4_K_M.gguf'), path.join(RT, 'llm', 'models', 'Qwen3-8B-Q4_K_M.gguf'))
+    ytdlp: () => first(ptr('ytdlp.txt'), path.join(RT, 'tools', 'yt-dlp.exe')),
+    llama: () => first(ptr('llama.txt'), path.join(RT, 'llm', 'bin', 'llama-server.exe')),
+    llm: () => first(ptr('llm_model.txt'), path.join(RT, 'llm', 'models', 'gemma-4-12b-it-Q4_K_M.gguf'), path.join(RT, 'llm', 'models', 'gemma-4-12b-it-UD-IQ3_XXS.gguf'))
   };
-  const hasProfile = () => fs.existsSync(path.join(PROFILE, 'profile.json'));
   // Yerel yazi modeli (llama.cpp + gguf) gereken araclar: model yoksa uzun dokum okumadan once acik hata
-  const LLM_SCRIPTS = ['story_write.py', 'story_full.py', 'video_meta.py'];
+  const LLM_SCRIPTS = ['video_meta.py', 'cover_text.py', 'moments.py', 'sub_check.py'];
   function needLlm() {
-    if (!P.llama() || !P.llm()) throw new Error(T('Hikâye modeli kurulu değil. Kurulumu çalıştır.'));
+    if (!P.llama() || !P.llm()) throw new Error(T('Yazı modeli kurulu değil. Kurulumu çalıştır.'));
   }
-  // Hikayede gecen isim: bagli kanalin adi ('Ben Coliez!' -> 'Coliez'). Kanal bagli degilse bos: isimsiz selam.
+  // Aciklamada gecen isim: bagli kanalin adi ('Ben Coliez!' -> 'Coliez'). Kanal bagli degilse bos.
   function creator() {
     const c = chInfo();
     if (!c) return '';
@@ -47,31 +40,35 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   }
 
   // Python ortami: kullanici klasoru ASCII degilse kurulumun yazdigi ASCII model onbellegi (hf_home.txt) kullanilir.
-  // HF_HUB_OFFLINE burada KONMAZ: onbellekte baska bir model olmasi, gereken modelin de indigi anlamina gelmez
-  // (konunca eksik model indirilemiyordu). Araclar once yerel kopyayi dener (local_files_only=True), yoksa indirir;
-  // kurulumdan sonra internet gerektirmeyen araclar (voice_say, voice_train) bayragi kendileri koyar.
   function pyEnv() {
-    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', MIOPEN_FIND_MODE: 'FAST', KMP_DUPLICATE_LIB_OK: 'TRUE' });
+    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', KMP_DUPLICATE_LIB_OK: 'TRUE' });
     const hf = ptr('hf_home.txt');
     if (hf) { env.HF_HOME = hf; env.HF_HUB_CACHE = hf; }
     delete env.HF_HUB_OFFLINE;
-    // kanal sahibinin adinin okunusu (voice_text.creator_lex) yalnizca bagli kanalin sahibi icin uygulanir
-    env.COLIEZ_CREATOR = creator();
     return env;
   }
 
   // ---------- surec ----------
-  let proc = null;
+  // Iki ayri sira: yazi modeli isleri (ayni anda tek model) ve internetten bilgi okuma. Kanal bilgisi yazi isini engellemez,
+  // iki internet isi ust uste gelirse ikincisi bekler
+  let proc = null, net = null, netQueue = Promise.resolve();
   function run(py, args, statId, barId) {
+    if (LLM_SCRIPTS.indexOf(path.basename(String(args[0] || ''))) >= 0) return start(py, args, statId, barId, true);
+    const p = netQueue.then(() => start(py, args, statId, barId, false));
+    netQueue = p.catch(() => {});
+    return p;
+  }
+  function start(py, args, statId, barId, isLlm) {
     return new Promise((resolve, reject) => {
-      if (proc) return reject(new Error(T('Başka bir ses/hikâye işi sürüyor.')));
-      if (!py) return reject(new Error(T('Ses bileşenleri kurulu değil. Kurulumu çalıştır.')));
-      if (LLM_SCRIPTS.indexOf(path.basename(String(args[0] || ''))) >= 0) {
+      if (isLlm && proc) return reject(new Error(T('Başka bir yazı işi sürüyor. Bitmesini bekle.')));
+      if (!py) return reject(new Error(T('Python kurulu değil. Kurulumu çalıştır.')));
+      if (isLlm) {
         try { needLlm(); } catch (e) { return reject(e); }
       }
-      proc = spawn(py, ['-I', '-X', 'utf8'].concat(args), { windowsHide: true, env: pyEnv() });
-      const me = proc;
-      if (window.ACPOWER) window.ACPOWER.track(proc);
+      const me = spawn(py, ['-I', '-X', 'utf8'].concat(args), { windowsHide: true, env: pyEnv() });
+      if (isLlm) proc = me; else net = me;
+      const free = () => { if (proc === me) proc = null; if (net === me) net = null; };
+      if (window.ACPOWER) window.ACPOWER.track(me);
       let buf = '', tail = '', last = null;
       const onData = (d) => {
         const s = d.toString('utf8');
@@ -85,11 +82,11 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
           if (t && barId && t.pct != null) $(barId).style.width = Math.max(0, Math.min(100, t.pct)) + '%';
         });
       };
-      proc.stdout.on('data', onData);
-      proc.stderr.on('data', onData);
-      proc.on('error', (e) => { if (proc === me) proc = null; reject(e); });
-      proc.on('close', (code) => {
-        if (proc === me) proc = null;
+      me.stdout.on('data', onData);
+      me.stderr.on('data', onData);
+      me.on('error', (e) => { free(); reject(e); });
+      me.on('close', (code) => {
+        free();
         if (code === 0) return resolve(last);
         const msg = last && last.asama === 'hata' ? last.mesaj : C.errorText(tail, code);
         reject(new Error(C.isModelMissing(msg) || C.isModelMissing(tail) ? T('Konuşma modelleri inmemiş. Ayarlar > Motoru kontrol et.') : msg));
@@ -105,7 +102,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     }
     catch (e) { try { p.kill(); } catch (e2) { /* zaten kapandi */ } }
   }
-  function stop() { if (proc) killTree(proc); }
+  function stop() { killTree(proc); killTree(net); }
 
   function fail(statId, e) {
     $(statId).className = 'jobstat err';
@@ -113,223 +110,73 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     log('⚠ ' + e.message);
   }
 
-  // ---------- Sesimi ogren ----------
-  function showProfile() {
-    let info = T('Henüz ses öğrenilmedi.');
-    if (hasProfile()) {
-      const p = JSON.parse(fs.readFileSync(path.join(PROFILE, 'profile.json'), 'utf8'));
-      info = T('Ses hazır') + (p.channel ? ' · ' + p.channel : p.yerel_kayit ? ' · ' + T('kendi kayıtların') : '');
-    }
-    $('v_prof').textContent = info;
-  }
-  // Kanal ve yerel kayit ayni ogrenme akisini kullanir; yalnizca kaynak argumanlari farkli.
-  const LEARN_BTNS = ['v_learn', 'v_learn_files'];
-  const setLearnBusy = (busy) => LEARN_BTNS.forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = busy; });
-  // Hata/durdurmada reddeder (Hepsini yap ses kapisi js/voicegate.js bekler); dugmeler learn() ile hatayi panele yazar.
-  async function learnStrict(sourceArgs) {
-    fs.mkdirSync(path.join(VOICE, 'calisma'), { recursive: true });
-    setLearnBusy(true);
-    try {
-      await run(P.gpuPy(), [P.script('voice_learn.py')].concat(sourceArgs, ['--work', path.join(VOICE, 'calisma'),
-        '--profile', PROFILE, '--py-main', P.mainPy(), '--py-gpu', P.gpuPy(), '--ffmpeg', A.ffmpegPath(),
-        '--ytdlp', P.ytdlp(), '--base', P.base(), '--trainer', P.trainer(), '--ecapa', P.ecapa()]).concat(P.node() ? ['--node', P.node()] : []), 'v_learn_stat', 'v_learn_bar');
-      if (!hasProfile()) throw new Error(T('Ses öğrenme bitti ama ses profili oluşmadı.'));
-      log('✔ ' + T('Sesin öğrenildi. Artık metinler ve hikâyeler senin sesinle okunur.'));
-    } finally {
-      setLearnBusy(false);
-      showProfile();
-    }
-  }
-  async function learn(sourceArgs) {
-    try { await learnStrict(sourceArgs); } catch (e) { fail('v_learn_stat', e); }
-  }
-  // Bagli kanal: kart bilgisi (coliez_channel_info) varsa kanal kutusundaki/kayitli adres
-  function channelArg() {
-    if (!chInfo()) return '';
-    let saved = '';
-    try { saved = localStorage.getItem('coliez_channel') || ''; } catch (e) { /* yok say */ }
-    return C.normalizeChannel($('v_channel').value || saved);
-  }
-  function learnChannel() {
-    const ch = channelArg();
-    if (!ch) return Promise.reject(new Error(T('Kanal bağlı değil.')));
-    try { localStorage.setItem('coliez_channel', ch); } catch (e) { /* yok say */ }
-    return learnStrict(['--channel', ch]);
-  }
-  $('v_learn').onclick = () => {
-    const ch = C.normalizeChannel($('v_channel').value);
-    if (!ch) return fail('v_learn_stat', new Error(T('Önce Kanalım bölümünden kanalını bağla ya da "Kendi kayıtlarımdan öğren" ile bilgisayarındaki kendi kayıtlarını seç.')));
-    try { localStorage.setItem('coliez_channel', ch); } catch (e) { /* yok say */ }
-    return learn(['--channel', ch]);
-  };
-  // Kanalinda video olmayanlar icin: bilgisayardaki kendi kayitlari (OBS, oyun videosu, ses kaydi)
-  const LEARN_EXTS = ['mp4', 'mkv', 'mov', 'avi', 'flv', 'ts', 'm4a', 'mp3', 'wav', 'flac', 'ogg', 'webm'];
-  function pickLearnFiles() {
-    let start = os.homedir();
-    try { start = localStorage.getItem('coliez_learn_dir') || path.join(os.homedir(), 'Videos'); } catch (e) { /* yok say */ }
-    if (!fs.existsSync(start)) start = os.homedir();
-    const r = window.cep.fs.showOpenDialogEx(true, false, T('Sesini öğrenmek için kendi kayıtlarını seç'), start, LEARN_EXTS);
-    const files = (r && r.data || []).filter(Boolean);
-    if (files.length) { try { localStorage.setItem('coliez_learn_dir', path.dirname(files[0])); } catch (e) { /* yok say */ } }
-    return files;
-  }
-  // Dosya secilmezse null ile cozulur (vazgecti); ogrenme hatasinda reddeder
-  async function learnFiles() {
-    const files = pickLearnFiles();
-    if (!files.length) return null;
-    await learnStrict(['--files', JSON.stringify(files)]);
-    return true;
-  }
-  const learnFilesBtn = document.getElementById('v_learn_files');
-  if (learnFilesBtn) {
-    learnFilesBtn.onclick = () => {
-      const files = pickLearnFiles();
-      return files.length ? learn(['--files', JSON.stringify(files)]) : undefined;
-    };
-  }
-
-  // ---------- Metni sese cevir ----------
-  let ttsDir = '', ttsLines = [];
-  function newTtsDir() {
-    const d = path.join(A.rootDir('Seslendirme'), A.stamp());
-    fs.mkdirSync(d, { recursive: true });
-    return d;
-  }
-  function renderLines(report) {
-    const box = $('v_lines');
-    box.innerHTML = '';
-    report.forEach((r, i) => {
-      const row = document.createElement('div');
-      row.className = 'vline' + (r.kontrol_et ? ' warn' : '');
-      const txt = document.createElement('span');
-      txt.textContent = (i + 1) + '. ' + r.original;
-      const play = document.createElement('button');
-      play.textContent = T('Dinle');
-      play.onclick = () => new Audio(A.fileUrlOf(r.wav)).play();
-      const redo = document.createElement('button');
-      redo.textContent = T('Yeniden oku');
-      redo.onclick = () => readScript([i]);
-      row.append(txt, play, redo);
-      box.appendChild(row);
-    });
-  }
-  async function readScript(only) {
-    if (!hasProfile()) return fail('v_read_stat', new Error(T('Önce "Sesimi öğren" ile sesini öğret.')));
-    if (!only) {
-      ttsLines = C.splitScript($('v_text').value);
-      if (!ttsLines.length) return fail('v_read_stat', new Error(T('Okunacak metin yok.')));
-      ttsDir = newTtsDir();
-      fs.writeFileSync(path.join(ttsDir, 'metin.json'), JSON.stringify(ttsLines.map((l) => l.text)), 'utf8');
-    }
-    const args = [P.script('voice_say.py'), '--profile', PROFILE, '--lines', path.join(ttsDir, 'metin.json'), '--out', ttsDir].concat(A.ffmpegPath() ? ['--ffmpeg', A.ffmpegPath()] : []);
-    if (only) args.push('--only', only.join(','));
-    $('v_read').disabled = true;
-    try {
-      await run(P.gpuPy(), args, 'v_read_stat', 'v_read_bar');
-      const rep = JSON.parse(fs.readFileSync(path.join(ttsDir, 'rapor.json'), 'utf8'));
-      renderLines(rep);
-      const bad = rep.filter((r) => r.kontrol_et).length;
-      $('v_read_stat').textContent = bad ? `${T('Hazır')} · ${bad} ${T('cümleyi dinleyip kontrol et')}` : T('Hazır');
-    } catch (e) { fail('v_read_stat', e); }
-    $('v_read').disabled = false;
-  }
-  $('v_read').onclick = () => readScript(null);
-  $('v_stop').onclick = stop;
-  $('v_open').onclick = () => { if (ttsDir) require('child_process').spawn(EXPLORER, [ttsDir], { detached: true }); };
-  $('v_place').onclick = async () => {
-    const f = ttsDir && path.join(ttsDir, 'seslendirme.wav');
-    if (!f || !fs.existsSync(f)) return fail('v_read_stat', new Error(T('Önce metni okut.')));
-    try {
-      const info = JSON.parse(String(await A.evalJSX('toolSeqInfo()')));
-      if (info.error) throw new Error(info.error);
-      const pr = await A.probeMedia(f);
-      const r = String(await A.evalJSXTimeout('toolPlace(' + JSON.stringify({ seqId: info.seqId, path: f, kind: 'audio', dur: pr && pr.duration || 10 }) + ')', 120000));
-      if (r.indexOf('OK') !== 0) throw new Error(r.split('|').slice(1).join('|'));
-      $('v_read_stat').textContent = T('Timeline\'a eklendi') + ' (' + r.split('|')[1] + ')';
-    } catch (e) { fail('v_read_stat', e); }
-  };
-
-  // ---------- Giris hikayesi ----------
-  $('h_write').onclick = async () => {
-    $('h_write').disabled = true;
-    try {
-      needLlm();
-      const f = await A.fetchClips();
-      const tw = await A.timelineWords(f.clips, [], true, T('Hikâye için konuşma okunuyor'));
-      if (!tw.words.length) throw new Error(T('Videoda konuşma bulunamadı.'));
-      const lines = A.S.buildLines(tw.words, {});
-      const dir = path.join(VOICE, 'hikaye');
-      fs.mkdirSync(dir, { recursive: true });
-      const tr = path.join(dir, 'dokum.json'), out = path.join(dir, 'hikaye.json');
-      fs.writeFileSync(tr, JSON.stringify({ segs: lines.map((l) => ({ s: l.s, e: l.e, t: l.text })) }), 'utf8');
-      const args = [P.script('story_write.py'), '--transcript', tr, '--out', out, '--llama', P.llama(), '--model', P.llm(),
-        '--seconds', $('h_sec').value, '--cta', $('h_cta').value, '--game', $('h_game').value.trim() || 'oyun',
-        '--title', $('h_title').value.trim()];
-      if (creator()) args.push('--creator', creator());
-      const style = path.join(PROFILE, 'uslup.txt');
-      if (fs.existsSync(style)) args.push('--style', style);
-      await run(P.mainPy(), args, 'h_stat', 'h_bar');
-      const res = JSON.parse(fs.readFileSync(out, 'utf8'));
-      $('h_text').value = res.metin;
-      $('h_stat').textContent = T('Hikâye hazır') + ` (${Math.round(res.sure_sn)} ${T('sn')}). ` + T('İstersen düzenle, sonra seslendir.');
-    } catch (e) { fail('h_stat', e); }
-    $('h_write').disabled = false;
-  };
-  $('h_read').onclick = () => {
-    if (!$('h_text').value.trim()) return fail('h_stat', new Error(T('Önce hikâye yazdır ya da metni yaz.')));
-    $('v_text').value = $('h_text').value;
-    readScript(null);
-  };
-
   // ---------- Abone paneli (ad/resim kanaldan gelir, elle degistirilebilir) ----------
-  const SUB = path.join(VOICE, 'abone');
   const subSave = () => { try { localStorage.setItem('coliez_sub', JSON.stringify({ name: $('s_name').value, avatar: $('s_avatar').value, sound: $('s_sound').checked })); } catch (e) { /* yok say */ } };
   ['s_name', 's_avatar', 's_sound'].forEach((id) => { $(id).onchange = subSave; });
-  $('s_fetch').onclick = async () => {
-    const ch = C.normalizeChannel($('v_channel').value);
-    if (!ch) return fail('s_stat', new Error(T('Önce Kanalım bölümünden kanalını bağla.')));
-    try {
-      $('s_stat').className = 'jobstat'; $('s_stat').textContent = T('Kanal bilgisi alınıyor');
-      const r = await run(P.mainPy(), [P.script('channel_info.py'), '--channel', ch, '--ytdlp', P.ytdlp(), '--out', SUB], 's_stat', null);
-      if (r && r.ad) $('s_name').value = r.ad;
-      if (r && r.resim) $('s_avatar').value = r.resim;
-      subSave();
-      $('s_stat').textContent = T('Kanal bilgisi alındı');
-    } catch (e) { fail('s_stat', e); }
-  };
+  const subSettings = () => ({ name: $('s_name').value.trim(), avatar: $('s_avatar').value, sound: $('s_sound').checked });
+  // Ayni ayarlarla cizilen panel saklanir: ikinci kez aninda gelir. Donus {path, dur}
+  async function makePanel(kinds) {
+    const sub = subSettings(), c = chInfo();
+    if (!sub.name) throw new Error(T('Abone paneli için ad yok: kanalını bağla ya da adını yaz.'));
+    let fm = {};
+    try { fm = JSON.parse(String(await A.evalJSX('getSeqFormat()'))); } catch (e) { /* varsayilan olcu */ }
+    const avatarFile = sub.avatar && fs.existsSync(sub.avatar) ? sub.avatar : '';
+    const o = { w: Math.round((fm.w || 1920) / 2) * 2, h: Math.round((fm.h || 1080) / 2) * 2, fps: fm.fps >= 47 ? 60 : 30, name: sub.name, sub: (c && c.ad === sub.name && /^@/.test(c.kulp || '') && c.kulp) || '',
+      kinds, sound: sub.sound, labels: { like: T('Beğen'), sub: T('Abone ol'), subbed: T('Abone olundu'), comment: T('Yorum') } };
+    const sig = JSON.stringify([PANEL_VER, o, avatarFile && [avatarFile, fs.statSync(avatarFile).mtimeMs]]);
+    const out = path.join(PANELS, 'abone_paneli_' + require('crypto').createHash('sha1').update(sig).digest('hex').slice(0, 12) + '.mov');
+    const dur = window.ACSUBPANEL.plan(kinds).dur;
+    if (fs.existsSync(out)) return { path: out, dur };
+    fs.mkdirSync(PANELS, { recursive: true });
+    await window.ACSUBPANEL.render(Object.assign(o, { avatarFile, ffmpeg: A.ffmpegPath(), out, cancelled: A.isCancelled }));
+    return { path: out, dur };
+  }
+  const PANEL_VER = 2;
   $('s_pick').onclick = () => {
-    const r = window.cep.fs.showOpenDialogEx(false, false, T('Profil resmi seç'), SUB, ['jpg', 'jpeg', 'png', 'webp']);
-    if (r && r.data && r.data[0]) { $('s_avatar').value = r.data[0]; subSave(); }
+    const r = window.cep.fs.showOpenDialogEx(false, false, T('Profil resmi seç'), DATA, ['jpg', 'jpeg', 'png', 'webp']);
+    if (r && r.data && r.data[0]) { $('s_avatar').value = r.data[0]; subSave(); preview(); }
   };
-  $('s_make').onclick = async () => {
-    if (!$('s_name').value.trim()) return fail('s_stat', new Error(T('Ad boş olamaz.')));
-    try {
-      fs.mkdirSync(SUB, { recursive: true });
-      const out = path.join(SUB, 'abone_paneli.mov');
-      const args = [P.script('sub_overlay.py'), '--name', $('s_name').value.trim(), '--out', out, '--ffmpeg', A.ffmpegPath()];
-      if ($('s_avatar').value && fs.existsSync($('s_avatar').value)) args.push('--avatar', $('s_avatar').value);
-      if (!$('s_sound').checked) args.push('--no-sound');
-      $('s_stat').className = 'jobstat'; $('s_stat').textContent = T('Panel hazırlanıyor');
-      await run(P.gpuPy(), args, null, null);
-      $('s_stat').textContent = T('Panel hazır');
-      require('child_process').spawn(EXPLORER, ['/select,', out], { detached: true });
-    } catch (e) { fail('s_stat', e); }
-  };
+  // Panelin icinde canli onizleme: dosya yazmadan ayni cizim
+  let previewRun = 0;
+  async function preview() {
+    const cv = $('s_view'), sub = subSettings(), me = ++previewRun;
+    if (!sub.name) return fail('s_stat', new Error(T('Ad boş olamaz.')));
+    const im = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = sub.avatar ? A.fileUrlOf(sub.avatar) : ''; if (!sub.avatar) ok(null); });
+    const c = chInfo(), sc = window.ACSUBPANEL.scene({ w: 1920, h: 1080, name: sub.name, sub: (c && c.ad === sub.name && c.kulp) || '', avatar: im, kinds: null,
+      labels: { like: T('Beğen'), sub: T('Abone ol'), subbed: T('Abone olundu'), comment: T('Yorum') } });
+    cv.width = 1920; cv.height = sc.height; cv.style.display = '';
+    $('s_stat').textContent = '';
+    const g = cv.getContext('2d'), t0 = performance.now();
+    (function tick() {
+      if (me !== previewRun) return;
+      const t = (performance.now() - t0) / 1000;
+      sc.draw(g, Math.min(t, sc.plan.out - 0.05)); // sonunda ekranda kalir
+      if (t < sc.plan.out) requestAnimationFrame(tick);
+    })();
+  }
+  $('s_make').onclick = preview;
   try {
     const s = JSON.parse(localStorage.getItem('coliez_sub') || '{}');
     if (s.name) $('s_name').value = s.name;
-    if (s.avatar) $('s_avatar').value = s.avatar;
+    if (s.avatar && fs.existsSync(s.avatar)) $('s_avatar').value = s.avatar;
     if (s.sound === false) $('s_sound').checked = false;
   } catch (e) { /* yok say */ }
 
-  // "Hepsini yap" giris hikayesi (js/intro.js) bu yardimcilari kullanir
-  // Hepsini yap ses kapisi (js/voicegate.js): learnChannel/learnFiles ogrenme bitince cozulur, hata ya da Durdur'da reddeder
-  window.ACSTUDIO = { run, stop, P, PROFILE, VOICE, hasProfile, needLlm, creator, learnChannel, learnFiles,
-    hasChannel: () => !!channelArg(), channelName: () => { const c = chInfo(); return c ? (c.ad || c.kulp || '') : ''; }, subSettings: () => ({ name: $('s_name').value.trim(), avatar: $('s_avatar').value, sound: $('s_sound').checked }) };
+  // Bagli kanal: kart bilgisi (coliez_channel_info) varsa kayitli adres
+  const channelArg = () => (chInfo() ? C.normalizeChannel($('v_channel').value) : '');
+  window.ACSTUDIO = { run, stop, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, creator, subSettings, makePanel, channelArg,
+    hasChannel: () => !!channelArg(), channelName: () => { const c = chInfo(); return c ? (c.ad || c.kulp || '') : ''; } };
 
   // ---------- Kanalim: ara, sec, bagla (yalnizca herkese acik bilgi) ----------
-  const CHDIR = path.join(VOICE, 'kanal_ara');
-  const fmtSubs = (n) => (n == null ? '' : (n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + ' Mn' : n >= 1e3 ? (n / 1e3).toFixed(1).replace('.0', '') + ' B' : String(n)) + ' ' + T('abone'));
+  const CHDIR = path.join(DATA, 'ara'), REFRESH_MS = 24 * 3600 * 1000;
+  // 1150 -> "1.150", 12400 -> "12,4 B", 1200000 -> "1,2 Mn" (Ingilizcede 1,150 / 12.4K / 1.2M)
+  const fmtSubs = (n) => {
+    if (n == null) return '';
+    const en = window.ACI18N && window.ACI18N.lang && (typeof window.ACI18N.lang === 'function' ? window.ACI18N.lang() : window.ACI18N.lang) === 'en';
+    const short = (v, u) => { const x = v.toFixed(1).replace('.0', ''); return en ? x + u[1] : x.replace('.', ',') + ' ' + u[0]; };
+    const t = n >= 1e6 ? short(n / 1e6, ['Mn', 'M']) : n >= 1e4 ? short(n / 1e3, ['B', 'K']) : String(n).replace(/\B(?=(\d{3})+$)/, en ? ',' : '.');
+    return t + ' ' + T('abone');
+  };
   const chInfo = () => { try { return JSON.parse(localStorage.getItem('coliez_channel_info') || 'null'); } catch (e) { return null; } };
   function card(c, el) {
     const img = el.querySelector('img');
@@ -342,26 +189,47 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     $('ch2_card').style.display = c ? 'flex' : 'none';
     $('ch2_form').style.display = c ? 'none' : '';
     if (c) card(c, $('ch2_card'));
+    $('ch2_last').textContent = c && c.son ? `${T('Son video')}: ${c.son}` : '';
   }
   function bind(c) {
     // resim gecici arama klasorunden kalici yere: abone paneli de kullanir
     if (c.resim && fs.existsSync(c.resim)) {
-      fs.mkdirSync(SUB, { recursive: true });
-      const keep = path.join(SUB, 'avatar.jpg');
-      try { fs.copyFileSync(c.resim, keep); c = Object.assign({}, c, { resim: keep }); } catch (e) { /* resimsiz devam */ }
+      fs.mkdirSync(DATA, { recursive: true });
+      const keep = path.join(DATA, 'avatar.jpg');
+      try { if (path.resolve(c.resim) !== path.resolve(keep)) fs.copyFileSync(c.resim, keep); c = Object.assign({}, c, { resim: keep }); } catch (e) { /* resimsiz devam */ }
     }
     const ch = c.kulp || ('https://www.youtube.com/channel/' + c.id);
     $('v_channel').value = ch;
     try {
       localStorage.setItem('coliez_channel', ch);
-      localStorage.setItem('coliez_channel_info', JSON.stringify(c));
+      localStorage.setItem('coliez_channel_info', JSON.stringify(Object.assign({ t: Date.now() }, c)));
     } catch (e) { /* yok say */ }
-    if (!$('s_name').value.trim() && c.ad) $('s_name').value = c.ad;
-    if (!$('s_avatar').value && c.resim) $('s_avatar').value = c.resim;
+    // abone paneli kanali gostermeli: kanal degisince eski kanalin adi / resmi kalmaz
+    if (c.ad) $('s_name').value = c.ad;
+    if (c.resim) $('s_avatar').value = c.resim;
     subSave();
     $('ch2_list').innerHTML = '';
-    $('ch2_stat').textContent = T('Kanal bağlandı');
+    $('ch2_stat').className = 'jobstat'; $('ch2_stat').textContent = T('Kanal bağlandı');
     showChannel();
+    if (window.ACSTATS) window.ACSTATS.refresh(true);
+    if (c.son === undefined) refresh(true);
+  }
+  const fetchChannel = (ch, statId) => run(P.mainPy(), [P.script('channel_info.py'), '--channel', ch, '--ytdlp', P.ytdlp(), '--out', DATA], statId, null);
+  // Ad, resim, abone sayisi ve son video gunde bir sessizce yenilenir; internet yoksa kayitli bilgi kalir
+  async function refresh(force) {
+    const c = chInfo(), ch = channelArg();
+    if (!c || !ch || !P.ytdlp() || (!force && Date.now() - (c.t || 0) < REFRESH_MS)) return;
+    try {
+      const r = await fetchChannel(ch, null);
+      const now = chInfo();
+      if (!r || !r.ad || channelArg() !== ch || !now) return;
+      const keepName = $('s_name').value !== now.ad;   // kullanici panelde kendi adini yazdiysa dokunma
+      const n = Object.assign({}, now, { id: r.id || now.id, ad: r.ad, kulp: r.kulp || now.kulp, abone: r.abone != null ? r.abone : now.abone, resim: r.resim || now.resim, son: r.son || now.son || '', t: Date.now() });
+      localStorage.setItem('coliez_channel_info', JSON.stringify(n));
+      if (!keepName) $('s_name').value = n.ad;
+      subSave();
+      showChannel();
+    } catch (e) { /* internet yok: kayitli bilgiyle devam */ }
   }
   $('ch2_find').onclick = async () => {
     const q = $('v_channel').value.trim();
@@ -372,8 +240,9 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     try {
       const direct = /^@|^https?:\/\//i.test(q) ? C.normalizeChannel(q) : '';
       if (direct) {
-        const r = await run(P.mainPy(), [P.script('channel_info.py'), '--channel', direct, '--ytdlp', P.ytdlp(), '--out', SUB], 'ch2_stat', null);
-        bind({ id: '', ad: (r && r.ad) || direct, kulp: direct, abone: null, resim: (r && r.resim) || '' });
+        const r = await fetchChannel(direct, 'ch2_stat');
+        if (!r || !r.ad) throw new Error(T('Kanal bulunamadı. Kanal ya da video linkini yapıştır.'));
+        bind({ id: r.id || '', ad: r.ad, kulp: r.kulp || (r.id ? '' : direct), abone: r.abone, resim: r.resim || '', son: r.son || '' });
       } else {
         const r = await run(P.mainPy(), [P.script('channel_info.py'), '--search', q, '--ytdlp', P.ytdlp(), '--out', CHDIR], 'ch2_stat', null);
         const list = (r && r.kanallar) || [];
@@ -383,7 +252,9 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
           el.className = 'chcard';
           el.innerHTML = '<img alt=""><div><b></b><small></small></div>';
           card(c, el);
+          el.tabIndex = 0;
           el.onclick = () => bind(c);
+          el.onkeydown = (ev) => { if (ev.key === 'Enter') bind(c); };
           $('ch2_list').appendChild(el);
         });
         $('ch2_stat').textContent = T('Kendi kanalını seç');
@@ -395,6 +266,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   $('ch2_change').onclick = () => {
     try { localStorage.removeItem('coliez_channel_info'); } catch (e) { /* yok say */ }
     $('ch2_card').style.display = 'none'; $('ch2_form').style.display = ''; $('v_channel').focus();
+    if (window.ACSTATS) window.ACSTATS.show();
   };
 
   try {
@@ -403,5 +275,5 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     if ($('v_channel').value && !chInfo()) localStorage.setItem('coliez_channel_info', JSON.stringify({ id: '', ad: $('s_name').value || $('v_channel').value, kulp: $('v_channel').value, abone: null, resim: $('s_avatar').value || '' }));
   } catch (e) { /* yok say */ }
   showChannel();
-  showProfile();
+  setTimeout(() => refresh(false), 8000);
 })();

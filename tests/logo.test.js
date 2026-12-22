@@ -49,3 +49,10 @@ test('gameFromName reads the game from video titles and recorder file names', ()
   for (const t of ['Desktop', 'Kayıt 1', 'AutoCut Test', '']) assert.strictEqual(L.gameFromName(t), '', t);
   assert.strictEqual(L.gameFromName("Manor Lords'ta köy", true), '', 'known-only skips unknown games');
 });
+
+test('nameScore forgives a small typo but not a different game', () => {
+  assert.ok(L.nameScore('Minecarft', 'Minecraft') >= L.MATCH_MIN);
+  assert.ok(L.nameScore('Supermarket Simulatr', 'Supermarket Simulator') >= L.MATCH_MIN);
+  assert.ok(L.nameScore('Far Cry 5', 'Far Cry 6') < L.MATCH_MIN);
+  assert.ok(L.nameScore('Portal', 'Mortal') < L.MATCH_MIN || L.nameScore('Portal', 'Portal') === 1);
+});

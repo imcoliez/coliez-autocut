@@ -120,6 +120,16 @@ function getSeqEnd() {
   } catch (e) { return "-1"; }
 }
 
+// Eklentinin kendi koydugu ses / panel dosyasi mi (anlatim, ayrilmis oyun sesi, abone paneli): konusma kaynagi sayilmaz
+function isOwnMedia(c) {
+  try { return /[\\\/]ColiezAutoCut[\\\/](voice|panel)[\\\/]/i.test(String(c.projectItem.getMediaPath())); } catch (e) { return false; }
+}
+// Kullanicinin sectigi klipler. Premiere yeni konan klibi secili birakabiliyor; kendi dosyalarimiz ayiklanir
+function userSelection(seq) {
+  var sel = seq.getSelection(), out = [], i;
+  for (i = 0; sel && i < sel.length; i++) if (!isOwnMedia(sel[i])) out.push(sel[i]);
+  return out;
+}
 // Secili klipler (mode "sel") ya da bir ses track'i (mode "trk", ti 0 tabanli) - sayfa sayfa
 function getClipsPage(mode, ti, off, n) {
   try {
@@ -127,7 +137,7 @@ function getClipsPage(mode, ti, off, n) {
     if (!seq) return '{"error":"Aktif sequence yok."}';
     var list, total, isSel = (mode === "sel");
     if (isSel) {
-      list = seq.getSelection();
+      list = userSelection(seq);
       total = list ? list.length : 0;
       if (total === 0) return '{"error":"Timeline icinde konusma/ses kliplerini sec (ya da kaynak olarak bir A track sec)."}';
     } else {
@@ -173,7 +183,7 @@ function getSeqFormat() {
     try { w = Number(seq.frameSizeHorizontal) || 1920; } catch (e1) {}
     try { h = Number(seq.frameSizeVertical) || 1080; } catch (e2) {}
     try { ar = Number(seq.audioSampleRate) || 48000; } catch (e3) {}
-    return '{"name":"' + esc(seq.name) + '","w":' + w + ',"h":' + h + ',"audioRate":' + ar + '}';
+    return '{"name":"' + esc(seq.name) + '","w":' + w + ',"h":' + h + ',"audioRate":' + ar + ',"fps":' + (Math.round(254016000000 / Number(seq.timebase) * 1000) / 1000 || 30) + '}';
   } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
 }
 
@@ -541,7 +551,7 @@ function getSourceTracks(mode, ti) {
     var seq = app.project.activeSequence;
     if (!seq) return '{"error":"Aktif sequence yok."}';
     if (mode !== "sel") return '{"tracks":[' + ti + ']}';
-    var sel = seq.getSelection(), ids = {}, n = 0, i, t, j, out = [];
+    var sel = userSelection(seq), ids = {}, n = 0, i, t, j, out = [];
     for (i = 0; i < sel.length; i++) { try { ids[String(sel[i].nodeId)] = 1; n++; } catch (e0) {} }
     if (!n) return '{"tracks":[]}';
     for (t = 0; t < seq.audioTracks.numTracks; t++) {

@@ -4,7 +4,7 @@
 (function () {
   // hata kaydi (diag.js) icin: panel acilirken olan hatalar da toplanir
   var errs = window.__acErrors = [];
-  window.addEventListener('error', function (e) { if (errs.length < 60) errs.push(new Date().toISOString() + ' [error] ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')); });
+  window.addEventListener('error', function (e) { if (/ResizeObserver loop/.test(e.message || '')) return; if (errs.length < 60) errs.push(new Date().toISOString() + ' [error] ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')); });
   var KEY = 'coliezautocut_boot';
   var FAILS_BEFORE_ROLLBACK = 2;
   try {

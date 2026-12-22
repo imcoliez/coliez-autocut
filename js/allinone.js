@@ -10,15 +10,13 @@
 
   const PREF_KEY = 'coliezautocut_all';
   const PREF_IDS = ['all_cut', 'all_cens', 'all_tlsubs', 'all_srt', 'all_zoom', 'all_zoomamt', 'all_zoomfreq', 'all_teaser', 'all_teaserlen', 'all_teasersub', 'all_teaserflash', 'all_fade', 'all_shorts', 'all_thumb', 'all_meta',
-    'all_review', 'all_submask', 'all_story', 'all_storymode', 'all_storylen', 'all_storycta', 'all_storysub'];
+    'all_review', 'all_submask', 'all_calls'];
   U.bindPrefs(PREF_KEY, PREF_IDS, () => showOpts());
   U.showVal('all_zoomamt', (v) => v + '%');
   function showOpts() {
     $('all_zoomopts').style.display = $('all_zoom').checked ? '' : 'none';
-    $('all_teaseropts').style.display = $('all_teaser').checked && !$('all_story').checked ? '' : 'none';
-    $('all_storyopts').style.display = $('all_story').checked ? '' : 'none';
-    $('all_storyfullhint').style.display = $('all_storymode').value === 'full' ? '' : 'none';
-    const n = PREF_IDS.filter((id) => /^all_(cut|cens|tlsubs|srt|zoom|teaser|story|fade|shorts|thumb|meta)$/.test(id) && $(id).checked).length;
+    $('all_teaseropts').style.display = $('all_teaser').checked ? '' : 'none';
+    const n = PREF_IDS.filter((id) => /^all_(cut|cens|tlsubs|srt|zoom|teaser|calls|fade|shorts|thumb|meta)$/.test(id) && $(id).checked).length;
     $('all_go').disabled = !n;
     $('all_go').textContent = n ? `${T('Hepsini yap')} (${n} ${T('adım')})` : T('Adım seç');
   }
@@ -53,7 +51,7 @@
       let called = false;
       await A.sourceJob(async (f) => {
         called = true;
-        try { res = await fn(f); return res; } catch (e) { err = e; throw e; }
+        try { res = await fn(f); return res; } catch (e) { err = A.isCancelled() ? new Error(T('İptal edildi.')) : e; throw err; }
       }, 'all_stat', null, name);
       // sourceJob mesgulken ya da kaynak okunamayinca fn'i hic cagirmadan doner: adim basarili sayilmasin
       if (!called && !err) { err = new Error(T('Kaynak okunamadı ya da başka bir iş sürüyordu.')); log('⚠ ' + err.message); }
@@ -96,9 +94,7 @@
     running = true;
     if (window.ACFOCUS) window.ACFOCUS.start();
     const want = {};
-    for (const k of ['cut', 'cens', 'tlsubs', 'srt', 'zoom', 'teaser', 'story', 'fade', 'shorts', 'thumb', 'meta']) want[k] = $('all_' + k).checked;
-    if (window.ACFULL) window.ACFULL.last = null;
-    if (window.ACINTRO) { window.ACINTRO.last = null; window.ACINTRO.teaserAdded = false; }
+    for (const k of ['cut', 'cens', 'tlsubs', 'srt', 'zoom', 'teaser', 'calls', 'fade', 'shorts', 'thumb', 'meta']) want[k] = $('all_' + k).checked;
     const review = $('all_review').checked;
     const rep = [], t0 = Date.now();
     pausedMs = 0;
@@ -109,7 +105,7 @@
     const mask = $('all_submask').checked;
     const restore = override({ subs: want.tlsubs, cens: want.cens, subedit: review, censreview: false, fillreview: false, submask: mask, vr_mask: mask });
     let restoreSrc = null, restoreBk = null, restoreStream = null;
-    let srtFile = null;
+    let srtFile = null, metaP = null;
     const stopCheck = () => { if (A.isCancelled() || stopped) { stopped = true; throw new Error(T('İptal edildi.')); } };
     // Duraklat: calisan adim bitince (Shorts'ta iki Shorts arasinda) bekler; Devam et ile surer, beklenen sure toplam sureye sayilmaz
     pauseReq = false;
@@ -138,7 +134,7 @@
       const again = [];
       if (done.cut && want.cut) again.push(T('kesim'));
       if (done.censor && (want.cens || want.cut)) again.push(T('sansür'));
-      if (done.teaser && (want.teaser || want.story)) again.push(T('fragman'));
+      if (done.teaser && want.teaser) again.push(T('fragman'));
       if (again.length) {
         throw new Error(`${T('Bu sequence zaten işlenmiş')} (${again.join(', ')}). ${T('Aynı işi ikinci kez yapmak üst üste biner: orijinal sequence\'i açıp tekrar bas ya da bu adımların işaretini kaldır.')}`);
       }
@@ -155,7 +151,7 @@
       // kaynak "secili klipler" ama hicbir sey secili degilse: Hepsini yap tum videoyu (A1) dinler
       if ($('src').value === 'sel') {
         let nSel = 0;
-        try { nSel = parseInt(String(await A.evalJSX('(function(){try{return app.project.activeSequence.getSelection().length;}catch(e){return 0;}})()')), 10) || 0; } catch (e) {}
+        try { nSel = parseInt(String(await A.evalJSX('(function(){try{return userSelection(app.project.activeSequence).length;}catch(e){return 0;}})()')), 10) || 0; } catch (e) {}
         if (!nSel) { restoreSrc = override({ src: 'a1' }); log('ℹ ' + T('Seçili klip yok: Hepsini yap tüm videoyu (A1) kullanıyor.')); }
       }
       // on kontrol: klipler bir kez okunur; kullanilabilir klip yoksa hicbir adim baslamadan tek acik mesajla durur.
@@ -182,7 +178,7 @@
         await gate();
         // kesimden sonra secim kalmaz: sonraki adimlar A1'in tamamini dinler
         if (!restoreSrc && $('src').value === 'sel') restoreSrc = override({ src: 'a1' });
-      } else if ($('backup').checked && (want.cens || want.zoom || want.teaser || want.story || want.fade)) {
+      } else if ($('backup').checked && (want.cens || want.zoom || want.teaser || want.calls || want.fade)) {
         // kesim yoksa timeline'i degistiren adimlardan once TEK yedek (her adim ayri yedek alip aktif sequence'i karistirmasin)
         const info = await workInfo();
         const r = await A.backupOnce(info.seqId);
@@ -218,24 +214,14 @@
         await step(rep, T('Başa fragman'), async (f) => U.addTeaser(f, { len: +$('all_teaserlen').value, subs: $('all_teasersub').checked, flash: $('all_teaserflash').checked }));
         await gate();
       };
-      if (want.story && window.ACINTRO) {
-        // giris hikayesi: fragmani kendisi yapar (hikaye suresince anlar), ustune klon sesle anlatim + cagri aninda abone paneli
-        const intro = await step(rep, T('Giriş hikâyesi'), async (f) => window.ACINTRO.addIntro(f, { seconds: +$('all_storylen').value, cta: $('all_storycta').value,
-          panel: $('all_storysub').checked, flash: $('all_teaserflash').checked }));
+      // en iyi anlar ve kapak yazilari tek model oturumunda hazirlanir; Shorts ve kapak adimlari hazirini kullanir
+      if (window.ACMOMENTS) window.ACMOMENTS.wantCovers(Math.max(want.shorts && $('vr_cover').checked ? +$('vr_n').value : 0, want.thumb ? +$('th_n').value : 0) && Math.max(+$('vr_n').value, +$('th_n').value) + 2);
+      if (want.teaser) await addTeaser();
+
+      // 2a2) konusmada 'abone olun / begenin / yorumlara yazin' denen yerlere abone paneli
+      if (want.calls && window.ACCALLS) {
+        await step(rep, T('Abone paneli'), async (f) => window.ACCALLS.addCallPanels(f));
         await gate();
-        // hikaye olmadiysa (ses yok, hata) video yine de fragmansiz kalmasin
-        if ((!intro || window.ACINTRO.skipped) && want.teaser && !window.ACINTRO.teaserAdded) await addTeaser();
-        if (intro && $('all_storymode').value === 'full' && window.ACFULL) {
-          // tam anlatim: giristen sonra videonun tamami (giris fragmaninin ustune binmez)
-          const introEnd = (window.ACINTRO.last && window.ACINTRO.last.dur) || 0;
-          // girisin cikardigi olaylar (fragman suresi kadar kaydirilmis) tam anlatima verilir: model olaylari ikinci kez cikarmaz
-          const introEvents = (window.ACINTRO.last && window.ACINTRO.last.events) || '';
-          await step(rep, T('Tam anlatım'), async (f) => window.ACFULL.addFull(f, { cta: $('all_storycta').value === 'kapali' ? 'kapali' : 'devam',
-            panel: $('all_storysub').checked, introEnd, events: introEvents, game: ($('h_game') && $('h_game').value.trim()) || 'oyun', title: ($('h_title') && $('h_title').value.trim()) || '' }));
-          await gate();
-        }
-      } else if (want.teaser) {
-        await addTeaser();
       }
 
       // 2b) videonun basinda ve sonunda karartma (Araclar > Basta ve sonda karartma ayarlariyla)
@@ -281,7 +267,13 @@
         await step(rep, 'Shorts', async (f) => {
           const items = await U.findVr(f);
           if (!items) return false;
-          return U.exportList(items.filter((x) => x.on !== false), review, { between: () => pauseHook && pauseHook() });
+          // Baslik ve aciklama Shorts kodlanirken yazilir (biri yapay zeka, digeri video kodlayici): sirada beklenmez
+          const ready = () => {
+            if (!want.meta || !window.ACMETA || metaP || /[\\/]cpu[\\/]/i.test(window.ACSTUDIO.P.llama())) return;
+            const m0 = Date.now();
+            metaP = seqName().then((n) => window.ACMETA.make(f, { name: n })).then((msg) => ({ msg, ms: Date.now() - m0 }), (e) => ({ err: e, ms: Date.now() - m0 }));
+          };
+          return U.exportList(items.filter((x) => x.on !== false), review, { between: () => pauseHook && pauseHook(), ready });
         });
         await gate();
       }
@@ -297,12 +289,16 @@
       }
 
       // 6) baslik ve aciklama: son timeline'dan (bolum zamanlari tum eklemelerle birebir)
-      if (want.meta && window.ACMETA) {
-        // olaylar bir kez cikarilir: tam anlatimda anlatim.json, yalnizca giriste hikayenin olaylari (fragman kadar kaydirilmis)
-        const ev = want.story && $('all_storymode').value === 'full' && window.ACFULL && window.ACFULL.last ? window.ACFULL.last.events
-          : want.story && window.ACINTRO && window.ACINTRO.last && window.ACINTRO.last.events ? window.ACINTRO.last.events : '';
+      if (metaP) {
+        $('all_now').textContent = T('Başlık ve açıklama');
+        const m = await metaP;
+        stopCheck();
+        if (m.err) log('⚠ ' + m.err.message);
+        rep.push({ name: T('Başlık ve açıklama'), ok: !m.err, msg: m.err ? m.err.message : m.msg, ms: m.ms });
+        renderReport(rep);
+      } else if (want.meta && window.ACMETA) {
         const mname = await seqName();
-        await step(rep, T('Başlık ve açıklama'), async (f) => window.ACMETA.make(f, { events: ev, name: mname }));
+        await step(rep, T('Başlık ve açıklama'), async (f) => window.ACMETA.make(f, { name: mname }));
         await gate();
       }
 
@@ -319,10 +315,12 @@
       $('all_stop').style.display = 'none';
       $('all_pause').style.display = 'none';
       pauseReq = false; resumeFn = null; pauseHook = null;
+      if (window.ACMOMENTS) window.ACMOMENTS.wantCovers(0);
       $('all_now').textContent = '';
       const bad = rep.filter((r) => !r.ok).length;
       renderReport(rep, `${bad ? '⚠ ' + bad + ' ' + T('adımda sorun var') : '✔ ' + T('Hepsi bitti')} · ${T('toplam süre')} ${fmt((Date.now() - t0 - pausedMs) / 1000)}` + (srtFile ? ` · ${srtFile}` : ''));
       log(`${bad ? '⚠' : '✔'} ${T('Hepsini yap')}: ${rep.length - bad}/${rep.length} ${T('adım tamam')} (${fmt((Date.now() - t0 - pausedMs) / 1000)})`);
+      if (window.ACCLEAN) window.ACCLEAN.run(); // edit bitti: eklentinin gecici dosyalari silinir
       if (A.playDone) A.playDone(!bad);
     }
   }

@@ -19,8 +19,16 @@
     return [...out].filter((x) => x.length >= 3);
   }
 
-  // moments: [{id, s, e}] -> Map(id -> [[l1, l2], ...]) | null
+  // moments: [{id, s, e, it}] -> Map(id -> [[l1, l2], ...]) | null. it: anin kendisi (olay, hazir yazilar)
   async function write(vr, moments, game) {
+    const ready = new Map(moments.filter((m) => m.it && m.it.yazi && m.it.yazi.length).map((m) => [String(m.id), m.it.yazi]));
+    const rest = moments.filter((m) => !ready.has(String(m.id)));
+    if (!rest.length) return ready.size ? ready : null;
+    const made = await ask(vr, rest, game);
+    for (const [k, v] of made || []) ready.set(k, v);
+    return ready.size ? ready : null;
+  }
+  async function ask(vr, moments, game) {
     const st = window.ACSTUDIO;
     if (!st || !moments.length) return null;
     const llama = st.P.llama(), model = st.P.llm(), py = st.P.mainPy();
@@ -31,7 +39,7 @@
     try { fs.unlinkSync(out); } catch (e) { /* yok */ }
     fs.writeFileSync(inp, JSON.stringify({
       game: game || '', bad: badWords(vr),
-      items: moments.map((m) => ({ id: String(m.id), text: momentText(vr, m.s, m.e) }))
+      items: moments.map((m) => ({ id: String(m.id), text: momentText(vr, m.s, m.e), olay: (m.it && m.it.event) || '' }))
     }), 'utf8');
     try {
       $info(T('Kapak yazıları yazılıyor (yerel model)'));
@@ -47,5 +55,5 @@
   }
   function $info(t) { const e = document.getElementById('info'); if (e) e.textContent = t; }
 
-  window.ACCOVERTEXT = { write, momentText };
+  window.ACCOVERTEXT = { write, momentText, badWords };
 })();

@@ -37,6 +37,20 @@ def test_chapters_follow_youtube_rules():
     assert not vm.valid_chapters(named[:2], 1000)
 
 
+def test_chapters_are_many_and_spread():
+    events = [{'t': 20 * i, 'olay': 'o%d' % i, 'tur': 'komik' if i < 20 else 'normal'} for i in range(1, 180)]
+    ch = vm.pick_chapters(events, 3600)
+    assert len(ch) >= 30
+    assert max(b['t'] - a['t'] for a, b in zip(ch, ch[1:])) <= 240
+    assert all(b['t'] - a['t'] >= vm.MIN_CHAPTER_GAP for a, b in zip(ch, ch[1:]))
+
+
+def test_titles_are_uppercased_by_code_when_the_channel_shouts():
+    assert vm.shouts(["GTA 5'TE PAVYON BASTIK! (dünyanın en hızlı motoru)", 'WARBAND #2'])
+    assert not vm.shouts(['Minecraft Survival Bölüm 3']) and not vm.shouts([])
+    assert vm.shout("Minecraft'ta ışık içinde kaldık! (çok iyi)", 'Minecraft') == "MINECRAFT'TA IŞIK İÇİNDE KALDIK! (çok iyi)"
+
+
 def test_fill_template_placeholders_and_dash_style():
     out = vm.fill_template(vm.DEFAULT_TEMPLATE, "Ben Coliez! PUBG'de maç attık.", '0:00 Giriş', '#pubg\npubg')
     assert out.startswith("Ben Coliez! PUBG'de") and '0:00 Giriş' in out and '#pubg' in out
@@ -59,7 +73,7 @@ def test_first_line_uses_channel_or_nothing():
     a = SimpleNamespace(channel='', game='PUBG')
     raw = json.dumps({'basliklar': [], 'aciklama': "PUBG'de maç attık.", 'bolumler': [], 'etiketler': [], 'hashtagler': []})
     m = vm.build(raw, [{'t': 0, 'olay': 'Giriş'}], a, None, [])
-    assert m['ilk_satir'] == "PUBG'de maç attık." and '' not in m['etiketler']
+    assert m['ilk_satir'].startswith("PUBG'de maç attık.\n\n") and '' not in m['etiketler']
 
 
 def test_build_enforces_rules():
@@ -87,15 +101,6 @@ def test_fixed_series_title_and_word_cut():
     assert vm.clean_line('Arabanın kendi kendine gittiğini fark ediyoruz', 40) == 'Arabanın kendi kendine gittiğini fark'
     assert vm.to_sec('1:02:03') == 3723 and vm.to_sec('x') is None
 
-if __name__ == '__main__':
-    n = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith('test_') and callable(fn):
-            fn()
-            n += 1
-    print('video_meta: %d test gecti' % n)
-
-
 
 def test_source_hint_episode_and_series_from_filename():
     h = vm.source_hint('Warband Native Bolum 1.mp4', 'Mount & Blade: Warband')
@@ -116,3 +121,61 @@ def test_series_titles_keeps_history_for_meaningless_filename():
     titles = ["GTA 5'TE PAVYON BASTIK! #4", "GTA 5'TE POLİS KOVALADI! #3"]
     h = vm.source_hint('OBS gameplay GTA5 raw.mp4', 'GTA 5')
     assert h['words'] == []
+
+
+def test_spell_check_fixes_only_small_mistakes():
+    import json
+    raw = json.dumps({'basliklar': ['Haydutları temizledik!'], 'aciklama': 'x', 'hashtagler': [],
+                      'bolumler': [{'zaman': '0:00', 'ad': 'Giriş'}, {'zaman': '4:11', 'ad': 'Haydut Saldısı'}, {'zaman': '5:00', 'ad': 'Son Çatışma'}],
+                      'etiketler': ['turkçe']}, ensure_ascii=False)
+
+    class Llm:
+        def __init__(self, out):
+            self.out = out
+
+        def chat(self, *a, **k):
+            return self.out
+
+    ok = json.dumps({'satirlar': [{'no': 3, 'metin': 'Haydut Saldırısı'}, {'no': 4, 'metin': 'Büyük Final'}, {'no': 5, 'metin': 'türkçe'}, {'no': 99, 'metin': 'x'}]})
+    d = json.loads(vm.spell_check(Llm(ok), raw))
+    assert [c['ad'] for c in d['bolumler']] == ['Giriş', 'Haydut Saldırısı', 'Son Çatışma'] and d['etiketler'] == ['türkçe']
+    assert vm.spell_check(Llm('bozuk'), raw) == raw and vm.spell_check(Llm(ok), 'bozuk') == 'bozuk'
+
+
+def test_stray_marks_and_tag_line():
+    assert vm.clean_line('MOUNT & BLADE: WAR_BAND **DA**', 100) == 'MOUNT & BLADE: WARBAND DA'
+    line = vm.tag_line(['oyun etiketi %d' % i for i in range(100)])
+    assert line.startswith('oyun etiketi 0, ') and len(line) <= vm.TAGS_MAX_CHARS and '\n' not in line
+
+
+def test_tags_only_name_things_that_happen():
+    text = 'haydutlar saldırdı kaleye ok attık'
+    tags = vm.make_tags(['pvp', 'haydut saldırısı', 'ok', 'orta çağ rpg', 'mount & blade: warband kale'], 'Mount & Blade: Warband',
+                        ['warband'], text, 'Ben Coliez!', {'siradaki': 3})
+    assert tags[:2] == ['mount and blade warband', 'warband'] and tags[-1] == 'coliez'
+    assert 'warband haydut saldırısı' in tags and 'warband kale' in tags and 'warband ok' in tags and 'warband bölüm 3' in tags
+    assert not [t for t in tags if 'pvp' in t or 'rpg' in t] and len(tags) == len(set(tags))
+    assert vm.make_tags(['patlama'], 'PUBG', [], 'patladı', '')[0] == 'pubg'
+
+
+def test_description_ends_with_a_question_and_calls():
+    t = vm.call_text('Sen olsan o köprüden geçer miydin?', 'a')
+    assert t.startswith('Sen olsan o köprüden geçer miydin? ') and 'abone' in t.lower() and 'beğen' in t.lower() and 'orum' in t
+    assert vm.call_text('', 'a').startswith('Videodaki en iyi an') and vm.call_text('bozuk cümle', 'a').startswith('Videodaki')
+    assert len({vm.call_text('', 'video %d' % i) for i in range(40)}) > 5
+
+
+def test_rank_titles():
+    g = 'Mount & Blade: Warband'
+    tl = ["MOUNT & BLADE: WARBAND'DA SAVAŞ ALANI PUSU! #1", "MOUNT & BLADE: WARBAND'DA PUSU KURDUK! (kaçış) #1",
+          "MOUNT & BLADE: WARBAND'DA PUSU KURDUK! (karşılama) #1", "MOUNT & BLADE: WARBAND'DA ATLILARI DURDURDUK! #1"]
+    assert vm.rank_titles(tl, g) == [tl[1], tl[3], tl[0], tl[2]], vm.rank_titles(tl, g)
+
+
+if __name__ == '__main__':
+    n = 0
+    for name, fn in sorted(globals().items()):
+        if name.startswith('test_') and callable(fn):
+            fn()
+            n += 1
+    print('video_meta: %d test gecti' % n)

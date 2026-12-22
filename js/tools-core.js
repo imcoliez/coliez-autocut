@@ -246,6 +246,53 @@
     return { s: a, e: Math.min(o.total, b) };
   }
 
+  // ---------- yapay zekanin sectigi anlar ----------
+  // Kelimeler -> modele giden numarali satirlar: cumle sonu, 0.6 sn'lik sessizlik ya da ML_CHARS'ta biter
+  const ML_GAP = 0.6, ML_CHARS = 110, ML_MINCHARS = 12;
+  function momentLines(words, loud) {
+    const out = [];
+    let cur = null;
+    for (const w of words) {
+      const t = String(w.text).trim();
+      if (!t) continue;
+      const stop = cur && (w.s - cur.e >= ML_GAP || cur.t.length + t.length > ML_CHARS || (/[.!?…]$/.test(cur.t) && cur.t.length >= ML_MINCHARS));
+      if (!cur || stop) { cur = { s: w.s, e: w.e, t }; out.push(cur); } else { cur.t += ' ' + t; cur.e = Math.max(cur.e, w.e); }
+    }
+    return out.map((l) => Object.assign({ loud: loud ? Math.round(loud(l.s, l.e) * 100) / 100 : 0 }, l));
+  }
+  // Shorts araligi: olay butunuyle girer; uzunsa vurucu cumle ve tepkisi korunur, kisaysa oncesi (baglam) agirlikli uzar
+  const MR_OVER = 1.25, MR_MIN = 0.6, MR_AFTER = 2.5, MR_LEAD = 1;
+  function momentRange(m, len, total) {
+    let s = m.s, e = m.e;
+    if (e - s > len * MR_OVER) {
+      e = Math.min(m.e, Math.max(m.hitEnd + MR_AFTER, s + len));
+      s = Math.max(m.s, Math.min(e - len, m.hit - MR_LEAD));
+      e = Math.min(e, Math.max(m.hitEnd, s + len * MR_OVER));
+    }
+    const lack = len * MR_MIN - (e - s);
+    if (lack > 0) { s = Math.max(0, s - lack * 0.6); e = Math.min(total, Math.max(e, s + len * MR_MIN)); }
+    return { s, e };
+  }
+  // Fragman parcasi: vurucu cumle, sigdigi kadar oncesindeki kurulum ve sonrasindaki tepki
+  const TC_GAP = 0.35, TC_TAIL = 1;
+  function teaserCut(words, m, opts) {
+    const o = Object.assign({ min: 3.5, max: 8 }, opts || {});
+    let s = m.hit;
+    for (let k = words.length - 1; k >= 0; k--) {
+      const w = words[k];
+      if (w.s >= m.hit) continue;
+      if (w.s < m.s - 0.05 || m.hitEnd - w.s > o.max - TC_TAIL) break;
+      if (k === 0 || w.s - words[k - 1].e >= TC_GAP || /[.!?…]$/.test(String(words[k - 1].text))) s = w.s;
+    }
+    return teaserRange(words, s, Math.max(m.hitEnd, s + o.min - 0.5), Object.assign({}, o, { back: 0.6, fwd: 1.5 }));
+  }
+  // Fragman sirasi: en guclu an once (ilk saniyede yakalar), kalanlar videodaki sirasiyla
+  function hookFirst(picks) {
+    if (picks.length < 2) return picks.slice();
+    const top = picks.reduce((a, b) => (b.score > a.score ? b : a));
+    return [top].concat(picks.filter((p) => p !== top).sort((a, b) => a.s - b.s));
+  }
+
   // ---------- basa fragman araligi ----------
   // Secilen viral pencereyi cumleye oturtur ve min..max saniyeye sigdirir: uzunsa sinirdan onceki son cumle sonunda biter,
   // kisaysa min sureye uzar. o: {min, max, total, gap, back, fwd, loudAt}
@@ -273,19 +320,20 @@
   // Fragman anlari: skor sirali adaylardan (s,e,score) birbirinden uzak, toplamda ~target sn olanlari secer; zaman sirasiyla dondurur.
   // o: {target, skip (bastan atlanacak sn), spread (iki an arasi en az sn), maxN, range(it) -> {s,e}}
   function teaserPicks(items, o) {
-    const c = Object.assign({ target: 20, skip: 60, spread: 20, maxN: 4, range: (it) => ({ s: it.s, e: it.e }) }, o || {});
+    const c = Object.assign({ target: 20, skip: 60, spread: 20, maxN: 4, until: Infinity, floor: 0, range: (it) => ({ s: it.s, e: it.e }) }, o || {});
     const out = [];
     let sum = 0;
     for (const it of items) {
       if (out.length >= c.maxN || sum >= c.target - 1.5) break;
-      if (it.s < c.skip) continue;
+      if (it.s < c.skip || it.e > c.until) continue;
+      if (out.length >= 2 && it.score < c.floor) break;   // zayif anla uzatma: kisa ama guclu fragman
       const r = c.range(it);
       if (out.some((x) => r.s < x.e + c.spread && x.s < r.e + c.spread)) continue;
       if (out.length && sum + (r.e - r.s) > c.target + 3) continue;
-      out.push({ s: r.s, e: r.e, score: it.score });
+      out.push({ s: r.s, e: r.e, score: it.score, hit: it.hit });
       sum += r.e - r.s;
     }
-    if (!out.length && items.length) { const r = c.range(items[0]); out.push({ s: r.s, e: r.e, score: items[0].score }); }
+    if (!out.length && items.length) { const r = c.range(items[0]); out.push({ s: r.s, e: r.e, score: items[0].score, hit: items[0].hit }); }
     return out.sort((a, b) => a.s - b.s);
   }
 
@@ -596,7 +644,7 @@
     return `[${o.input}]crop=w='${ev(cw, 'iw')}':h='${ev(ch, 'ih')}':x='(iw-ow)*${fx}':y='(ih-oh)/2',scale=${W}:${H},setsar=1`;
   }
 
-  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, punchMoments, zoomPlan, zoomFilter };
+  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, momentLines, momentRange, teaserCut, hookFirst, punchMoments, zoomPlan, zoomFilter };
   root.ACTOOLS = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

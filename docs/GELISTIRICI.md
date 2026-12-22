@@ -10,9 +10,9 @@ Coliez Studio bir Adobe **CEP** eklentisidir (Premiere Pro 2020 ve sonrası). Ü
 
 1. **Panel (HTML + JavaScript, Node açık).** `index.html` ve `js/*.js`. Arayüz, ayarlar, iş akışı ve alt süreç yönetimi burada. Node erişimi açık olduğu için ffmpeg, Python ve PowerShell'i panel doğrudan başlatır.
 2. **Premiere köprüsü (ExtendScript).** `jsx/host.jsx` ve `jsx/tools.jsx`. Timeline'a dokunan her şey (kesme, marker, track, keyframe, import) burada. **Yalnızca ES3 yazılır** (let/const, arrow, template literal, `Array.prototype.map` yok). Panel her açılışta `$.evalFile` ile yeniden yükler.
-3. **Yerel iş motorları (Python / PowerShell / harici programlar).** `scripts/*.py` ve `scripts/*.ps1`. Ağır işler (konuşma tanıma, ses öğrenme, hikâye yazma, seslendirme, kapak yazısı, açıklama) burada; panel bunları alt süreç olarak başlatır ve stdout üzerinden ilerleme okur.
+3. **Yerel iş motorları (Python / PowerShell / harici programlar).** `scripts/*.py` ve `scripts/*.ps1`. Ağır işler (konuşma tanıma, altyazı denetimi, an seçimi, kapak yazısı, açıklama) burada; panel bunları alt süreç olarak başlatır ve stdout üzerinden ilerleme okur.
 
-Veri akışı örneği (Hepsini yap): panel > `jsx/host.jsx` ile timeline'ı oku > ffmpeg ile ses çıkar > `fw_transcribe.py` ile kelime zamanlı döküm > `js/dsp.js` ile kesim planı > `host.jsx` ile kesimleri uygula > sıradaki adımlar (sansür, zoom, hikâye, Shorts, kapak, meta).
+Veri akışı örneği (Hepsini yap): panel > `jsx/host.jsx` ile timeline'ı oku > ffmpeg ile ses çıkar > `fw_transcribe.py` ile kelime zamanlı döküm > `js/dsp.js` ile kesim planı > `host.jsx` ile kesimleri uygula > sıradaki adımlar (sansür, zoom, fragman, abone paneli, Shorts, kapak, meta).
 
 ### Alt süreç ilerleme protokolü
 
@@ -22,7 +22,7 @@ Python araçları ilerlemeyi satır satır `PROGRESS {json}` biçiminde yazar. `
 
 ```
 CSXS/manifest.xml        Eklenti bildirimi (sürüm burada, Premiere uyumluluk aralığı burada)
-index.html               Panel arayüzü (sekmeler: Ana, Kes, Altyazı, Shorts · Kapak, Ses · Hikâye, Kanal · Yayın, Araçlar, Ayarlar)
+index.html               Panel arayüzü (sekmeler: Ana, Kes, Altyazı, Shorts · Kapak, Kanal · Yayın, Araçlar, Ayarlar)
 js/
   boot.js                Açılış koruması: küçük ve bağımsız kalmalı (panel bozulursa kendini toparlar)
   main.js                Ana panel mantığı, const VERSION
@@ -31,10 +31,12 @@ js/
   dsp.js                 Ses analizi (eşik, dolgu, nefes)
   allinone.js            "Hepsini yap" akışı
   shortcover.js, thumb.js, logo-finder.js, covertext.js   Shorts kapağı, kapak yapıcı, logo bulma, kapak yazısı
-  viral.js               Viral an bulma ve Shorts
-  studio.js, studio-core.js   Ses · Hikâye sekmesi (Sesimi öğren, hikâye, metni sese çevir)
-  intro.js, fullstory.js Giriş hikâyesi ve tam anlatım akışları
-  meta.js                Başlık, açıklama, bölümler, etiketler, kanal bağlama, abone paneli
+  viral.js               Fragman ve Shorts: an seçimi, dışa aktarma
+  moments.js             En iyi anları yerel modelle bulur (fragman, Shorts ve kapak aynı listeyi kullanır)
+  subcheck.js            Altyazı denetimi: yanlış duyulan kelimeler (model önerir, ses doğrular)
+  studio.js, studio-core.js   Kanal bağlama, abone paneli ayarları, Python süreçleri
+  calls.js, subpanel.js  Konuşmadaki abone / beğeni / yorum çağrılarını bulma ve panel animasyonu
+  meta.js                Başlık, açıklama, bölümler, etiketler
   power.js               Nazik / Tam güç modu (alt süreç önceliği ve çekirdek maskesi)
   focus.js, diag.js      Odak ve tanılama / sistem testi
   i18n.js                TR/EN metinler (Türkçe metin eklersen EN karşılığını da ekle)
@@ -43,28 +45,21 @@ scripts/
   common.ps1             Ortak PowerShell yardımcıları (yollar, Say, indirme)
   install.ps1            Kur.bat ve kurulum sihirbazının çağırdığı ana kurulum
   setup-runtime.ps1      Python + faster-whisper + Whisper modelleri + ffmpeg kurulum / güncelleme
-  setup-ai.ps1           Ses/AI ortamı: ekran kartı algılama, PyTorch, llama.cpp, modeller, node, yt-dlp
+  setup-ai.ps1           Yazı modeli ortamı: ekran kartı algılama, llama.cpp, Gemma, yt-dlp, VC++
   update-extension.ps1   Eklentinin kendini GitHub'dan güncellemesi (-Rollback ile geri dönüş)
   get-whisper.ps1        whisper.cpp yedek motoru
-  fw_transcribe.py       faster-whisper (vad / full / refine)
-  voice_learn.py         Sesimi öğren: kanaldan modele tek komut (yarım kalırsa devam eder)
-  voice_dataset.py       Eğitim verisi: yalnızca sahibinin net ve sakin 3-14 sn cümleleri
-  voice_train.py         LoRA ince ayar
-  voice_engine.py        Ses motoru (öğrenme + seslendirme çekirdeği)
-  voice_say.py           Profille seslendirme (cümle başına dosya, çoklu aday)
-  voice_select.py        Aday okumalar arasından seçim kuralları (saf Python)
-  voice_text.py          Seslendirme için Türkçe metin hazırlama (sayılar, okunuş sözlüğü)
-  voice_audio.py         Seslendirme çıktısı ses işleme
-  voice_words.py         Kelime okunuş örneği (kullanıcının kendi videosundan)
-  story_write.py, story_text.py   Giriş hikâyesi yazma ve denetimi
-  story_full.py, story_plan.py    Tam anlatım ve anlatım / an planı
+  fw_transcribe.py       faster-whisper (vad / full / refine / score)
+  llm.py                 Yerel yazı modeli sunucusu (ekran kartı olmazsa işlemciye düşer)
+  moments.py             En iyi anlar + kapak yazıları (tek model oturumu)
+  sub_check.py           Altyazı denetimi önerileri
+  text_tools.py          Türkçe metin yardımcıları
   cover_text.py          Kapak yazısı seçenekleri ve denetimi
   channel_info.py        Kanal adı, resmi ve son başlıklar (anahtarsız)
+  channel_stats.py       Kanal istatistikleri: kanal sayfası + RSS + yt-dlp (anahtarsız), panel tarafı js/chstats.js
   video_meta.py          Başlık, açıklama, bölüm ve etiket üretimi
-  sub_overlay.py         Abone paneli animasyonu (şeffaf video)
-  ai/                    manifest.json (model / araç listesi), requirements.txt, locks/, wheels.json, voxcpm-train/
+  ai/                    manifest.json (model / araç listesi), core.json, fw-lock.txt
 installer/               Kurulum sihirbazı (Kurulum.cs, build.ps1, app.manifest, logo.*, icons/)
-tools/                   release.py, ai_backup.py, wheel_backup.py, core_backup.py, offline_backup.py
+tools/                   release.py, ai_backup.py, core_backup.py, offline_backup.py
 tests/                   Node ve Python testleri
 sounds/                  Bitiş sesi, ördek sesi
 bin/ffmpeg.exe           Yedek ffmpeg (tam pakette gelir)
@@ -82,17 +77,14 @@ Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de git deposudu
 | `%LOCALAPPDATA%\ColiezAutoCut\runtime` | Çalışma ortamı (aşağıda) |
 | `%USERPROFILE%\.cache\huggingface` | Whisper modelleri |
 | `Belgeler\ColiezAutoCut` | Kurulum logu (`kurulum_log.txt`), işlem raporları (CSV) |
-| `Masaüstü\Coliez AutoCut\<video adı>\` | `Altyazı`, `Shorts`, `Kapak`, `Bölümler` çıktıları |
+| `Masaüstü\Coliez AutoCut\<video adı>\` | `Altyazı`, `Shorts`, `Kapak`, `Açıklama` çıktıları |
 
 `runtime` içinde:
 
 - `python\`, `uv\`, `env-*\`: Whisper için Python ortamı. `python.txt` etkin yolu, `python.prev.txt` bir öncekini tutar; `bad.json` sorunlu sürümleri, `status.json` durumu kaydeder.
 - `ffmpeg-<sürüm>\` ve `ffmpeg.txt` (etkin yol, `*.prev.txt` geri dönüş).
-- `ai-env\`: ses klonu, ses ayırma ve konuşmacı tanıma için Python 3.12 ortamı (sabit sürümlü paketler). `voice_python.txt` ilgili yolu gösterir.
 - `llm\bin` (Vulkan) ve `llm\cpu`: llama.cpp sunucusu; `llm\models\`: Gemma GGUF dosyası; `llama.txt`, `llm_model.txt` yolları tutar.
-- `models\`: Kızagan TTS (VoxCPM2), ECAPA, Demucs ağırlıkları.
-- `node\`, `tools\`: taşınabilir Node.js ve yt-dlp (`ytdlp.txt`, `node.txt`).
-- `voxcpm-train\`: LoRA eğitim betikleri. Kullanıcının ses profili ve eğitim çalışma klasörleri de runtime altındadır.
+- `tools\`: yt-dlp (`ytdlp.txt`).
 - `downloads\`, `cache\`: indirme ve geçici veri; `ai_status.json`: AI kurulum durumu.
 
 ## 4. Kurulum ve bileşen yedekleme düzeni
@@ -100,8 +92,6 @@ Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de git deposudu
 Kural: **hiçbir bileşen "en son sürüm"den indirilmez.** Hepsi `scripts/ai/manifest.json` içinde sürüm, boyut, SHA256 ve kaynak listesiyle sabitlenir.
 
 - Her dosya için `urls` sıralıdır: **önce bu deponun GitHub sürümündeki yedek** (`mirror`, şu an `ai-1` etiketi), olmazsa resmi yayıncı. Sihirbaz sırayla dener, her indirmeyi SHA256 ile doğrular, büyük dosyalar `parts` kadar parçalıdır ve kaldığı yerden devam eder.
-- `torch` bölümü kart türüne göre PyTorch tekerleklerini seçer (`rocm` / `cuda` / `cpu`). ROCm için `setup-ai.ps1` içindeki `$AmdMap` tablosu kartın adını gfx mimarisine eşler; yeni kart çıkarsa buraya satır eklenir, `scripts/ai/locks/rocm-gfxXXXX.txt` kilit dosyası da gerekir.
-- Python paketleri `scripts/ai/locks/*.txt` ve `requirements.txt` ile sabittir; tekerlek dosyalarının yedeği `wheels.json` ile tutulur (`tools/wheel_backup.py`).
 - Python'un kendisi, altyazı motorunun paketleri ve Whisper modelleri de yedektedir (`core.json` içindeki `python`, `fw_wheels`, `whisper_models.*.files`; `tools/offline_backup.py`). Yani kurulum yalnızca bu depoya ihtiyaç duyar.
 - Panel, bileşenlerin internetteki yeni sürümlerine bakmaz; sürümler bilerek sabittir.
 - Kurulumdan sonra GPU gerçekten denenir; çalışmazsa CPU sürümüne geçilir.
@@ -123,9 +113,10 @@ node --test tests/tools.test.js
 node --test tests/logo.test.js
 node --test tests/shortcover.test.js
 node --test tests/studio.test.js
+node --test tests/subcheck.test.js
 ```
 
-Python testleri `tests/test_*.py` (kanal bilgisi, kapak yazısı, hikâye, ses, meta, sub_overlay, wheel_backup). Çalıştırırken `python -I -m unittest` ya da `pytest` kullanılabilir; saf mantık dosyaları model ve torch gerektirmez, hızlıdır.
+Python testleri `tests/test_*.py`: `python -X utf8 -I tests/test_moments.py` gibi tek tek çalıştırılır; model gerektirmez, hızlıdır.
 
 Kurallar:
 
@@ -135,7 +126,7 @@ Kurallar:
 - PowerShell betikleri PowerShell 5.1 uyumlu ve **UTF-8 BOM'lu** olmalı.
 - Bash heredoc'ta ters bölü bozulur: kod düzenlemelerini bir dosya düzenleme aracıyla ya da dosyaya yazılmış betikle yap.
 - Türkçe metin eklersen `js/i18n.js` içine İngilizcesini de ekle.
-- Kapak yazısı, hikâye ve meta çıktıları modele güvenmez: `*_text.py`, `voice_select.py` ve `video_meta.py` denetimleri her çıktıdan sonra çalışır.
+- Model çıktısına güvenilmez: kapak yazısı, açıklama, an seçimi ve altyazı düzeltmeleri her zaman koddaki denetimlerden geçer. Altyazıda son sözü ses söyler (`fw_transcribe.py score`): sese uymayan düzeltme atılır, kelime zamanı hiç değişmez.
 
 ## 6. Yeni sürüm çıkarma
 
@@ -165,11 +156,10 @@ Kurallar:
 
 ### AI yedek sürümü (`ai-N` etiketi)
 
-Model ve paket listesi değiştiğinde (yeni model, yeni PyTorch, yeni kart desteği):
+Model ve paket listesi değiştiğinde (yeni yazı modeli, yeni llama.cpp):
 
 ```powershell
 python -I tools/ai_backup.py <runtime klasörü> <çıkış klasörü>
-python -I tools/wheel_backup.py <tekerlek klasörü> <çıkış klasörü>
 python -I tools/offline_backup.py <çalışma klasörü> <hugging face hub klasörü>
 gh release upload ai-1 <çıkış klasörü>/* --clobber
 ```

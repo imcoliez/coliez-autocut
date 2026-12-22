@@ -1,0 +1,148 @@
+"""python -I tests/test_llm.py"""
+import json
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts'))
+import llm as sw  # noqa: E402
+
+
+def test_parse_events_full_and_truncated():
+    full = '{"olaylar":[{"t":"1:00","olay":"x","tur":"komik"}]}'
+    assert sw.parse_events(full) == [{'t': '1:00', 'olay': 'x', 'tur': 'komik'}]
+    cut = '{"olaylar": [{"t": "0:04", "olay": "Park \\"ettim\\".", "tur": "normal"}, {"t": "0:23", "olay": "Dev'
+    assert sw.parse_events(cut) == [{'t': '0:04', 'olay': 'Park "ettim".', 'tur': 'normal'}]
+
+
+def test_event_schema_only_allows_real_stamps():
+    s = sw.event_schema(['[0:15] merhaba', '1:02:30 vurdum', 'damgasiz'])
+    assert s['properties']['olaylar']['items']['properties']['t']['enum'] == ['0:15', '1:02:30']
+    assert sw.event_schema(['damgasiz']) is sw.EVENT_SCHEMA and 'enum' not in sw.EVENT_SCHEMA['properties']['olaylar']['items']['properties']['t']
+    import text_tools as st
+    assert st.timeline([{'s': 75, 't': 'selam'}])[0] and sw.STAMP.match(st.timeline([{'s': 75, 't': 'selam'}])[0])
+
+
+def test_cpu_server_pointer():
+    import tempfile
+    old = os.environ.get('LOCALAPPDATA')
+    with tempfile.TemporaryDirectory() as d:
+        os.environ['LOCALAPPDATA'] = d
+        try:
+            assert sw.cpu_server('gpu.exe') == 'gpu.exe'  # isaretci yok: ayni exe (-ngl 0)
+            rt = os.path.join(d, 'ColiezAutoCut', 'runtime')
+            os.makedirs(rt)
+            exe = os.path.join(rt, 'llama-cpu.exe')
+            open(exe, 'w').close()
+            with open(os.path.join(rt, 'llama_cpu.txt'), 'w', encoding='utf-8-sig') as f:
+                f.write(exe + '\n')
+            assert sw.cpu_server('gpu.exe') == exe
+        finally:
+            if old is None:
+                os.environ.pop('LOCALAPPDATA', None)
+            else:
+                os.environ['LOCALAPPDATA'] = old
+
+
+def test_llm_falls_back_to_cpu_once():
+    calls = []
+    orig = sw.Llm._start
+
+    def fake(self, exe, model, ngl):
+        calls.append((exe, ngl, self.cpu))
+        if not self.cpu:
+            raise RuntimeError('Yazi modeli baslatilamadi.')
+    sw.Llm._start = fake
+    try:
+        sw.Llm('gpu.exe', 'm.gguf', -1)
+        assert calls == [('gpu.exe', -1, False), (sw.cpu_server('gpu.exe'), 0, True)]
+        calls.clear()
+        sw.Llm._start = lambda self, e, m, n: (calls.append(n), (_ for _ in ()).throw(RuntimeError('x')))
+        try:
+            sw.Llm('gpu.exe', 'm.gguf', 0)
+            assert False
+        except RuntimeError:
+            assert calls == [0]  # zaten CPU: ikinci deneme yok
+    finally:
+        sw.Llm._start = orig
+
+
+class _Proc:
+    def __init__(self, dead):
+        self.dead = dead
+
+    def poll(self):
+        return 1 if self.dead else None
+
+
+def test_llm_chat_falls_back_to_cpu_when_server_dies():
+    orig_start, orig_open = sw.Llm._start, sw.urllib.request.urlopen
+    starts, ports = [], []
+
+    def fake_start(self, exe, model, ngl):
+        starts.append((exe, ngl, self.cpu))
+        self.port = 1000 + len(starts)
+        self.proc = _Proc(False)
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, *a):
+            return b'{"choices":[{"message":{"content":"tamam"}}]}'
+
+    def fake_open(req, timeout=None):
+        ports.append(req.full_url)
+        if len(ports) == 1:
+            llm.proc = _Proc(True)  # ekran kartindaki sunucu istek sirasinda oldu
+            raise ConnectionResetError('reset')
+        return Resp()
+    sw.Llm._start, sw.urllib.request.urlopen = fake_start, fake_open
+    try:
+        llm = sw.Llm('gpu.exe', 'm.gguf', -1)
+        assert llm.chat('x', 0.1, 10) == 'tamam'
+        assert [s[1] for s in starts] == [-1, 0] and llm.cpu
+        assert ':1001/' in ports[0] and ':1002/' in ports[1]  # yeni (CPU) sunucuya tekrar gonderildi
+        # zaten CPU'daysa ve sunucu olduyse yeniden baslatma yok: hata
+        starts.clear()
+        ports.clear()
+        cpu = sw.Llm('gpu.exe', 'm.gguf', 0)
+        llm = cpu
+        try:
+            cpu.chat('x', 0.1, 10)
+            assert False
+        except OSError:
+            assert len(starts) == 1
+    finally:
+        sw.Llm._start, sw.urllib.request.urlopen = orig_start, orig_open
+
+
+def test_wait_has_absolute_cap():
+    orig_open, orig_sleep, orig_mono = sw.urllib.request.urlopen, sw.time.sleep, sw.time.monotonic
+    clock = [0.0]
+
+    def frozen_open(*a, **k):
+        clock[0] += 20.0  # her tur 'donmus' gibi uzun: bosluk kurali saymaz, yalnizca mutlak sinir durdurur
+        raise OSError('bekle')
+    sw.urllib.request.urlopen, sw.time.sleep, sw.time.monotonic = frozen_open, lambda s: None, lambda: clock[0]
+    try:
+        llm = sw.Llm.__new__(sw.Llm)
+        llm.proc, llm.port = _Proc(False), 1
+        try:
+            llm._wait(30)
+            assert False
+        except RuntimeError as e:
+            assert 'zamaninda' in str(e)
+        assert clock[0] <= 30 * sw.WAIT_HARD_FACTOR + 20
+    finally:
+        sw.urllib.request.urlopen, sw.time.sleep, sw.time.monotonic = orig_open, orig_sleep, orig_mono
+
+
+if __name__ == '__main__':
+    n = 0
+    for name, fn in sorted(globals().items()):
+        if name.startswith('test_') and callable(fn):
+            fn()
+            n += 1
+    print('llm: %d test gecti' % n)
