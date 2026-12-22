@@ -178,9 +178,13 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     return t + ' ' + T('abone');
   };
   const chInfo = () => { try { return JSON.parse(localStorage.getItem('coliez_channel_info') || 'null'); } catch (e) { return null; } };
+  const hasPicture = (c) => !!(c && c.resim && fs.existsSync(c.resim));
   function card(c, el) {
     const img = el.querySelector('img');
-    img.src = c.resim && fs.existsSync(c.resim) ? 'file:///' + c.resim.replace(/\\/g, '/') : '';
+    const has = hasPicture(c);
+    // sondaki sayi: ayni adla yeniden inen resim onbellekten eski haliyle gelmesin
+    if (has) img.src = 'file:///' + c.resim.replace(/\\/g, '/') + '?' + fs.statSync(c.resim).mtimeMs; else img.removeAttribute('src');
+    img.style.display = has ? '' : 'none';
     el.querySelector('b').textContent = c.ad || c.kulp || c.id;
     el.querySelector('small').textContent = [c.kulp, fmtSubs(c.abone)].filter(Boolean).join(' · ');
   }
@@ -215,10 +219,10 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     if (c.son === undefined) refresh(true);
   }
   const fetchChannel = (ch, statId) => run(P.mainPy(), [P.script('channel_info.py'), '--channel', ch, '--ytdlp', P.ytdlp(), '--out', DATA], statId, null);
-  // Ad, resim, abone sayisi ve son video gunde bir sessizce yenilenir; internet yoksa kayitli bilgi kalir
+  // Ad, resim, abone sayisi ve son video gunde bir (resim dosyasi kayipsa hemen) sessizce yenilenir; internet yoksa kayitli bilgi kalir
   async function refresh(force) {
     const c = chInfo(), ch = channelArg();
-    if (!c || !ch || !P.ytdlp() || (!force && Date.now() - (c.t || 0) < REFRESH_MS)) return;
+    if (!c || !ch || !P.ytdlp() || (!force && hasPicture(c) && Date.now() - (c.t || 0) < REFRESH_MS)) return;
     try {
       const r = await fetchChannel(ch, null);
       const now = chInfo();
@@ -227,6 +231,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
       const n = Object.assign({}, now, { id: r.id || now.id, ad: r.ad, kulp: r.kulp || now.kulp, abone: r.abone != null ? r.abone : now.abone, resim: r.resim || now.resim, son: r.son || now.son || '', t: Date.now() });
       localStorage.setItem('coliez_channel_info', JSON.stringify(n));
       if (!keepName) $('s_name').value = n.ad;
+      if (!$('s_avatar').value && hasPicture(n)) $('s_avatar').value = n.resim; // panel resmi silinmisse kanalinki
       subSave();
       showChannel();
     } catch (e) { /* internet yok: kayitli bilgiyle devam */ }
