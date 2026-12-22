@@ -159,8 +159,7 @@ def cover_texts(llm, game, items, lines, n, bad):
     except Exception as e:  # noqa: BLE001
         progress(asama='uyari', mesaj=str(e)[-200:])
         return items
-    # yazisi istenmeyen anlarda alan hic olmaz: kapak adimi yalnizca onlari sonradan sorar
-    return [dict(m, yazi=got.get(str(k), [])) if k < n else m for k, m in enumerate(items)]
+    return [dict(m, yazi=got.get(str(k), [])) for k, m in enumerate(items)]
 
 
 def main():

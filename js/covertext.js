@@ -22,8 +22,7 @@
   // moments: [{id, s, e, it}] -> Map(id -> [[l1, l2], ...]) | null. it: anin kendisi (olay, hazir yazilar)
   async function write(vr, moments, game) {
     const ready = new Map(moments.filter((m) => m.it && m.it.yazi && m.it.yazi.length).map((m) => [String(m.id), m.it.yazi]));
-    // an seciminde yazisi denenmis ama begenilmemis olanlar (bos liste) ayni modele bir daha sorulmaz
-    const rest = moments.filter((m) => !ready.has(String(m.id)) && !(ready.size && m.it && Array.isArray(m.it.yazi)));
+    const rest = moments.filter((m) => !ready.has(String(m.id)));
     if (!rest.length) return ready.size ? ready : null;
     const made = await ask(vr, rest, game);
     for (const [k, v] of made || []) ready.set(k, v);
