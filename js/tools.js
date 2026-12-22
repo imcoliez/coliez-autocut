@@ -142,6 +142,11 @@
 
   // ---------- tekrar edilen cumleler ----------
   let repState = null;
+  // Timeline'in o anki hali (A1 klipleri + uzunluk): bulunduktan sonra kesim yapildiysa eski saniyeler baska yeri gosterir
+  async function timelineSig() {
+    const info = await seqInfo(), raw = JSON.parse(String(await A.evalJSX('toolTrackClips("a",0)')));
+    return `${info.seqId}|${info.end.toFixed(3)}|${window.ACTOOLS_UI.clipSig(raw.clips)}`;
+  }
   function renderRep() {
     const box = $('rep_list');
     box.textContent = '';
@@ -164,7 +169,7 @@
     const r = await sourceLines(f, T('Tekrarlar'), { maxChars: 200, maxDur: 20, gap: 0.6 });
     if (!r) return false;
     const items = X.repeats(r.lines).map((x) => ({ ...x, on: true }));
-    repState = { seqId: f.info.seqId, fps: f.info.fps, items };
+    repState = { seqId: f.info.seqId, fps: f.info.fps, items, sig: await timelineSig() };
     renderRep();
     return items.length ? `${items.length} ${T('tekrar bulundu')} · ${T('kontrol et, sonra kes')}` : T('Tekrar bulunamadı.');
   }, 'rep_stat', null, T('Tekrarlar aranıyor'));
@@ -177,9 +182,11 @@
   $('rep_cut').onclick = () => sourceJob(async () => {
     const sel = repState ? repState.items.filter((x) => x.on && x.e - x.s > 0.05) : [];
     if (!sel.length) throw new Error(T('Seçili tekrar yok.'));
+    if (await timelineSig() !== repState.sig) throw new Error(T('Timeline değişmiş, bulunan yerler kaydı. "Tekrarları bul"a yeniden bas.'));
     await backupIfWanted(repState.seqId);
     const cuts = sel.map((x) => [x.s, x.e]).sort((a, b) => a[0] - b[0]);
     const q = await jsx('applyChunk', { seqId: repState.seqId, fps: repState.fps, cuts, ripple: true });
+    if (!+q[0]) throw new Error(T('Premiere hiçbir klibi silmedi. Track kilitlerini kontrol et.'));
     const saved = cuts.reduce((a, c) => a + c[1] - c[0], 0);
     repState = null; renderRep();
     log(`✔ ${cuts.length} ${T('tekrar kesildi')}, ~${fmt(saved)} ${T('kısaldı')}.` + (+q[1] ? ` (${q[1]} ${T('kilitli track atlandı')})` : ''));

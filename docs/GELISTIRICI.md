@@ -39,6 +39,7 @@ js/
   calls.js, subpanel.js  Konuşmadaki abone / beğeni / yorum çağrılarını bulma ve panel animasyonu
   meta.js                Başlık, açıklama, bölümler, etiketler
   power.js               Nazik / Tam güç modu (alt süreç önceliği ve çekirdek maskesi)
+  hosttext.js            Premiere (jsx) hata metinlerinin düzgün Türkçe / İngilizcesi; jsx tarafına yeni ERR| eklersen buraya da ekle
   focus.js, diag.js      Odak ve tanılama / sistem testi
   i18n.js                TR/EN metinler (Türkçe metin eklersen EN karşılığını da ekle)
 jsx/host.jsx, tools.jsx  ExtendScript (yalnızca ES3)

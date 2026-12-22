@@ -84,11 +84,12 @@
   // ExtendScript (ES3) dizgi icinde ham U+2028 / U+2029'u satir sonu sayar ve kod kirilir. JSON.stringify bunlari kacirmaz:
   // butun cagrilar buradan gectigi icin tek yerde \u2028 / \u2029 olarak kacirilir (bizim kodumuzda dizgi disinda gecmez).
   const jsxSafe = (code) => String(code).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  function evalJSX(code) { return new Promise((res) => cep.evalScript(jsxSafe(code), res)); }
+  const hostReply = (r) => (window.ACHOST ? window.ACHOST.reply(r, I18N.lang) : r);
+  function evalJSX(code) { return new Promise((res) => cep.evalScript(jsxSafe(code), (r) => res(hostReply(r)))); }
   function evalJSXTimeout(code, ms) {
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error('zaman aşımı (Premiere yanıt vermedi)')), window.__ACF_TIMEOUT || ms);
-      cep.evalScript(jsxSafe(code), (r) => { clearTimeout(t); resolve(r); });
+      cep.evalScript(jsxSafe(code), (r) => { clearTimeout(t); resolve(hostReply(r)); });
     });
   }
   function setProgress(x) { $('prog').style.width = Math.round(100 * x) + '%'; }
@@ -105,7 +106,7 @@
   const tick = () => new Promise((res) => setTimeout(res, 0));
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
-  function fileUrlOf(p) { p = String(p).replace(/\\/g, '/'); return (p.startsWith('/') ? 'file://' : 'file:///') + encodeURI(p); }
+  function fileUrlOf(p) { p = String(p).replace(/\\/g, '/'); return (p.startsWith('/') ? 'file://' : 'file:///') + encodeURI(p).replace(/#/g, '%23').replace(/\?/g, '%3F'); } // '#1' gibi klasor adlari adresi bolmesin
 
   function extDir() {
     let p = decodeURI(cep.getSystemPath('extension')).replace(/^file:\/\//, '');
@@ -797,6 +798,13 @@
       c.key = c.media + '#' + c.stream;
       clips.push(c);
     }
+    // tasinmis / silinmis kaynak: ffmpeg'in anlasilmaz hatasi yerine hangi dosyanin eksik oldugu yazilir
+    const lost = [...new Set(clips.map((c) => c.media))].filter((m) => !fs.existsSync(m));
+    if (lost.length) {
+      fetchErr = `${T('Kaynak dosya bulunamadı')}: ${lost.slice(0, 3).map((m) => path.basename(m)).join(', ')}. ${T('Dosya taşınmış ya da silinmiş; Premiere\'de klibe sağ tıklayıp medyayı yeniden bağla.')}`;
+      log('⚠ ' + fetchErr);
+      return null;
+    }
     // secimdeki sessiz dosyalar (ses akisi olmayan video) dinlenemez; hepsi sessizse tum video kullanilir
     if (mode === 'sel' && clips.length) {
       const silent = new Set();
@@ -935,7 +943,7 @@
         renderModal();
       } else {
         const msg = parts[1] || r;
-        if (/sequence degisti/i.test(msg)) { log('⚠ ' + msg); job.fatal = true; break; }
+        if (/sequence (degisti|değişti|changed)/i.test(msg)) { log('⚠ ' + msg); job.fatal = true; break; }
         fails++;
         log(`⚠ Kesim hatası: ${String(msg).slice(0, 140)}`);
         if (fails <= 2) { log(`  Yeniden deneniyor (${fails}/2)...`); await sleep(1500 * fails); continue; }
@@ -1381,6 +1389,7 @@
       if (plan.total > 0 && removed >= plan.total * MAX_CUT_SHARE) {
         const msg = T('Kesim yapılmadı: videonun neredeyse tamamı sessiz görünüyor. Kayıtta ses yok ya da çok kısık olabilir (OBS ses ayarlarını kontrol et).');
         log('⚠ ' + msg);
+        $('info').textContent = '⚠ ' + msg;
         lastOutcome = { type: 'fail', msg };
         return;
       }
@@ -2274,7 +2283,7 @@
     const js = statId ? jobStatus(statId) : null;
     try {
       const f = noFetch ? null : await fetchClips();
-      if (!f && !noFetch) { if (js) js.end(false, T('Kaynak okunamadı, Kayıt sekmesine bak.')); return; }
+      if (!f && !noFetch) { if (js) js.end(false, fetchErr || T('Kaynak okunamadı, Kayıt sekmesine bak.')); return; }
       const r = await fn(f);
       if (js) js.end(r !== false, r === false ? T('Konuşma bulunamadı.') : (typeof r === 'string' ? r : okMsg || T('Bitti.')));
     } catch (e) {

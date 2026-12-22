@@ -153,7 +153,7 @@
       `[${outLabel}f]scale=-2:${TH}[${outLabel}p];[${outLabel}g][${outLabel}p]overlay=(W-w)/2:0[${outLabel}]`;
   }
   async function grabFrame(vr, t, file, later) {
-    const p = U.piecesOf(vr.f.clips, t, t + 0.1)[0];
+    const p = U.piecesOf(vr.pic || vr.f.clips, t, t + 0.1)[0];
     if (!p) throw new Error(T('Bu aralıkta klip yok.'));
     const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', Math.max(0, p.m0 + (later || 0)).toFixed(3), '-i', p.media,
       '-filter_complex', await frameFilter(p.media, '0:v', 'o'), '-map', '[o]', '-frames:v', '1', '-q:v', '2', file]);
@@ -165,7 +165,7 @@
   async function grabFrames(vr, times, base) {
     const ins = [], fc = [], outs = [], files = times.map(() => null), idx = [];
     for (let i = 0; i < times.length; i++) {
-      const p = U.piecesOf(vr.f.clips, times[i], times[i] + 0.1)[0];
+      const p = U.piecesOf(vr.pic || vr.f.clips, times[i], times[i] + 0.1)[0];
       if (!p) continue;
       const k = idx.length, file = `${base}_${i}.jpg`;
       ins.push('-ss', p.m0.toFixed(3), '-i', p.media);

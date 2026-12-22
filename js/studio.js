@@ -9,6 +9,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   const os = require('os');
   const path = require('path');
   const { spawn } = require('child_process');
+  const { StringDecoder } = require('string_decoder');
 
   // ---------- yollar ----------
   const LA = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -50,17 +51,20 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
 
   // ---------- surec ----------
   // Iki ayri sira: yazi modeli isleri (ayni anda tek model) ve internetten bilgi okuma. Kanal bilgisi yazi isini engellemez,
-  // iki internet isi ust uste gelirse ikincisi bekler
-  let proc = null, net = null, netQueue = Promise.resolve();
+  // ayni siradaki ikinci is hata vermez, birincisini bekler. Durdur: bekleyenler de iptal olur
+  let proc = null, net = null, stops = 0;
+  const queues = { llm: Promise.resolve(), net: Promise.resolve() };
   function run(py, args, statId, barId) {
-    if (LLM_SCRIPTS.indexOf(path.basename(String(args[0] || ''))) >= 0) return start(py, args, statId, barId, true);
-    const p = netQueue.then(() => start(py, args, statId, barId, false));
-    netQueue = p.catch(() => {});
+    const isLlm = LLM_SCRIPTS.indexOf(path.basename(String(args[0] || ''))) >= 0, q = isLlm ? 'llm' : 'net', at = stops;
+    const p = queues[q].then(() => {
+      if (at !== stops) throw new Error(T('İptal edildi.'));
+      return start(py, args, statId, barId, isLlm);
+    });
+    queues[q] = p.catch(() => {});
     return p;
   }
   function start(py, args, statId, barId, isLlm) {
     return new Promise((resolve, reject) => {
-      if (isLlm && proc) return reject(new Error(T('Başka bir yazı işi sürüyor. Bitmesini bekle.')));
       if (!py) return reject(new Error(T('Python kurulu değil. Kurulumu çalıştır.')));
       if (isLlm) {
         try { needLlm(); } catch (e) { return reject(e); }
@@ -68,10 +72,12 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
       const me = spawn(py, ['-I', '-X', 'utf8'].concat(args), { windowsHide: true, env: pyEnv() });
       if (isLlm) proc = me; else net = me;
       const free = () => { if (proc === me) proc = null; if (net === me) net = null; };
+      const at = stops;
       if (window.ACPOWER) window.ACPOWER.track(me);
-      let buf = '', tail = '', last = null;
-      const onData = (d) => {
-        const s = d.toString('utf8');
+      let tail = '', last = null;
+      // akis basina ayri cozumleyici ve satir tamponu: parca sinirinda bolunen harfler (ş, ğ) ve satirlar bozulmaz
+      const reader = () => { const dec = new StringDecoder('utf8'); let buf = ''; return (d) => {
+        const s = dec.write(d);
         tail = (tail + s).slice(-3000);
         const r = C.parseProgress(buf, s);
         buf = r.rest;
@@ -81,13 +87,14 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
           if (t && statId) { $(statId).className = 'jobstat' + (t.error ? ' err' : ''); $(statId).textContent = T(t.text); }
           if (t && barId && t.pct != null) $(barId).style.width = Math.max(0, Math.min(100, t.pct)) + '%';
         });
-      };
-      me.stdout.on('data', onData);
-      me.stderr.on('data', onData);
+      }; };
+      me.stdout.on('data', reader());
+      me.stderr.on('data', reader());
       me.on('error', (e) => { free(); reject(e); });
       me.on('close', (code) => {
         free();
         if (code === 0) return resolve(last);
+        if (at !== stops) return reject(new Error(T('İptal edildi.')));
         const msg = last && last.asama === 'hata' ? last.mesaj : C.errorText(tail, code);
         reject(new Error(C.isModelMissing(msg) || C.isModelMissing(tail) ? T('Konuşma modelleri inmemiş. Ayarlar > Motoru kontrol et.') : msg));
       });
@@ -102,7 +109,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     }
     catch (e) { try { p.kill(); } catch (e2) { /* zaten kapandi */ } }
   }
-  function stop() { killTree(proc); killTree(net); }
+  function stop() { stops++; killTree(proc); killTree(net); }
 
   function fail(statId, e) {
     $(statId).className = 'jobstat err';
@@ -183,7 +190,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     const img = el.querySelector('img');
     const has = hasPicture(c);
     // sondaki sayi: ayni adla yeniden inen resim onbellekten eski haliyle gelmesin
-    if (has) img.src = 'file:///' + c.resim.replace(/\\/g, '/') + '?' + fs.statSync(c.resim).mtimeMs; else img.removeAttribute('src');
+    if (has) img.src = A.fileUrlOf(c.resim) + '?' + fs.statSync(c.resim).mtimeMs; else img.removeAttribute('src');
     img.style.display = has ? '' : 'none';
     el.querySelector('b').textContent = c.ad || c.kulp || c.id;
     el.querySelector('small').textContent = [c.kulp, fmtSubs(c.abone)].filter(Boolean).join(' · ');

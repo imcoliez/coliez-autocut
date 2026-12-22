@@ -222,3 +222,26 @@ test('teaserPicks: falls back to the best moment when nothing passes the filters
   assert.strictEqual(r.length, 1);
   assert.strictEqual(r[0].s, 10);
 });
+
+const clip = (media, start, end, inPoint) => ({ media, start, end, inPoint, outPoint: inPoint + end - start });
+
+test('picturePieces: separate microphone file takes the picture from the video track, length stays equal to the sound', () => {
+  const mic = [clip('mic.wav', 0, 10, 5), clip('mic.wav', 10, 30, 20)];
+  const vid = [clip('a.mp4', 0, 12, 100), clip('b.mp4', 14, 40, 0)];
+  const p = X.picturePieces(mic, vid, 8, 20);
+  assert.deepStrictEqual(p.map((x) => x.media || 'gap'), ['a.mp4', 'a.mp4', 'gap', 'b.mp4']);
+  assert.ok(Math.abs(p.reduce((n, x) => n + x.d, 0) - 12) < 1e-6);
+  assert.strictEqual(p[0].m0, 108);
+  assert.strictEqual(p[3].m0, 0);
+  assert.deepStrictEqual(X.picturePieces(mic, [], 0, 10), [{ gap: true, d: 10 }]);
+});
+
+test('pictureChains: inputs start at base, gaps use no input, different sizes are fitted before concat', () => {
+  const one = X.pictureChains([{ media: 'a', m0: 0, d: 2 }], { fps: 30 });
+  assert.deepStrictEqual(one, ['[0:v:0]setpts=PTS-STARTPTS,fps=30[v0]', '[v0]concat=n=1:v=1:a=0[cv0]']);
+  const g = X.pictureChains([{ media: 'a', d: 2 }, { gap: true, d: 1 }, { media: 'b', d: 2 }], { fps: 30, base: 3, size: { w: 1280, h: 720 } });
+  assert.match(g[0], /^\[3:v:0\].*scale=1280:720/);
+  assert.match(g[1], /^color=c=black:s=1280x720:r=30:d=1\.000/);
+  assert.match(g[2], /^\[4:v:0\]/);
+  assert.match(g[3], /concat=n=3/);
+});

@@ -208,13 +208,28 @@
     items.sort((a, b) => b.vs.score - a.vs.score);
     if (!items.some((x) => x.on)) items[0].on = true;
     const st = { seqId: f.info.seqId, name: info.name, end: info.end, f, lv, loudThr, words: tw.words, flags: new Set(tw.words.filter((w, i) => flags[i])), items,
-      lang: tw.lang || (A.detectedLang ? A.detectedLang() : ''), len, n, sig: clipSig(f.clips) };
+      lang: tw.lang || (A.detectedLang ? A.detectedLang() : ''), len, n, sig: clipSig(f.clips), pic: await pictureClips(f.clips) };
     // detached: kapak gibi baska araclar kendi anlarini ister; Shorts listesi (vrState) degistirilmez, durum dondurulur
     if (opts && opts.detached) return st;
     vrState = st;
     renderVr();
     return items;
   }
+
+  const PIC_TRACKS = 3;
+  // Konusma dosyasinda goruntu yoksa (ayri mikrofon kaydi) goruntu ilk dolu video track'inden alinir. null: ses dosyasi yeterli
+  async function pictureClips(clips) {
+    let missing = false;
+    for (const m of new Set((clips || []).map((c) => c.media))) if (!(await A.probeMedia(m)).video) missing = true;
+    if (!missing) return null;
+    for (let t = 0; t < PIC_TRACKS; t++) {
+      const raw = JSON.parse(String(await A.evalJSX(`toolTrackClips("v",${t})`)));
+      const list = (raw.clips || []).filter((c) => c.media && fs.existsSync(c.media));
+      if (list.length) return list;
+    }
+    return [];
+  }
+  const picOf = (vr) => vr.pic || vr.f.clips;
 
   // Timeline araligi -> medya parcalari (bitisik parcalar birlesir)
   function piecesOf(clips, s, e) {
@@ -298,12 +313,14 @@
     let ws, flags;
     if (it.subWords && it.subWords.length) {
       ws = it.subWords;
-      const f = S.findProfane(ws, A.curseRules());
-      flags = (w) => !!f[ws.indexOf(w)];
+      const f = S.findProfane(ws, A.curseRules()), bad = new Set(ws.filter((w, i) => f[i]));
+      flags = (w) => bad.has(w);
     } else {
       const orig = vrState.words.filter((w) => w.e > s + 0.05 && w.s < e - 0.05);
       ws = orig.map((w) => ({ ...w, s: Math.max(0, w.s - s), e: Math.min(e - s, w.e - s) }));
-      flags = (w) => vrState.flags.has(orig[ws.indexOf(w)]);
+      // isaret kelimenin kendisine baglidir: asagida dolgu sozleri ayiklaninca siralar kayar
+      const bad = new Set(ws.filter((w, i) => vrState.flags.has(orig[i])));
+      flags = (w) => bad.has(w);
     }
     if ($('vr_nofill').checked) ws = ws.filter((w) => !S.isFillerWord(w.text));
     return { ws, flags };
@@ -399,10 +416,9 @@
 
   // ---------- goruntu ----------
   const ffColor = (hex) => '0x' + String(hex || '#FFD600').replace('#', '').toUpperCase();
-  function videoChains(pieces, dur, subs, over, punch) {
+  function videoChains(pieces, dur, subs, over, punch, pic) {
     const fps = +$('vr_fps').value || 30, sp = speed();
-    const out = pieces.map((p, i) => `[${i}:v:0]setpts=PTS-STARTPTS,fps=${fps}[v${i}]`);
-    out.push(pieces.map((p, i) => `[v${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=0[cv0]`);
+    const out = X.pictureChains(pic ? pic.pieces : pieces, { fps, base: pic ? pic.base : 0, size: pic && pic.size });
     out.push(sp > 1.001 ? `[cv0]setpts=PTS/${sp.toFixed(3)}[cv]` : '[cv0]null[cv]');
     let vf = X.shortsFilter({ w: SHORT_W, h: SHORT_H, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: 'cv' });
     if ($('vr_mirror').checked) vf += ',hflip';
@@ -429,8 +445,8 @@
   }
   // DOM'suz test icin disari acik
   const RHYTHM_SEC = 3.5, SLOW_ZOOM = 0.07;
-  function filterGraph(pieces, dur, subs, over, ln, punch) {
-    return videoChains(pieces, dur, subs, over, punch).concat(audioChains(pieces, dur, ln)).join(';');
+  function filterGraph(pieces, dur, subs, over, ln, punch, pic) {
+    return videoChains(pieces, dur, subs, over, punch, pic).concat(audioChains(pieces, dur, ln)).join(';');
   }
 
   // ---------- kodlayici: varsa ekran karti (NVENC / AMF / QSV), yoksa libx264 ----------
@@ -500,6 +516,23 @@
   const encArgs = (enc) => (HW_ENC[enc] ? HW_ENC[enc](HW_Q[qualityKey()]) : ['-c:v', 'libx264', ...(QUALITY[$('vr_q').value] || QUALITY.normal), '-pix_fmt', 'yuv420p']);
   const rmQuiet = (f) => { try { if (f && fs.existsSync(f)) fs.unlinkSync(f); } catch (e) { /* kilitliyse kalir */ } };
 
+  // Goruntunun nereden gelecegi: {pieces, base (ilk goruntu girisi), size (boyutlar farkli olabilirse), inputs}
+  async function picturePlan(it, pieces) {
+    const own = !vrState.pic;
+    const vp = own ? pieces : X.picturePieces(vrState.f.clips, vrState.pic, it.range[0], it.range[1]);
+    const real = vp.filter((p) => !p.gap);
+    if (!real.length) throw new Error(T('Bu anda görüntü yok, Shorts çıkarılamaz. Videonun görüntüsü V1 track\'inde olmalı.'));
+    let size = null;
+    if (real.length < vp.length || new Set(real.map((p) => p.media)).size > 1) {
+      const v = (await A.probeMedia(real[0].media)).video || { w: 1920, h: 1080 };
+      size = { w: v.w - (v.w % 2), h: v.h - (v.h % 2) };
+    }
+    const inputs = [];
+    if (!own) real.forEach((p) => inputs.push(...(STILL.test(p.media) ? ['-loop', '1'] : ['-ss', p.m0.toFixed(3)]), '-t', p.d.toFixed(3), '-i', p.media));
+    return { pieces: vp, base: own ? 0 : pieces.length, size, inputs };
+  }
+  const STILL = /\.(webp|png|jpe?g|bmp|tiff?)$/i;
+
   // encRef: {enc, key} (isciler arasinda paylasilir; kart kodlayicisi baslatilamazsa hepsi libx264'e gecer)
   async function exportOne(it, k, dir, pos, encRef) {
     if (!it.range) { it.range = rangeOf(it); it.pieces = piecesOf(vrState.f.clips, it.range[0], it.range[1]); }
@@ -510,6 +543,7 @@
     const dur = pieces.reduce((a, p) => a + p.d, 0) / speed();
     const inputs = [];
     pieces.forEach((p) => inputs.push('-ss', p.m0.toFixed(3), '-t', p.d.toFixed(3), '-i', p.media));
+    const pic = await picturePlan(it, pieces);
     let ln = null;
     if ($('vr_norm').checked) {
       $('info').textContent = `Shorts ${k + 1} (${T('sıra')} ${pos}): ${T('ses ölçülüyor')}`;
@@ -519,11 +553,11 @@
     }
     it.punch = punchOf(it);
     const subs = shortAss(it, dir, tag), over = overlayFile(it, dir, tag);
-    let graph = filterGraph(pieces, dur, subs, over, ln, it.punch);
+    let graph = filterGraph(pieces, dur, subs, over, ln, it.punch, pic);
     if ($('vr_norm').checked && !ln) graph = graph.replace(/\[oa\]$/, `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA},aresample=48000[oa]`);
     // gecici dosyaya yazilir, basarida yeniden adlandirilir: iptal / hata eski saglam dosyayi yarim birakmaz
     const tmp = path.join(dir, `${tag}.tmp.mp4`);
-    const encode = (e) => A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
+    const encode = (e) => A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, ...pic.inputs, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
       ...encArgs(e), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', tmp], {
       spawn: { cwd: dir },
       onText: (t) => {
@@ -583,7 +617,7 @@
   const COVER_SPREAD = [-0.8, 0, 0.7];   // her vurgu aninin cevresinde: en net kare secilir
   // Klibin t anindaki dikey kare (Shorts kadraji, altyazisiz)
   async function grabVertical(t, file, clips) {
-    const C = window.ACSHCOVER, p = piecesOf(clips || vrState.f.clips, t, t + 0.1)[0];
+    const C = window.ACSHCOVER, p = piecesOf(clips || picOf(vrState), t, t + 0.1)[0];
     if (!p) return null;
     const vf = X.shortsFilter({ w: C.CW, h: C.CH, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: '0:v' });
     const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', p.m0.toFixed(3), '-i', p.media, '-filter_complex', vf + '[o]', '-map', '[o]', '-frames:v', '1', '-q:v', '2', file]);
@@ -593,7 +627,7 @@
   async function grabVerticalMany(list, clips) {
     const C = window.ACSHCOVER, ins = [], fc = [], outs = [], got = [];
     list.forEach((x) => {
-      const p = piecesOf(clips || vrState.f.clips, x.t, x.t + 0.1)[0];
+      const p = piecesOf(clips || picOf(vrState), x.t, x.t + 0.1)[0];
       if (!p) return;
       const k = got.length * 2;
       ins.push('-ss', p.m0.toFixed(3), '-i', p.media);
@@ -618,7 +652,7 @@
   async function makeCover(it, dir, tag) {
     const C = window.ACSHCOVER;
     if (!C || !$('vr_cover').checked) return null;
-    const [s, e] = it.range, clips = vrState.f.clips;
+    const [s, e] = it.range, clips = picOf(vrState);
     // once vurucu cumle, sonra ses patlamalari
     const hits = (it.hit != null ? [it.hit + 0.4, (it.hit + it.hitEnd) / 2] : []).concat((it.punch || []).map((p) => s + p.t)).filter((t) => t > s + 0.5 && t < e - 0.5);
     const base = (hits.length ? hits : [s + (e - s) * 0.35, s + (e - s) * 0.5, s + (e - s) * 0.65]).slice(0, COVER_CANDS)

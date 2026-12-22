@@ -644,7 +644,41 @@
     return `[${o.input}]crop=w='${ev(cw, 'iw')}':h='${ev(ch, 'ih')}':x='(iw-ow)*${fx}':y='(ih-oh)/2',scale=${W}:${H},setsar=1`;
   }
 
-  const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, momentLines, momentRange, teaserCut, hookFirst, punchMoments, zoomPlan, zoomFilter };
+  // ---------- Shorts goruntu parcalari ----------
+  const MIN_PIECE = 0.04;
+  // Sesi olusturan klip parcalarinin (clips) altina dusen goruntu parcalari (pic: video track'inin klipleri).
+  // Goruntu olmayan yer {gap: true} olur: toplam sure sesle ayni kalir, ses kaymaz.
+  function picturePieces(clips, pic, s, e) {
+    const out = [], vids = pic.slice().sort((a, b) => a.start - b.start);
+    const push = (p) => { if (p.d > 0.001) out.push(p); };
+    for (const c of clips.slice().sort((a, b) => a.start - b.start)) {
+      const a = Math.max(s, c.start), b = Math.min(e, c.end);
+      if (b - a < MIN_PIECE) continue;
+      let at = a;
+      for (const v of vids) {
+        const x = Math.max(at, v.start), y = Math.min(b, v.end);
+        if (y - x < MIN_PIECE) continue;
+        push({ gap: true, d: x - at });
+        push({ media: v.media, m0: v.inPoint + (x - v.start), d: y - x });
+        at = y;
+      }
+      push({ gap: true, d: b - at });
+    }
+    return out;
+  }
+  // ffmpeg: goruntu parcalarini [cv0] olarak birlestirir. base: ilk goruntu girisinin sirasi (bosluklar giris kullanmaz).
+  // size {w, h}: parcalar farkli boyutta olabilirse hepsi buna oturtulur (concat ayni boyut ister)
+  function pictureChains(pieces, o) {
+    let k = o.base || 0;
+    const fit = o.size ? `,scale=${o.size.w}:${o.size.h}:force_original_aspect_ratio=decrease,pad=${o.size.w}:${o.size.h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p` : '';
+    const out = pieces.map((p, i) => (p.gap
+      ? `color=c=black:s=${o.size.w}x${o.size.h}:r=${o.fps}:d=${p.d.toFixed(3)},setsar=1,format=yuv420p[v${i}]`
+      : `[${k++}:v:0]setpts=PTS-STARTPTS,fps=${o.fps}${fit}[v${i}]`));
+    out.push(pieces.map((p, i) => `[v${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=0[cv0]`);
+    return out;
+  }
+
+  const api = { picturePieces, pictureChains, tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, momentLines, momentRange, teaserCut, hookFirst, punchMoments, zoomPlan, zoomFilter };
   root.ACTOOLS = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
