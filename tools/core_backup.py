@@ -3,7 +3,7 @@
     python -I tools/core_backup.py <cikis klasoru>
 
 scripts/ai/core.json'daki her dosyayi resmi adresinden indirir, SHA256'sini dogrular ve yedek adiyla
-(adreslerin sonuncusu) cikis klasorune koyar. Sonra: gh release upload ai-1 <cikis klasoru>/* --clobber
+(core.json > mirror) cikis klasorune koyar. Sonra: gh release upload ai-1 <cikis klasoru>/* --clobber
 """
 import hashlib
 import json
@@ -37,13 +37,14 @@ def main(out):
     for key, f in core.items():
         if not isinstance(f, dict) or "sha256" not in f:
             continue
-        name = f["urls"][-1].rsplit("/", 1)[1]
+        name = next(u for u in f["urls"] if u.startswith(core["mirror"])).rsplit("/", 1)[1]
         dest = os.path.join(out, name)
         if os.path.exists(dest) and os.path.getsize(dest) == f["size"]:
             print("var:", name)
             continue
-        print("indiriliyor:", key, f["urls"][0])
-        fetch(f["urls"][0], dest, f["sha256"])
+        src = next(u for u in f["urls"] if not u.startswith(core["mirror"]))
+        print("indiriliyor:", key, src)
+        fetch(src, dest, f["sha256"])
     print("Sonra: gh release upload ai-1 \"%s\"/* --clobber" % out)
 
 

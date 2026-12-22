@@ -35,7 +35,7 @@
   async function writeStory(f, o, dir) {
     const st = S();
     st.needLlm(); // model yoksa uzun dokum okumadan once dur
-    const tw = await A.timelineWords(f.clips, [], true, T('Hikaye için konuşma okunuyor'));
+    const tw = await A.timelineWords(f.clips, [], true, T('Hikâye için konuşma okunuyor'));
     if (!tw.words.length) throw new Error(T('Videoda konuşma bulunamadı.'));
     const lines = A.S.buildLines(tw.words, {});
     const tr = path.join(dir, 'dokum.json'), out = path.join(dir, 'hikaye.json');
@@ -46,7 +46,7 @@
     if (who) args.push('--creator', who);
     const style = path.join(st.PROFILE, 'uslup.txt');
     if (fs.existsSync(style)) args.push('--style', style);
-    $('info').textContent = T('Giriş hikayesi yazılıyor');
+    $('info').textContent = T('Giriş hikâyesi yazılıyor');
     await st.run(st.P.mainPy(), args, null, null);
     return JSON.parse(fs.readFileSync(out, 'utf8'));
   }
@@ -55,7 +55,7 @@
     const st = S();
     const texts = story.cumleler.map((c) => c.metin);
     fs.writeFileSync(path.join(dir, 'metin.json'), JSON.stringify(texts), 'utf8');
-    $('info').textContent = T('Hikaye senin sesinle okunuyor');
+    $('info').textContent = T('Hikâye senin sesinle okunuyor');
     const ff = A.ffmpegPath();
     await st.run(st.P.gpuPy(), [st.P.script('voice_say.py'), '--profile', st.PROFILE, '--lines', path.join(dir, 'metin.json'), '--out', dir].concat(ff ? ['--ffmpeg', ff] : []), null, null);
     const rep = JSON.parse(fs.readFileSync(path.join(dir, 'rapor.json'), 'utf8'));
@@ -64,7 +64,7 @@
 
   async function makePanel(dir) {
     const st = S(), sub = st.subSettings();
-    if (!sub.name) throw new Error(T('Abone paneli için ad yok (Ses · Hikaye > Abone paneli).'));
+    if (!sub.name) throw new Error(T('Abone paneli için ad yok (Ses · Hikâye > Abone paneli).'));
     const out = path.join(dir, 'abone_paneli.mov');
     const args = [st.P.script('sub_overlay.py'), '--name', sub.name, '--out', out, '--ffmpeg', A.ffmpegPath()];
     if (sub.avatar && fs.existsSync(sub.avatar)) args.push('--avatar', sub.avatar);
@@ -86,7 +86,7 @@
     const si = JSON.parse(String(await A.evalJSX('toolSeqInfo()')));
     if (si.error) throw new Error(si.error);
     if (si.end > 0 && si.end < TEASER_MIN_VIDEO) {
-      const msg = T('Video 3 dakikadan kısa: giriş hikayesi ve fragman eklenmedi.');
+      const msg = T('Video 3 dakikadan kısa: giriş hikâyesi ve fragman eklenmedi.');
       log('ℹ ' + msg);
       window.ACINTRO.skipped = true;
       return msg;
@@ -96,12 +96,12 @@
     if (seconds > cap) {
       const fit = STORY_LENS.filter((x) => x <= cap).pop();
       if (!fit) {
-        const msg = T('Video giriş hikayesi için kısa (fragman en az 30 sn anlatım taşımalı), hikaye eklenmedi.');
+        const msg = T('Video giriş hikâyesi için kısa (fragman en az 30 sn anlatım taşımalı), hikâye eklenmedi.');
         log('ℹ ' + msg);
         window.ACINTRO.skipped = true;
         return msg;
       }
-      log(`ℹ ${T('Giriş hikayesi fragmana sığsın diye kısaltıldı')}: ${seconds} → ${fit} ${T('sn')}`);
+      log(`ℹ ${T('Giriş hikâyesi fragmana sığsın diye kısaltıldı')}: ${seconds} → ${fit} ${T('sn')}`);
       seconds = fit;
     }
     o = Object.assign({}, o, { seconds });
@@ -152,7 +152,7 @@
     const bad = voice.rep.filter((r) => r.kontrol_et).length;
     // tam anlatim kisarken giris anlatimi ve paneli atlasin
     window.ACINTRO.last = { dur: tz.dur, seqId: tz.seqId, wav: voice.wav, panel: mov, events };
-    log(`✔ ${T('Giriş hikayesi eklendi')}: ${narr.toFixed(1)} ${T('sn')} · ${tz.picks.length} ${T('an')} · ${dir}`);
+    log(`✔ ${T('Giriş hikâyesi eklendi')}: ${narr.toFixed(1)} ${T('sn')} · ${tz.picks.length} ${T('an')} · ${dir}`);
     const duckTxt = duck[0] === '0' ? T('oyun sesi kısılamadı') : `${T('oyun sesi kısıldı')} (${duck[0]})`;
     if (duck[0] === '0') log('⚠ ' + T('oyun sesi kısılamadı'));
     return `${narr.toFixed(0)} ${T('sn')} ${T('anlatım')} · ${tz.picks.length} ${T('an')} · ${duckTxt}`

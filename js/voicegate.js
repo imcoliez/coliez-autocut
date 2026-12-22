@@ -40,7 +40,7 @@
       box.className = 'modal show';
     });
   }
-  const NOSTORY = ['nostory', T('Hikayesiz devam et'), 'sec'];
+  const NOSTORY = ['nostory', T('Hikâyesiz devam et'), 'sec'];
   const CANCEL = ['cancel', T('İptal'), 'sec'];
   const FILES = ['files', T('Kendi kayıtlarımdan öğren'), 'sec'];
   function askStart(state) {
@@ -55,10 +55,10 @@
       btn.push(['connect', T('Kanalımı bağla'), 'go']);
     }
     lines.push(T('İlk sefer uzun sürer (birkaç saat olabilir); bu sırada bilgisayarı kullanabilirsin. Ses bir kez öğrenilir, sonraki videolarda beklemezsin.'));
-    return ask(T('Hikaye için önce sesini öğrenmem lazım.'), lines, btn.concat([FILES, NOSTORY, CANCEL]));
+    return ask(T('Hikâye için önce sesini öğrenmem lazım.'), lines, btn.concat([FILES, NOSTORY, CANCEL]));
   }
   const askFailed = (msg) => ask(T('Sesin öğrenilemedi'),
-    [T('Net konuşmanın az olması en sık sebep: kendi sesinin net duyulduğu daha uzun kayıtlar seçebilir ya da hikayesiz devam edebilirsin.')],
+    [T('Net konuşmanın az olması en sık sebep: kendi sesinin net duyulduğu daha uzun kayıtlar seçebilir ya da hikâyesiz devam edebilirsin.')],
     [NOSTORY, FILES, CANCEL], msg);
 
   // ---------- calisma durumu ----------

@@ -184,16 +184,21 @@ function Get-Url([string[]]$Urls, [string]$OutFile, [int]$MinBytes = 4096, [stri
     if (-not $u) { continue }
     if ($u -notlike 'https://*') { Say "    güvensiz adres atlandı ($u)" "    insecure address skipped ($u)"; continue }
     $part = "$OutFile.part"
-    for ($try = 1; $try -le 2; $try++) {
-      Remove-Item $part -Force -ErrorAction SilentlyContinue
+    $tries = $(if ($Sha256) { 4 } else { 2 })
+    for ($try = 1; $try -le $tries; $try++) {
+      # SHA256 verilen dosya yarıda kaldıysa kaldığı yerden sürer (sonuç yine özetle doğrulanır); özetsiz olan baştan iner
+      $resume = ($Sha256 -and $Curl -and (Test-Path -LiteralPath $part) -and (Get-Item -LiteralPath $part).Length -gt 0)
+      if ($resume -and (Get-Sha256 $part) -eq $Sha256.ToLower()) { Move-Item $part $OutFile -Force; return $true }
+      if (-not $resume) { Remove-Item $part -Force -ErrorAction SilentlyContinue }
       # ikinci deneme hemen değil, kısa bir bekleyişten sonra (kopan bağlantı toparlansın)
       if ($try -gt 1) { Start-Sleep -Seconds 5 }
       try {
-        $viaWin = -not $Curl
+        $viaWin = -not $Curl; $cc = 0
         if ($Curl) {
           # --retry tek başına artan bekleme kullanır (1, 2, 4, 8 sn); --speed-* takılan indirmeyi keser
           # $CurlNet: yalnızca https, sistem proxy'si, iptal denetimi esnek
           $a = @('-L', '--fail') + $CurlNet + @('--retry', '4', '--connect-timeout', '30', '--speed-limit', '2000', '--speed-time', '60', '-A', $UA, '-o', $part, $u)
+          if ($resume) { $a = @('-C', '-') + $a }
           if ($Panel) { $a = @('-sS') + $a } else { $a = @('-#') + $a }
           $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
           $cc = 0
@@ -207,6 +212,8 @@ function Get-Url([string[]]$Urls, [string]$OutFile, [int]$MinBytes = 4096, [stri
             if (@(5, 6, 7, 28, 35, 52, 56) -contains $LASTEXITCODE) {
               Say '    İnternet bağlantısı kopmuş ya da çok yavaş görünüyor; tekrar deneniyor.' '    The internet connection looks down or very slow; retrying.'
             }
+            # kaldığı yerden sürdürme kabul edilmediyse (33, 36, HTTP 416) yarım dosya atılır, baştan denenir
+            if ($resume -and @(22, 33, 36) -contains $cc) { Remove-Item $part -Force -ErrorAction SilentlyContinue }
             throw "curl $cc"
           }
         }
@@ -217,6 +224,7 @@ function Get-Url([string[]]$Urls, [string]$OutFile, [int]$MinBytes = 4096, [stri
         if ((Get-Item $part).Length -lt $MinBytes) { throw 'dosya çok küçük' }
         if ($Sha256 -and (Get-Sha256 $part) -ne $Sha256.ToLower()) {
           Remove-Item $part -Force -ErrorAction SilentlyContinue
+          if ($resume) { continue }   # yarım parça bozuk olabilir: aynı adresten bir kez de baştan
           Say "    özet (SHA256) uyuşmuyor, dosya silindi ($u)" "    checksum (SHA256) mismatch, file deleted ($u)"
           break   # aynı adresi tekrar denemenin anlamı yok: sıradaki adres
         }
@@ -224,6 +232,8 @@ function Get-Url([string[]]$Urls, [string]$OutFile, [int]$MinBytes = 4096, [stri
         return $true
       } catch {
         Say "    indirme olmadı ($u): $($_.Exception.Message)" "    download failed ($u): $($_.Exception.Message)"
+        # sunucu "yok/izin yok" dediyse (HTTP 4xx) ısrar etmenin anlamı yok: sıradaki adres
+        if ($cc -eq 22 -and -not $resume -and $try -ge 2) { break }
       }
     }
   }
@@ -429,7 +439,24 @@ function Test-WhisperModels([string]$Hub) {
 # Sürücü harfi -> gereken GB: faster-whisper ortamı + uv önbelleği, ffmpeg, konuşma modelleri (~3.5 GB, HF sürücüsünde)
 # ---------------------------------------------------------------- VC++ çalışma zamanı (ctranslate2/onnxruntime (altyazı), llama.cpp, torch için)
 # setup-runtime.ps1 ilk iş kurar (altyazı motoru da ister); setup-ai.ps1 tekrar dener.
-$MirrorBase = 'https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/'
+# Python'un kendisi: uv'nin istediği arşiv önce kendi yedeğimizden iner, uv onu yerel klasörden kurar (uv kendi içindeki
+# SHA256 ile bir kez daha doğrular). Yedek de olmazsa uv resmi adresinden dener.
+function Set-PythonSource([string]$Ver) {
+  $env:UV_PYTHON_INSTALL_MIRROR = $null
+  $p = (Get-Core).python.$Ver
+  if (-not $p) { return }
+  $full = [regex]::Match($p.path, 'cpython-(\d+\.\d+\.\d+)').Groups[1].Value
+  if (Test-Path (Join-Path $RT "python\cpython-$full-windows-x86_64-none\python.exe")) { return }
+  $root = Join-Path $RT 'cache\python'
+  $f = Join-Path $root ($p.path -replace '/', '\')
+  New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null
+  if (-not (Test-Path -LiteralPath $f) -or (Get-Sha256 $f) -ne $p.sha256) {
+    Say "  Python $full indiriliyor..." "  Downloading Python $full..."
+    if (-not (Get-Url @(($MirrorBase + $p.asset), $p.url) $f -Sha256 $p.sha256)) { return }
+  }
+  $env:UV_PYTHON_INSTALL_MIRROR = ([Uri]$root).AbsoluteUri.TrimEnd('/')
+}
+$MirrorBase = 'https://github.com/imcoliez/coliez-studio/releases/download/ai-1/'
 $script:VcReason = ''
 function Test-Vc {
   $k = 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64'
@@ -465,7 +492,7 @@ function Install-Vc {
   $fs = $null
   try {
     # Microsoft'un kalıcı adresi zamanla yeni sürüm verir: sabit SHA256 yerine Microsoft imzası doğrulanır
-    if (-not (Get-Url @('https://aka.ms/vs/17/release/vc_redist.x64.exe', ($MirrorBase + 'vc_redist.x64.exe')) $exe 1000000 -VerifiedByCaller)) { return $false }
+    if (-not (Get-Url @(($MirrorBase + 'vc_redist.x64.exe'), 'https://aka.ms/vs/17/release/vc_redist.x64.exe') $exe 1000000 -VerifiedByCaller)) { return $false }
     # imza kontrolünden çalıştırmaya kadar dosya yalnızca okunabilir açık tutulur: arada değiştirilemez/yerine konamaz
     $fs = [IO.File]::Open($exe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     $sig = Get-AuthenticodeSignature -LiteralPath $exe

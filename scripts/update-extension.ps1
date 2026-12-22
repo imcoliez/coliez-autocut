@@ -5,7 +5,7 @@
 #   -Rollback       son güncellemeden önceki sürüme döner ve o sürümü "sorunlu" işaretler
 #   -ExtDir <yol>   hangi eklenti klasörü (varsayılan: bu betiğin bulunduğu eklenti)
 #
-# Yayın: https://github.com/imcoliez/coliez-autocut/releases (version.json + ColiezAutoCut-update.zip)
+# Yayın: https://github.com/imcoliez/coliez-studio/releases (version.json + ColiezAutoCut-update.zip)
 # Güvenlik: version.json'daki imzalı içerik (RSA-3072, gizli anahtar çevrimdışı: tools/sign_key.py) doğrulanmadan,
 # zip'in SHA256'sı imzalı değerle aynı olmadan ve paket sürümü imzalı sürümle aynı + kuruludan yeni olmadan
 # hiçbir dosya açılmaz/kopyalanmaz (ele geçirilmiş bir GitHub sürümü kod kuramaz; eski sürüme düşürme yok).
@@ -19,7 +19,7 @@ param(
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
 if (-not $ExtDir) { $ExtDir = Split-Path -Parent $PSScriptRoot }
-$Repo = 'imcoliez/coliez-autocut'
+$Repo = 'imcoliez/coliez-studio'
 $Base = "https://github.com/$Repo/releases/latest/download"
 # güncelleme imzasının ortak anahtarları ve doğrulaması common.ps1'de (Test-UpdateSignature)
 # imzalı olsa bile bundan eski bir sürüm asla kurulmaz

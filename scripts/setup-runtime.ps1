@@ -70,6 +70,18 @@ function Test-Fw([string]$Py) {
 
 function Get-FwLock { return (Join-Path $PSScriptRoot (Get-Core).faster_whisper.lock) }
 
+# faster-whisper paketleri kendi yedeğimizden (SHA256 ile); hepsi indiyse klasör, yoksa ''
+function Get-FwWheels {
+  $dir = Join-Path $RT 'downloads\fw'
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  foreach ($w in @((Get-Core).fw_wheels.files)) {
+    $f = Join-Path $dir $w.file
+    if ((Test-Path -LiteralPath $f) -and (Get-Sha256 $f) -eq $w.sha256) { continue }
+    if (-not (Get-Url @($MirrorBase + $w.asset) $f -MinBytes 1 -Sha256 $w.sha256)) { return '' }
+  }
+  return $dir
+}
+
 function New-FwEnv([string]$Uv) {
   $env:UV_PYTHON_INSTALL_DIR = Join-Path $RT 'python'
   $env:UV_CACHE_DIR = Join-Path $RT 'cache\uv'
@@ -84,13 +96,19 @@ function New-FwEnv([string]$Uv) {
   foreach ($v in @($fw.python)) {
     $envDir = Join-Path $RT ('env-' + (Get-Date -Format 'yyyyMMddHHmmss'))
     Say "  Python $v + faster-whisper $($fw.version) deneniyor..." "  Trying Python $v + faster-whisper $($fw.version)..."
+    Set-PythonSource $v
     if ((Run $Uv @('venv', '--python', "cpython-$v-windows-x86_64-none", $envDir)) -ne 0) {
       $why = (($script:Out -split "`n") | Where-Object { $_ -match 'error' } | Select-Object -Last 1)
       Say "    Python $v kurulamadı. $why" "    Could not set up Python $v. $why"
       Remove-Item $envDir -Recurse -Force -ErrorAction SilentlyContinue; continue
     }
     $py = Join-Path $envDir 'Scripts\python.exe'
-    $code = Run $Uv @('pip', 'install', '--python', $py, '--require-hashes', '-r', $lock)
+    # önce kendi yedeğimizden, internetsiz kurulur; olmazsa PyPI (ikisinde de kilit dosyasındaki SHA256 şart)
+    $code = 1
+    $wh = $(if ($v -eq (Get-Core).fw_wheels.python) { Get-FwWheels } else { '' })
+    if ($wh) { $code = Run $Uv @('pip', 'install', '--python', $py, '--no-index', '--find-links', $wh, '--require-hashes', '-r', $lock) }
+    if ($code -ne 0) { $code = Run $Uv @('pip', 'install', '--python', $py, '--require-hashes', '-r', $lock) }
+    elseif ($wh) { Remove-Item $wh -Recurse -Force -ErrorAction SilentlyContinue }
     if ($code -ne 0) {
       $why = (($script:Out -split "`n") | Where-Object { $_ -match 'error|cause|hash' } | Select-Object -First 2) -join ' '
       Say "    paket kurulamadı: $why" "    package install failed: $why"
@@ -175,6 +193,20 @@ function Install-Fw {
 }
 
 # ---------------------------------------------------------------- 3) modeller
+# Modelleri kendi yedeğimizden sabit sürüm klasörüne indirir (her dosya SHA256 ile). Hepsi tamamsa $true
+function Get-ModelsBackup([string]$Hub) {
+  foreach ($p in (Get-Core).whisper_models.PSObject.Properties) {
+    $dir = Split-Path (Get-ModelBin $Hub $p.Value)
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    foreach ($m in @($p.Value.files)) {
+      $f = Join-Path $dir $m.file
+      if ((Test-Path -LiteralPath $f) -and (Get-Sha256 $f) -eq $m.sha256) { continue }
+      if ($m.file -eq 'model.bin') { Say "  $($p.Name) modeli indiriliyor ($([math]::Round($m.size / 1MB)) MB)..." "  Downloading the $($p.Name) model ($([math]::Round($m.size / 1MB)) MB)..." }
+      if (-not (Get-Url @($MirrorBase + $m.asset) $f -MinBytes 1 -Sha256 $m.sha256)) { return $false }
+    }
+  }
+  return $true
+}
 function Get-Models([string]$Py) {
   Say '• Konuşma modelleri (small + medium + large-v3-turbo, ilk seferde ~3.5 GB) kontrol ediliyor...' '• Checking speech models (small + medium + large-v3-turbo, ~3.5 GB the first time)...'
   $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'
@@ -184,6 +216,9 @@ function Get-Models([string]$Py) {
   $hf = Get-HfHub
   # modeller sabit sürümde ve SHA256'ları doğruysa internete hiç çıkılmaz (çevrimdışı tekrar kurulum/güncelleme yanlış hata vermesin)
   if (Test-WhisperPinned $hf) { Say '  ✔ modeller hazır' '  ✔ models ready'; return $true }
+  # önce kendi yedeğimiz
+  if ((Get-ModelsBackup $hf) -and (Test-WhisperPinned $hf)) { Say '  ✔ modeller hazır' '  ✔ models ready'; return $true }
+  Say '  yedekten alınamadı, resmi kaynak deneniyor' '  backup not available, trying the official source'
   # her model sabit commit'ten iner (depo adı/sahibi değişse ya da içerik güncellense de aynı dosya)
   $pairs = (@((Get-Core).whisper_models.PSObject.Properties | ForEach-Object { "('$($_.Name)', '$($_.Value.rev)')" }) -join ', ')
   $code = "from faster_whisper import download_model`nfor m, rev in ($pairs):`n    print('MODEL', m, download_model(m, revision=rev), flush=True)"
@@ -291,7 +326,7 @@ function Enable-Cep {
 
 # ---------------------------------------------------------------- akış
 $t0 = Get-Date
-Say "Coliez AutoCut bileşenleri ($Mode) — $RT" "Coliez AutoCut components ($Mode) — $RT"
+Say "Coliez Studio bileşenleri ($Mode) — $RT" "Coliez Studio components ($Mode) — $RT"
 # disk ön kontrolü: eksik parçaların (ortam, ffmpeg, konuşma modelleri) sığacağı yer yoksa hiç başlama
 $coreNeed = Get-CoreNeed
 foreach ($d in @($coreNeed.Keys)) {

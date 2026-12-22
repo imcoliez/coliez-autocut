@@ -2264,8 +2264,9 @@
     try { d = localStorage.getItem('coliezautocut_exportdir') || ''; } catch (e) {}
     return d && fs.existsSync(d) ? d : desktopDir();
   }
-  // Butun ciktilar tek klasorde: <kayit yeri>\Coliez AutoCut\<video adi>\<Altyazi | Shorts | Kapak | Bolumler>
-  const OUT_ROOT = 'Coliez AutoCut';
+  // Butun ciktilar tek klasorde: <kayit yeri>\Coliez Studio\<video adi>\<Altyazi | Shorts | Kapak | Bolumler>
+  // eski surumden kalan "Coliez AutoCut" klasoru varsa ciktilar bolunmesin diye ona devam edilir
+  const outRoot = () => { const d = exportDir(), eski = path.join(d, 'Coliez AutoCut'), yeni = path.join(d, 'Coliez Studio'); return !fs.existsSync(yeni) && fs.existsSync(eski) ? eski : yeni; };
   // Windows'ta gecerli klasor adi: yasak karakter yok, sonda nokta / bosluk yok, ayrilmis adlar (CON, NUL, COM1...) "_" ile
   const RESERVED_NAME = /^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\..*)?$/i;
   const safeName = (s, n) => {
@@ -2276,7 +2277,7 @@
   // tam yol ~240 karakteri gecmesin (eski Windows / Premiere MAX_PATH): alt klasor + dosya adi icin pay birakilir
   const PATH_MAX = 240, PATH_TAIL = 80;
   function rootDir(sub) {
-    const d = path.join(exportDir(), OUT_ROOT, sub || '');
+    const d = path.join(outRoot(), sub || '');
     fs.mkdirSync(d, { recursive: true });
     return d;
   }
@@ -2289,7 +2290,7 @@
   const normSrc = (p) => path.resolve(String(p)).toLowerCase();
   const pickedDirs = new Map();
   function videoBase(name, source) {
-    const root = path.join(exportDir(), OUT_ROOT);
+    const root = outRoot();
     const base = safeName(baseVideoName(name), Math.max(8, Math.min(60, PATH_MAX - PATH_TAIL - root.length))) || 'Video', key = root + '|' + base;
     if (!source) return pickedDirs.get(key) || path.join(root, base);
     const want = normSrc(source);
@@ -2465,8 +2466,8 @@
       req.on('error', reject);
     });
   }
-  const RELEASES = 'https://github.com/imcoliez/coliez-autocut/releases/latest/download';
-  const RELEASES_API = 'https://api.github.com/repos/imcoliez/coliez-autocut/releases/latest';
+  const RELEASES = 'https://github.com/imcoliez/coliez-studio/releases/latest/download';
+  const RELEASES_API = 'https://api.github.com/repos/imcoliez/coliez-studio/releases/latest';
   function verCmp(a, b) {
     const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0), pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
@@ -2485,17 +2486,8 @@
       reached = /^\d+(\.\d+){1,3}$/.test(v);
       if (/^\d+(\.\d+){1,3}$/.test(v) && verCmp(v, VERSION) > 0 && !(bad.ext || []).includes(v)) items.push(`Coliez Studio ${VERSION} → ${v}`);
     } catch (e) { /* yayin yok / internet yok: sessizce gec */ }
-    const curPy = runtimePtr('python.txt');
-    const curFw = curPy ? runtimeVersionOf('python', curPy) : '';
-    try {
-      const v = String(JSON.parse(await httpText('https://pypi.org/pypi/faster-whisper/json')).info.version || '');
-      if (curFw && /^[\w.]{1,30}$/.test(v) && v !== curFw && !(bad.python || []).includes(v)) items.push(`faster-whisper ${curFw} → ${v}`);
-    } catch (e) { /* internet yok: sessizce gec */ }
-    try {
-      const v = (await httpText('https://www.gyan.dev/ffmpeg/builds/release-version')).trim();
-      const cur = runtimeVersionOf('ffmpeg', runtimePtr('ffmpeg.txt'));
-      if (cur && /^[\w.-]{1,40}$/.test(v) && v !== cur && !(bad.ffmpeg || []).includes(v)) items.push(`ffmpeg ${cur} → ${v}`);
-    } catch (e) { /* internet yok: sessizce gec */ }
+    // Bilesenler (faster-whisper, ffmpeg...) bilerek sabit surumdedir: yayincinin yeni surumu "guncelleme" sayilmaz,
+    // yoksa yillar sonra hic kapanmayan bir uyari olurdu. Yalnizca eklentinin kendi yeni surumune bakilir.
     return { items, reached };
   }
   function setUpdStat(text, cls) { const e = $('updstat'); e.textContent = text; e.className = 'stat' + (cls ? ' ' + cls : ''); }
@@ -2504,7 +2496,7 @@
     if (!last || !last.t) { setUpdStat(''); return; }
     const when = new Date(last.t).toLocaleString(I18N.lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     if (last.items && last.items.length) setUpdStat(`${T('Güncelleme var')}: ${last.items.join(', ')}`, 'warn');
-    else if (last.reached === false) setUpdStat(`⚠ ${T('Güncelleme sunucusuna ulaşılamadı.')} (${when})`, 'warn');
+    else if (last.reached === false) setUpdStat(`v${VERSION} · ${T('Güncelleme sunucusuna ulaşılamadı.')} ${T('Eklenti çalışmaya devam eder.')} (${when})`);
     else setUpdStat(`✔ ${T('Her şey güncel')} · v${VERSION} · ${T('son kontrol')} ${when}`, 'ok');
   }
   function showUpdates(items) {

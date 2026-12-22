@@ -1,6 +1,6 @@
 ﻿// Coliez Studio kurulum sihirbazi (.NET Framework 4.x, Windows 10/11'de hazir gelir; ek bir sey gerekmez).
 // Derleme: installer\build.ps1 (Windows'un kendi csc.exe'si). Eklenti paketi (ColiezAutoCut.zip) exe'nin icine gomulur:
-// internet olmasa da eklenti kurulur; ses/hikaye bilesenleri internetten (kaynak + GitHub yedegi) iner.
+// internet olmasa da eklenti kurulur; ses/hikâye bilesenleri internetten (kaynak + GitHub yedegi) iner.
 // Gorunum: sade koyu lacivert, 8 px izgara, ust bant (logo + adim gostergesi), alt bant (dugmeler). Tum olculer
 // Theme.S() ile ekran olcegine (DPI) gore buyur; yazilar Segoe UI Variable (yoksa Segoe UI).
 using System;
@@ -338,7 +338,7 @@ namespace ColiezStudioSetup
         static readonly string[][] Features = {
             new[] { T("Kesim", "Cuts"), T("Sessiz ve boş anları atar", "Removes silent and dead moments") },
             new[] { T("Altyazı", "Subtitles"), T("Konuşmayı yazıya döker", "Turns speech into text") },
-            new[] { T("Sansür", "Censoring"), T("Küfürleri bip sesiyle kapatır", "Bleeps out swearing") },
+            new[] { T("Sansür", "Censoring"), T("Küfürleri ördek sesiyle kapatır", "Covers swearing with a duck sound") },
             new[] { "Shorts", T("En iyi anlardan dikey video", "Vertical clips of the best moments") },
             new[] { T("Kapak", "Thumbnails"), T("Videodan kapak hazırlar", "Made from your video's frames") },
             new[] { T("Başlık ve açıklama", "Title and description"), T("Kanalının düzenine uygun", "In your channel's own style") },
@@ -485,7 +485,7 @@ namespace ColiezStudioSetup
         {
             page.Controls.Add(new PictureBox { Image = Logo(S(40)), Size = new Size(S(40), S(40)), Location = new Point(S(x), S(y)), BackColor = Theme.Bg });
             page.Controls.Add(At(L(T("Yapımcı: Coliez", "Made by Coliez"), Theme.Semi(11), Theme.Fg), x + 52, y + 1, w - 52, 22));
-            page.Controls.Add(At(L(T("YouTube'da Ben Coliez! · oyun videoları", "Ben Coliez! on YouTube · gaming videos"), Theme.Text(8.5f), Theme.Muted), x + 52, y + 22, w - 52, 18));
+            page.Controls.Add(At(L(T("Hesaplarım", "My accounts"), Theme.Text(8.5f), Theme.Muted), x + 52, y + 22, w - 52, 18));
         }
 
         // sirasi sabit 4 baglanti dugmesi (ByNoGame, YouTube, Discord, Instagram)
@@ -678,18 +678,18 @@ namespace ColiezStudioSetup
         {
             if (string.IsNullOrEmpty(s)) return null;
             if (Has(s, "altyazı motoru") || Has(s, "subtitle engine")) return T("Paneli Premiere Pro'ya ekler ve konuşmayı yazıya döken altyazı motorunu kurar.", "Adds the panel to Premiere Pro and installs the subtitle engine that turns speech into text.");
-            if (Has(s, "Ses ve hikaye bileşenleri") || Has(s, "Voice and story components")) return T("Kendi sesinle hikâye anlatımı ve metinden sese için gereken parçalar hazırlanıyor.", "Getting the parts ready for story narration and text to speech in your own voice.");
+            if (Has(s, "Ses ve hikâye bileşenleri") || Has(s, "Voice and story components")) return T("Kendi sesinle hikâye anlatımı ve metinden sese için gereken parçalar hazırlanıyor.", "Getting the parts ready for story narration and text to speech in your own voice.");
             if (Has(s, "VC++") || Has(s, "vc_redist")) return T("Programların çalışması için gereken Microsoft bileşeni.", "A Microsoft component the programs need to run.");
             if (Has(s, "Araçlar") || Has(s, "Tools (")) return T("Kanalındaki videolardan sesini öğrenmek için video indirici ve onun çalışma ortamı.", "A video downloader and its runtime, used to learn your voice from your channel's videos.");
             if (Has(s, "node")) return T("Video indiricinin YouTube'da çalışabilmesi için gereken ortam (Node.js).", "The runtime (Node.js) the video downloader needs to work with YouTube.");
             if (Has(s, "yt-dlp")) return T("Kanalındaki videolardan sesini öğrenmek için video indirici.", "A video downloader, used to learn your voice from your channel's videos.");
             if (Has(s, "gemma")) return T("Hikâye, kapak yazısı ve başlıkları yazan yerel yapay zekâ.", "The local AI that writes stories, thumbnail text and titles.");
-            if (Has(s, "llama") || Has(s, "Hikaye modeli sunucusu") || Has(s, "Story model server")) return T("Hikâye yazan yapay zekâyı ekran kartında ya da işlemcide çalıştırır.", "Runs the story-writing AI on your graphics card or CPU.");
+            if (Has(s, "llama") || Has(s, "Hikâye modeli sunucusu") || Has(s, "Story model server")) return T("Hikâye yazan yapay zekâyı ekran kartında ya da işlemcide çalıştırır.", "Runs the story-writing AI on your graphics card or CPU.");
             if (Has(s, "htdemucs") || Regex.IsMatch(s, @"\.th\b")) return T("Oyun sesini konuşmandan ayırır; sesin temiz öğrenilir.", "Separates game audio from your speech, so your voice is learned cleanly.");
             if (Has(s, ".ckpt") || Has(s, "hyperparams")) return T("Videodaki konuşanları birbirinden ayırt eder.", "Tells apart the different speakers in a video.");
             if (Has(s, "safetensors") || Has(s, "audiovae") || Has(s, "tokeniz") || Has(s, "manifest") || Has(s, "inference.py") ||
                 Has(s, "config.json") || Has(s, "LICENSE") || Has(s, "NOTICE")) return T("Senin sesinle konuşan ses modeli.", "The voice model that speaks in your voice.");
-            if (Has(s, "ses ortamı") || Has(s, "Voice environment")) return T("Ses modellerinin ekran kartında hızlı çalışması için gereken Python paketleri.", "Python packages that let the voice models run fast on your graphics card.");
+            if (Has(s, "ses ortamı") || Has(s, "Voice environment") || Has(s, "Python paketleri") || Has(s, "Deneniyor") || s.IndexOf(".whl", StringComparison.OrdinalIgnoreCase) >= 0) return T("Ses modellerinin ekran kartında hızlı çalışması için gereken Python paketleri.", "Python packages that let the voice models run fast on your graphics card.");
             if (Has(s, "whisper") || Has(s, "Konuşma") || Has(s, "speech model")) return T("Konuşmayı yazıya döker; altyazı, kesim ve sansür bunu kullanır.", "Turns speech into text; subtitles, cuts and censoring rely on it.");
             if (Has(s, "Modeller") || Has(s, "Models (")) return T("Hikâye, ses ve ses ayırma için yerel yapay zekâ modelleri (büyük dosyalar).", "Local AI models for stories, voice and audio separation (large files).");
             if (Has(s, "ffmpeg")) return T("Videodan sesi alır ve dosyaları dönüştürür.", "Extracts audio from videos and converts files.");
@@ -708,6 +708,8 @@ namespace ColiezStudioSetup
             if (!Lang.En || s == null) return s;
             var m = Regex.Match(s, @"^Kuruluyor: ses ortamı \((\w+), Python paketleri; birkaç dakika sürer\)$");
             if (m.Success) return "Installing: voice environment (" + m.Groups[1].Value + ", Python packages; takes a few minutes)";
+            if (s == "Kuruluyor: inen Python paketleri (birkaç dakika sürer)") return "Installing: downloaded Python packages (takes a few minutes)";
+            if (s == "Deneniyor: ses modeli ekran kartında") return "Testing: voice model on the graphics card";
             string[,] map = { { "İndiriliyor", "Downloading" }, { "Doğrulanıyor", "Verifying" }, { "Kuruluyor", "Installing" },
                               { "Bağlantı bekleniyor", "Waiting for the connection" } };
             for (int i = 0; i < map.GetLength(0); i++)
@@ -737,7 +739,7 @@ namespace ColiezStudioSetup
             }
         }
 
-        // ilerleme: 1. kisim eklenti + altyazi motoru (0-25%), 2. kisim ses/hikaye (25-100%, ADIM n/N ile)
+        // ilerleme: 1. kisim eklenti + altyazi motoru (0-25%), 2. kisim ses/hikâye (25-100%, ADIM n/N ile)
         void InstallAll()
         {
             int code1 = -1, code2 = -1;
@@ -749,9 +751,9 @@ namespace ColiezStudioSetup
                 SetStep(T("Eklenti ve altyazı motoru kuruluyor", "Installing the extension and subtitle engine"), 0.02, null);
                 code1 = RunPs(Path.Combine(ext, "scripts", "install.ps1"), "-Panel" + LangArg, Add);
                 if (cancelled) return;
-                // yer yoksa ses/hikaye kismina hic gecilmez (o da yer ister); dogrudan disk sayfasi
+                // yer yoksa ses/hikâye kismina hic gecilmez (o da yer ister); dogrudan disk sayfasi
                 if (code1 == ExitNoSpace || code1 == ExitNoNet) { Ui(() => Finish(false, code1, -1)); return; }
-                SetStep(T("Ses ve hikaye bileşenleri hazırlanıyor", "Preparing the voice and story components"), 0.10, null);
+                SetStep(T("Ses ve hikâye bileşenleri hazırlanıyor", "Preparing the voice and story components"), 0.10, null);
                 code2 = RunPs(Path.Combine(ext, "scripts", "setup-ai.ps1"), "-Panel" + LangArg, line => {
                     if (line.StartsWith("ADIM ")) return;
                     var m = Regex.Match(line, @"^ILERLEME (\d+) (\d+) (.*)$");
@@ -856,7 +858,7 @@ namespace ColiezStudioSetup
                 T("Premiere Pro'yu aç (açıksa kapatıp yeniden aç).", "Open Premiere Pro (restart it if it's already open)."),
                 T("Pencere > Uzantılar > Coliez Studio", "Window > Extensions > Coliez Studio"),
                 T("Kanal · Yayın sekmesinde kanalını bağla.", "Connect your channel in the Channel · Publish tab."),
-                T("Ses · Hikaye sekmesinde \"Sesimi öğren\"e bas.", "In the Voice · Story tab, press \"Learn my voice\"."),
+                T("Ses · Hikâye sekmesinde \"Sesimi öğren\"e bas.", "In the Voice · Story tab, press \"Learn my voice\"."),
             };
             for (int i = 0; i < items.Length; i++)
             {
@@ -1129,8 +1131,8 @@ namespace ColiezStudioSetup
             {
                 case "vcredist": return T("Microsoft VC++ çalışma zamanı", "Microsoft VC++ runtime");
                 case "ai-env": return T("Ses yapay zekâsı ortamı", "Voice AI environment");
-                case "llama": return T("Hikaye modeli sunucusu", "Story model server");
-                case "llm-model": return T("Hikaye modeli (dosya açılamadı)", "Story model (file could not be opened)");
+                case "llama": return T("Hikâye modeli sunucusu", "Story model server");
+                case "llm-model": return T("Hikâye modeli (dosya açılamadı)", "Story model (file could not be opened)");
                 case "models": return T("Altyazı konuşma modelleri", "Subtitle speech models");
                 case "faster-whisper": return T("Altyazı motoru", "Subtitle engine");
                 case "ffmpeg": return T("ffmpeg (video ve ses işleme)", "ffmpeg (video and audio processing)");

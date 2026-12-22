@@ -34,7 +34,7 @@
       case 'bitti_satir': return { text: `Cümle ${ev.satir + 1} hazır`, pct: ((ev.satir + 1) / ev.toplam) * 100 };
       case 'model_yukleniyor': return { text: 'Yazı modeli yükleniyor' };
       case 'olaylar': return { text: `Videodaki olaylar çıkarılıyor (${ev.sira}/${ev.toplam})` };
-      case 'yaziliyor': return { text: `Hikaye yazılıyor (${ev.deneme}. taslak)` };
+      case 'yaziliyor': return { text: `Hikâye yazılıyor (${ev.deneme}. taslak)` };
       case 'tamam': return { text: 'Tamamlandı', pct: 100, done: true };
       case 'hata': return { text: ev.mesaj || 'Hata', error: true };
       default: return null;

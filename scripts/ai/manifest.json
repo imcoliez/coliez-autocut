@@ -1,7 +1,7 @@
 {
  "version": 1,
  "created": "2026-12-21",
- "mirror": "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/",
+ "mirror": "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/",
  "torch": {
   "rocm": {
    "index": "https://repo.amd.com/rocm/whl-multi-arch/",
@@ -41,8 +41,8 @@
    "size": 30859118,
    "sha256": "122068b208c132cce6fc75c0a4f027e0079c991c144185195a428619d872c488",
    "urls": [
-    "https://github.com/ggml-org/llama.cpp/releases/download/b13407/llama-b13407-bin-win-vulkan-x64.zip",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/downloads__llama-b13407-vulkan.zip"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__llama-b13407-vulkan.zip",
+    "https://github.com/ggml-org/llama.cpp/releases/download/b13407/llama-b13407-bin-win-vulkan-x64.zip"
    ],
    "kind": "zip:llm/bin",
    "group": "ai",
@@ -54,8 +54,8 @@
    "size": 27546175,
    "sha256": "b7b6f662e356df2e35a6ed129361c509f5e79b552aad1f8afe55c6d38160cba1",
    "urls": [
-    "https://github.com/ggml-org/llama.cpp/releases/download/b13407/llama-b13407-bin-win-cpu-x64.zip",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/downloads__llama-b13407-cpu.zip"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__llama-b13407-cpu.zip",
+    "https://github.com/ggml-org/llama.cpp/releases/download/b13407/llama-b13407-bin-win-cpu-x64.zip"
    ],
    "kind": "zip:llm/cpu",
    "group": "ai",
@@ -67,8 +67,8 @@
    "size": 7121861440,
    "sha256": "0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
    "urls": [
-    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-Q4_K_M.gguf",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/llm__models__gemma-4-12b-it-Q4_K_M.gguf"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/llm__models__gemma-4-12b-it-Q4_K_M.gguf",
+    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-Q4_K_M.gguf"
    ],
    "kind": "file",
    "group": "ai",
@@ -81,8 +81,8 @@
    "size": 4639716160,
    "sha256": "0cf13ac91a6c1b1aaaeae633181c75af0f1fa3da1a89abf2086038e105c789f0",
    "urls": [
-    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-UD-IQ3_XXS.gguf",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/llm__models__gemma-4-12b-it-UD-IQ3_XXS.gguf"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/llm__models__gemma-4-12b-it-UD-IQ3_XXS.gguf",
+    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-UD-IQ3_XXS.gguf"
    ],
    "kind": "file",
    "group": "ai",
@@ -95,8 +95,8 @@
    "size": 11298,
    "sha256": "4f10acc209addacfad28293315c74c4cd648f771ee1263a748f1781d1e0265e4",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/LICENSE",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__LICENSE"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__LICENSE",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/LICENSE"
    ],
    "kind": "file",
    "group": "ai",
@@ -108,8 +108,8 @@
    "size": 514,
    "sha256": "047873bc9c348b8d73fdf5529d73e36c9a4b6cfd68454582cf423d2a60de6f67",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/NOTICE",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__NOTICE"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__NOTICE",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/NOTICE"
    ],
    "kind": "file",
    "group": "ai",
@@ -121,8 +121,8 @@
    "size": 376951122,
    "sha256": "94b5d51e107e0507d4acc976cfdadb64edd6fd06d1f751dadbf2fd1594274bf1",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/audiovae.pth",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__audiovae.pth"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__audiovae.pth",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/audiovae.pth"
    ],
    "kind": "file",
    "group": "ai",
@@ -134,8 +134,8 @@
    "size": 4336,
    "sha256": "405f0dcd92f7feba6011ed4eac5c8d4f74cba9712f07fd5cfa3063bbdd95402c",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/config.json",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__config.json"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__config.json",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/config.json"
    ],
    "kind": "file",
    "group": "ai",
@@ -147,8 +147,8 @@
    "size": 14991,
    "sha256": "eb915834900c4b9674a130eb2480f8b7821ec31f393df71d981bcfd03dc8e20d",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/inference.py",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__inference.py"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__inference.py",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/inference.py"
    ],
    "kind": "file",
    "group": "ai",
@@ -160,8 +160,8 @@
    "size": 872,
    "sha256": "a59fb9db38671530534dc8d6d6dd5ece09e0a3712c6fc9b9eba2840e825f1d7b",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/merge_manifest.json",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__merge_manifest.json"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__merge_manifest.json",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/merge_manifest.json"
    ],
    "kind": "file",
    "group": "ai",
@@ -173,8 +173,8 @@
    "size": 4580080752,
    "sha256": "780bea8f21515c6dc97e577b37aa350f3cbdb4b1f669ee5ebb5bbe969b6b4ba5",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/model.safetensors",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__model.safetensors"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__model.safetensors",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/model.safetensors"
    ],
    "kind": "file",
    "group": "ai",
@@ -186,8 +186,8 @@
    "size": 3944,
    "sha256": "50f6d17a3eaaaeac397c36b3d5f295eb3d6638d1755b61571d0bdccf0c599606",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/release_manifest.json",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__release_manifest.json"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__release_manifest.json",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/release_manifest.json"
    ],
    "kind": "file",
    "group": "ai",
@@ -199,8 +199,8 @@
    "size": 1632,
    "sha256": "068594063e37662c02b21acf42ebb334ef6a74fb810e68a2368f88f08351de76",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/special_tokens_map.json",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__special_tokens_map.json"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__special_tokens_map.json",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/special_tokens_map.json"
    ],
    "kind": "file",
    "group": "ai",
@@ -212,8 +212,8 @@
    "size": 2895,
    "sha256": "84489ea32b6ee0cae22ed5480cacb6df85c46624c3119be9a2021c3649a12729",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/tokenization_voxcpm2.py",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__tokenization_voxcpm2.py"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__tokenization_voxcpm2.py",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/tokenization_voxcpm2.py"
    ],
    "kind": "file",
    "group": "ai",
@@ -225,8 +225,8 @@
    "size": 3676772,
    "sha256": "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/tokenizer.json",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__tokenizer.json"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__tokenizer.json",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/tokenizer.json"
    ],
    "kind": "file",
    "group": "ai",
@@ -238,8 +238,8 @@
    "size": 5059,
    "sha256": "e78a3ebb48a0b9437efd1823b6b726c823da89e49dd8bcc90c02419d9baa772b",
    "urls": [
-    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/tokenizer_config.json",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__kizagan-tts-v1.0__tokenizer_config.json"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__kizagan-tts-v1.0__tokenizer_config.json",
+    "https://huggingface.co/AlicanKiraz0/Kizagan-TTS-v1.0/resolve/a22aac87ee3d84c3757f06efec5cfa08f426e02b/tokenizer_config.json"
    ],
    "kind": "file",
    "group": "ai",
@@ -251,8 +251,8 @@
    "size": 5534328,
    "sha256": "fd9e3634fe68bd0a427c95e354c0c677374f62b3f434e45b78599950d860d535",
    "urls": [
-    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/classifier.ckpt",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__ecapa__classifier.ckpt"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__ecapa__classifier.ckpt",
+    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/classifier.ckpt"
    ],
    "kind": "file",
    "group": "ai",
@@ -264,8 +264,8 @@
    "size": 83316686,
    "sha256": "0575cb64845e6b9a10db9bcb74d5ac32b326b8dc90352671d345e2ee3d0126a2",
    "urls": [
-    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/embedding_model.ckpt",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__ecapa__embedding_model.ckpt"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__ecapa__embedding_model.ckpt",
+    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/embedding_model.ckpt"
    ],
    "kind": "file",
    "group": "ai",
@@ -277,8 +277,8 @@
    "size": 1921,
    "sha256": "cd70225b05b37be64fc5a95e24395d804231d43f74b2e1e5a513db7b69b34c33",
    "urls": [
-    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/mean_var_norm_emb.ckpt",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__ecapa__mean_var_norm_emb.ckpt"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__ecapa__mean_var_norm_emb.ckpt",
+    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/mean_var_norm_emb.ckpt"
    ],
    "kind": "file",
    "group": "ai",
@@ -290,8 +290,8 @@
    "size": 1919,
    "sha256": "6f78854fa04ba59e761437b76a2575d3aba5e5016de3e9b69f0c9a5077fb1a41",
    "urls": [
-    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/hyperparams.yaml",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__ecapa__hyperparams.yaml"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__ecapa__hyperparams.yaml",
+    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/hyperparams.yaml"
    ],
    "kind": "file",
    "group": "ai",
@@ -303,8 +303,8 @@
    "size": 128619,
    "sha256": "e13c3a167bb4112685670ee896d20e2b565af16b3a4ceeaa8689fa4d22adb8b9",
    "urls": [
-    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/label_encoder.txt",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__ecapa__label_encoder.ckpt"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__ecapa__label_encoder.ckpt",
+    "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/label_encoder.txt"
    ],
    "kind": "file",
    "group": "ai",
@@ -316,8 +316,8 @@
    "size": 84141271,
    "sha256": "ba3fe64ae8ef66ac9a4857222ce48efbdc5eb3ad375cb79dd13debee5aaa4066",
    "urls": [
-    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/f7e0c4bc-ba3fe64a.th",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__sep__f7e0c4bc-ba3fe64a.th"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__sep__f7e0c4bc-ba3fe64a.th",
+    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/f7e0c4bc-ba3fe64a.th"
    ],
    "kind": "file",
    "group": "ai",
@@ -329,8 +329,8 @@
    "size": 84141271,
    "sha256": "e57c48e6b0e38af4f7118d7bd08c49f0a0c0edf7d09143bdd902ea0d237303e6",
    "urls": [
-    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/d12395a8-e57c48e6.th",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__sep__d12395a8-e57c48e6.th"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__sep__d12395a8-e57c48e6.th",
+    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/d12395a8-e57c48e6.th"
    ],
    "kind": "file",
    "group": "ai",
@@ -342,8 +342,8 @@
    "size": 84141271,
    "sha256": "ef3bcb9c8b40d14ae5d51b6db2587339cc12c6b77c0be151ce6d69002e087bf2",
    "urls": [
-    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/92cfc3b6-ef3bcb9c.th",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__sep__92cfc3b6-ef3bcb9c.th"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__sep__92cfc3b6-ef3bcb9c.th",
+    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/92cfc3b6-ef3bcb9c.th"
    ],
    "kind": "file",
    "group": "ai",
@@ -355,8 +355,8 @@
    "size": 84141271,
    "sha256": "f3cf25b222c4eed7cd49dd8b2c9597d50c18bd154090f7b919cfa5f93cf22c49",
    "urls": [
-    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/04573f0d-f3cf25b2.th",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__sep__04573f0d-f3cf25b2.th"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__sep__04573f0d-f3cf25b2.th",
+    "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/04573f0d-f3cf25b2.th"
    ],
    "kind": "file",
    "group": "ai",
@@ -368,8 +368,8 @@
    "size": 149,
    "sha256": "69470b8c1bbd674437b51bc9fb491327a10ab0396b702c93389b9cf750016346",
    "urls": [
-    "https://raw.githubusercontent.com/facebookresearch/demucs/e976d93ecc3865e5757426930257e200846a520a/demucs/remote/htdemucs_ft.yaml",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/models__sep__htdemucs_ft.yaml"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/models__sep__htdemucs_ft.yaml",
+    "https://raw.githubusercontent.com/facebookresearch/demucs/e976d93ecc3865e5757426930257e200846a520a/demucs/remote/htdemucs_ft.yaml"
    ],
    "kind": "file",
    "group": "ai",
@@ -381,8 +381,8 @@
    "size": 37618919,
    "sha256": "158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541",
    "urls": [
-    "https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/downloads__node-v24.21.0-win-x64.zip"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__node-v24.21.0-win-x64.zip",
+    "https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip"
    ],
    "kind": "zip:node",
    "group": "tools",
@@ -394,8 +394,8 @@
    "size": 23676803,
    "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
    "urls": [
-    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
-    "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/tools__yt-dlp.exe"
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/tools__yt-dlp.exe",
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"
    ],
    "kind": "file",
    "group": "tools",

@@ -2,7 +2,7 @@
 
 Bu belge, projeyi yıllar sonra bile ayağa kaldırabilmek için yazıldı. Kullanıcı tarafı için [README](../README.md) var.
 
-> Adlandırma: kullanıcıya görünen ad **Coliez Studio**. Eklenti kimliği (`com.coliez.autocut`), klasör adı (`ColiezAutoCut`) ve GitHub deposu (`imcoliez/coliez-autocut`) bilerek eski kaldı; değiştirirsen mevcut kullanıcıların güncellemesi kopar.
+> Adlandırma: kullanıcıya görünen ad **Coliez Studio**. Eklenti kimliği (`com.coliez.autocut`), klasör adı (`ColiezAutoCut`) bilerek eski kaldı; GitHub deposu `imcoliez/coliez-studio` (eski `coliez-autocut` adresi buraya yönlenir); değiştirirsen mevcut kullanıcıların güncellemesi kopar.
 
 ## 1. Genel mimari
 
@@ -10,9 +10,9 @@ Coliez Studio bir Adobe **CEP** eklentisidir (Premiere Pro 2020 ve sonrası). Ü
 
 1. **Panel (HTML + JavaScript, Node açık).** `index.html` ve `js/*.js`. Arayüz, ayarlar, iş akışı ve alt süreç yönetimi burada. Node erişimi açık olduğu için ffmpeg, Python ve PowerShell'i panel doğrudan başlatır.
 2. **Premiere köprüsü (ExtendScript).** `jsx/host.jsx` ve `jsx/tools.jsx`. Timeline'a dokunan her şey (kesme, marker, track, keyframe, import) burada. **Yalnızca ES3 yazılır** (let/const, arrow, template literal, `Array.prototype.map` yok). Panel her açılışta `$.evalFile` ile yeniden yükler.
-3. **Yerel iş motorları (Python / PowerShell / harici programlar).** `scripts/*.py` ve `scripts/*.ps1`. Ağır işler (konuşma tanıma, ses öğrenme, hikaye yazma, seslendirme, kapak yazısı, açıklama) burada; panel bunları alt süreç olarak başlatır ve stdout üzerinden ilerleme okur.
+3. **Yerel iş motorları (Python / PowerShell / harici programlar).** `scripts/*.py` ve `scripts/*.ps1`. Ağır işler (konuşma tanıma, ses öğrenme, hikâye yazma, seslendirme, kapak yazısı, açıklama) burada; panel bunları alt süreç olarak başlatır ve stdout üzerinden ilerleme okur.
 
-Veri akışı örneği (Hepsini yap): panel > `jsx/host.jsx` ile timeline'ı oku > ffmpeg ile ses çıkar > `fw_transcribe.py` ile kelime zamanlı döküm > `js/dsp.js` ile kesim planı > `host.jsx` ile kesimleri uygula > sıradaki adımlar (sansür, zoom, hikaye, Shorts, kapak, meta).
+Veri akışı örneği (Hepsini yap): panel > `jsx/host.jsx` ile timeline'ı oku > ffmpeg ile ses çıkar > `fw_transcribe.py` ile kelime zamanlı döküm > `js/dsp.js` ile kesim planı > `host.jsx` ile kesimleri uygula > sıradaki adımlar (sansür, zoom, hikâye, Shorts, kapak, meta).
 
 ### Alt süreç ilerleme protokolü
 
@@ -22,7 +22,7 @@ Python araçları ilerlemeyi satır satır `PROGRESS {json}` biçiminde yazar. `
 
 ```
 CSXS/manifest.xml        Eklenti bildirimi (sürüm burada, Premiere uyumluluk aralığı burada)
-index.html               Panel arayüzü (sekmeler: Ana, Kes, Altyazı, Shorts · Kapak, Ses · Hikaye, Kanal · Yayın, Araçlar, Ayarlar)
+index.html               Panel arayüzü (sekmeler: Ana, Kes, Altyazı, Shorts · Kapak, Ses · Hikâye, Kanal · Yayın, Araçlar, Ayarlar)
 js/
   boot.js                Açılış koruması: küçük ve bağımsız kalmalı (panel bozulursa kendini toparlar)
   main.js                Ana panel mantığı, const VERSION
@@ -32,8 +32,8 @@ js/
   allinone.js            "Hepsini yap" akışı
   shortcover.js, thumb.js, logo-finder.js, covertext.js   Shorts kapağı, kapak yapıcı, logo bulma, kapak yazısı
   viral.js               Viral an bulma ve Shorts
-  studio.js, studio-core.js   Ses · Hikaye sekmesi (Sesimi öğren, hikaye, metni sese çevir)
-  intro.js, fullstory.js Giriş hikayesi ve tam anlatım akışları
+  studio.js, studio-core.js   Ses · Hikâye sekmesi (Sesimi öğren, hikâye, metni sese çevir)
+  intro.js, fullstory.js Giriş hikâyesi ve tam anlatım akışları
   meta.js                Başlık, açıklama, bölümler, etiketler, kanal bağlama, abone paneli
   power.js               Nazik / Tam güç modu (alt süreç önceliği ve çekirdek maskesi)
   focus.js, diag.js      Odak ve tanılama / sistem testi
@@ -56,7 +56,7 @@ scripts/
   voice_text.py          Seslendirme için Türkçe metin hazırlama (sayılar, okunuş sözlüğü)
   voice_audio.py         Seslendirme çıktısı ses işleme
   voice_words.py         Kelime okunuş örneği (kullanıcının kendi videosundan)
-  story_write.py, story_text.py   Giriş hikayesi yazma ve denetimi
+  story_write.py, story_text.py   Giriş hikâyesi yazma ve denetimi
   story_full.py, story_plan.py    Tam anlatım ve anlatım / an planı
   cover_text.py          Kapak yazısı seçenekleri ve denetimi
   channel_info.py        Kanal adı, resmi ve son başlıklar (anahtarsız)
@@ -64,7 +64,7 @@ scripts/
   sub_overlay.py         Abone paneli animasyonu (şeffaf video)
   ai/                    manifest.json (model / araç listesi), requirements.txt, locks/, wheels.json, voxcpm-train/
 installer/               Kurulum sihirbazı (Kurulum.cs, build.ps1, app.manifest, logo.*, icons/)
-tools/                   release.py, ai_backup.py, wheel_backup.py
+tools/                   release.py, ai_backup.py, wheel_backup.py, core_backup.py, offline_backup.py
 tests/                   Node ve Python testleri
 sounds/                  Bitiş sesi, ördek sesi
 bin/ffmpeg.exe           Yedek ffmpeg (tam pakette gelir)
@@ -99,9 +99,11 @@ Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de git deposudu
 
 Kural: **hiçbir bileşen "en son sürüm"den indirilmez.** Hepsi `scripts/ai/manifest.json` içinde sürüm, boyut, SHA256 ve kaynak listesiyle sabitlenir.
 
-- Her dosya için `urls` sıralıdır: önce resmi yayıncı, **son olarak bu deponun GitHub sürümündeki yedek** (`mirror`, şu an `ai-1` etiketi). Sihirbaz sırayla dener, her indirmeyi SHA256 ile doğrular, büyük dosyalar `parts` kadar parçalıdır ve kaldığı yerden devam eder.
+- Her dosya için `urls` sıralıdır: **önce bu deponun GitHub sürümündeki yedek** (`mirror`, şu an `ai-1` etiketi), olmazsa resmi yayıncı. Sihirbaz sırayla dener, her indirmeyi SHA256 ile doğrular, büyük dosyalar `parts` kadar parçalıdır ve kaldığı yerden devam eder.
 - `torch` bölümü kart türüne göre PyTorch tekerleklerini seçer (`rocm` / `cuda` / `cpu`). ROCm için `setup-ai.ps1` içindeki `$AmdMap` tablosu kartın adını gfx mimarisine eşler; yeni kart çıkarsa buraya satır eklenir, `scripts/ai/locks/rocm-gfxXXXX.txt` kilit dosyası da gerekir.
 - Python paketleri `scripts/ai/locks/*.txt` ve `requirements.txt` ile sabittir; tekerlek dosyalarının yedeği `wheels.json` ile tutulur (`tools/wheel_backup.py`).
+- Python'un kendisi, altyazı motorunun paketleri ve Whisper modelleri de yedektedir (`core.json` içindeki `python`, `fw_wheels`, `whisper_models.*.files`; `tools/offline_backup.py`). Yani kurulum yalnızca bu depoya ihtiyaç duyar.
+- Panel, bileşenlerin internetteki yeni sürümlerine bakmaz; sürümler bilerek sabittir.
 - Kurulumdan sonra GPU gerçekten denenir; çalışmazsa CPU sürümüne geçilir.
 - Kural istisnası: `yt-dlp` YouTube değiştikçe bozulabilir; bozulursa kendi yeni sürümünü indirip dener, olmazsa eskiye döner.
 
@@ -123,7 +125,7 @@ node --test tests/shortcover.test.js
 node --test tests/studio.test.js
 ```
 
-Python testleri `tests/test_*.py` (kanal bilgisi, kapak yazısı, hikaye, ses, meta, sub_overlay, wheel_backup). Çalıştırırken `python -I -m unittest` ya da `pytest` kullanılabilir; saf mantık dosyaları model ve torch gerektirmez, hızlıdır.
+Python testleri `tests/test_*.py` (kanal bilgisi, kapak yazısı, hikâye, ses, meta, sub_overlay, wheel_backup). Çalıştırırken `python -I -m unittest` ya da `pytest` kullanılabilir; saf mantık dosyaları model ve torch gerektirmez, hızlıdır.
 
 Kurallar:
 
@@ -133,7 +135,7 @@ Kurallar:
 - PowerShell betikleri PowerShell 5.1 uyumlu ve **UTF-8 BOM'lu** olmalı.
 - Bash heredoc'ta ters bölü bozulur: kod düzenlemelerini bir dosya düzenleme aracıyla ya da dosyaya yazılmış betikle yap.
 - Türkçe metin eklersen `js/i18n.js` içine İngilizcesini de ekle.
-- Kapak yazısı, hikaye ve meta çıktıları modele güvenmez: `*_text.py`, `voice_select.py` ve `video_meta.py` denetimleri her çıktıdan sonra çalışır.
+- Kapak yazısı, hikâye ve meta çıktıları modele güvenmez: `*_text.py`, `voice_select.py` ve `video_meta.py` denetimleri her çıktıdan sonra çalışır.
 
 ## 6. Yeni sürüm çıkarma
 
@@ -168,6 +170,7 @@ Model ve paket listesi değiştiğinde (yeni model, yeni PyTorch, yeni kart dest
 ```powershell
 python -I tools/ai_backup.py <runtime klasörü> <çıkış klasörü>
 python -I tools/wheel_backup.py <tekerlek klasörü> <çıkış klasörü>
+python -I tools/offline_backup.py <çalışma klasörü> <hugging face hub klasörü>
 gh release upload ai-1 <çıkış klasörü>/* --clobber
 ```
 

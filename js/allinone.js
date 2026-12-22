@@ -220,7 +220,7 @@
       };
       if (want.story && window.ACINTRO) {
         // giris hikayesi: fragmani kendisi yapar (hikaye suresince anlar), ustune klon sesle anlatim + cagri aninda abone paneli
-        const intro = await step(rep, T('Giriş hikayesi'), async (f) => window.ACINTRO.addIntro(f, { seconds: +$('all_storylen').value, cta: $('all_storycta').value,
+        const intro = await step(rep, T('Giriş hikâyesi'), async (f) => window.ACINTRO.addIntro(f, { seconds: +$('all_storylen').value, cta: $('all_storycta').value,
           panel: $('all_storysub').checked, flash: $('all_teaserflash').checked }));
         await gate();
         // hikaye olmadiysa (ses yok, hata) video yine de fragmansiz kalmasin

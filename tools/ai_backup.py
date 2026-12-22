@@ -19,7 +19,7 @@ def main(rt, out):
     os.makedirs(out, exist_ok=True)
     for f in man['files']:
         src = os.path.join(rt, f['dest'])
-        name = f['urls'][-1].rsplit('/', 1)[1]
+        name = next(u for u in f['urls'] if u.startswith(man['mirror'])).rsplit('/', 1)[1]
         h = hashlib.sha256()
         with open(src, 'rb') as fh:
             for b in iter(lambda: fh.read(CHUNK), b''):

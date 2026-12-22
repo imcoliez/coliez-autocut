@@ -338,7 +338,7 @@
     $('vr_cload').onclick = async () => {
       const st = $('vr_cloadstat');
       try {
-        const start = path.join(window.ACF.exportDir(), 'Coliez AutoCut');
+        const start = window.ACF.rootDir();
         const r = window.cep.fs.showOpenDialogEx(false, true, T('Shorts klasörünü seç'), start, []);
         const dir = r && r.data && r.data[0];
         if (!dir) return;

@@ -16,7 +16,7 @@ import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MIRROR = 'https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/'
+MIRROR = 'https://github.com/imcoliez/coliez-studio/releases/download/ai-1/'
 PART_MAX = 1900 << 20
 CHUNK = 8 << 20
 

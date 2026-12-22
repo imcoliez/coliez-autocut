@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
 SKIP_DIRS = {".git", "tests", "tools", "dist", "docs", "whisper", "__pycache__", "installer", "ses-denemesi"}
 # ses-denemesi: kisisel ses ornekleri, herkese acik pakete asla girmez.
-SKIP_FILES = {".debug", ".gitignore", "CLAUDE.md", "README.md"}
+SKIP_FILES = {".debug", ".gitignore", "CLAUDE.md", "README.md", "README.en.md"}
 SKIP_DIRS |= {".coliez-signing"}
 # gizli anahtar dosyalari pakete asla girmez (yanlislikla depoya konmus olsalar bile)
 SECRET_PATTERNS = ("update_key", ".pem", ".key", ".pfx")

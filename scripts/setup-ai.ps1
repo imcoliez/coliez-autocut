@@ -1,14 +1,14 @@
-﻿# Coliez Studio - ses, hikaye ve yapay zeka bileşenleri kurulumu (Windows, PowerShell 5.1+)
+﻿# Coliez Studio - ses, hikâye ve yapay zeka bileşenleri kurulumu (Windows, PowerShell 5.1+)
 #
 #   -Check    : yalnızca planı yazar (ekran kartı, indirme boyutu, gereken disk), hiçbir şey kurmaz
 #   -Backend  : auto (varsayılan) | rocm | cuda (CUDA 13) | cuda126 (CUDA 12.6) | cpu
-#   -SkipAi   : ses/hikaye yapay zekâsını kurmaz (zayıf bilgisayar); kesim, altyazı, Shorts etkilenmez
+#   -SkipAi   : ses/hikâye yapay zekâsını kurmaz (zayıf bilgisayar); kesim, altyazı, Shorts etkilenmez
 #   -Panel    : panelden / kurulum programından çağrıldığında ilerleme çubuklarını kapatır
 #
 # Ne kurar (%LOCALAPPDATA%\ColiezAutoCut\runtime):
 #   ai-env\            ses klonu, ses ayırma, konuşmacı tanıma (Python 3.12 + sabit sürüm paketler)
-#   llm\bin | llm\cpu  hikaye modeli sunucusu (llama.cpp Vulkan: AMD, NVIDIA, Intel kartlarda çalışır; yoksa işlemci)
-#   llm\models\        Gemma 4 12B (hikaye, kapak yazısı, açıklama)
+#   llm\bin | llm\cpu  hikâye modeli sunucusu (llama.cpp Vulkan: AMD, NVIDIA, Intel kartlarda çalışır; yoksa işlemci)
+#   llm\models\        Gemma 4 12B (hikâye, kapak yazısı, açıklama)
 #   models\            Kızagan TTS (VoxCPM2), ECAPA konuşmacı modeli, Demucs ses ayırma
 #   node\, tools\      taşınabilir Node.js ve yt-dlp (kanaldan ses indirme)
 #
@@ -466,7 +466,7 @@ function Get-Files($Files) {
 # tek dosya (eski çağıranlar için)
 function Get-Verified($f) { return [bool]((Get-Files @($f))[$f.id]) }
 # Ekran kartı belleğine göre dosya seçimi: 'vram_min' / 'vram_max' (GB) yazan dosyalar yalnızca o aralıkta kurulur
-# (ör. hikaye modeli: 12 GB+ kartta büyük ve en kaliteli sürüm, daha küçük kartta Premiere ile birlikte sığan hızlı sürüm).
+# (ör. hikâye modeli: 12 GB+ kartta büyük ve en kaliteli sürüm, daha küçük kartta Premiere ile birlikte sığan hızlı sürüm).
 function Use-File($f) {
   $v = [double]$script:Vram
   if ($f.PSObject.Properties['vram_min'] -and $v -lt [double]$f.vram_min) { return $false }
@@ -537,7 +537,7 @@ function Test-Ai {
   return ''
 }
 # Ses ortami paketleri: kart turune gore kilitli liste (ai\locks\<tur>.txt, her paket tam surum).
-# Once resmi kaynaklardan kurar; olmazsa GitHub yedeginden (ai\wheels.json, SHA256) indirip internetsiz kurar.
+# Once GitHub yedeginden (ai\wheels.json, SHA256) indirip internetsiz kurar; olmazsa resmi kaynaklar.
 function Get-LockName([string]$Kind, [string]$Gfx) { if ($Kind -eq 'rocm') { return "rocm-$Gfx" } return $Kind }
 function Get-WheelBackup([string]$Lock, [string]$Dir) {
   $wj = Join-Path $PSScriptRoot 'ai\wheels.json'
@@ -565,25 +565,37 @@ function New-HashedLock([string]$Lock) {
   [IO.File]::WriteAllText($tmp, ((Get-Content $Lock -Raw -Encoding UTF8) -replace 'file:///__WHEELS__', $w), (New-Object Text.UTF8Encoding $false))
   return $tmp
 }
+# uv'nin son satırları kayda yazılır (sebep sonradan görülebilsin)
+function Write-UvReason {
+  $why = (@($script:Out -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) | Select-Object -Last 6) -join ' '
+  if ($why.Length -gt 400) { $why = $why.Substring(0, 400) }
+  if ($why) { Write-Host "    [uv] $why" }
+}
 function Install-Torch([string]$Uv, [string]$Kind, [string]$Gfx) {
   $t = $Man.torch.$Kind
   $src = Join-Path $PSScriptRoot ("ai\locks\" + (Get-LockName $Kind $Gfx) + '.txt')
   if (-not (Test-Path $src)) { Say "  ⚠ kilit dosyası yok: $src (doğrulanmamış kurulum yapılmaz)" "  ⚠ lock file missing: $src (no unverified install)"; return $false }
   $lock = New-HashedLock $src
   $re = @(); if ($Kind -eq 'cpu') { $re = @('--reinstall-package', 'torch', '--reinstall-package', 'torchaudio', '--reinstall-package', 'torchvision') }
-  # unsafe-best-match: torch'un +rocm/+cu sürümleri yalnızca kendi dizininde, diğerleri PyPI'de; her dosya SHA256 ile
-  # sabitlendiği için dizinler arası karışma (bağımlılık karışıklığı) sahte dosya kurduramaz
+  # 1) kendi yedeğimiz: paketler iner (SHA256), internetsiz kurulur. Yayıncının sitesi kapansa/dosyayı değiştirse de çalışır.
+  $dir = Join-Path $RT 'downloads\wheels'
+  if (Get-WheelBackup (Get-LockName $Kind $Gfx) $dir) {
+    Prog 0 'Kuruluyor: inen Python paketleri (birkaç dakika sürer)' -Force
+    $b = @('pip', 'install', '--python', $EnvPy, '--no-index', '--find-links', $dir, '--require-hashes', '--no-deps', '-r', $lock) + $re
+    if ((Run $Uv $b -Show:(-not $Panel)) -eq 0) {
+      Remove-Item $dir, $lock -Recurse -Force -ErrorAction SilentlyContinue
+      return $true
+    }
+    Write-UvReason
+  }
+  # 2) yedek olmadıysa resmi kaynaklar. unsafe-best-match: torch'un +rocm/+cu sürümleri yalnızca kendi dizininde, diğerleri
+  # PyPI'de; her dosya SHA256 ile sabitlendiği için dizinler arası karışma sahte dosya kurduramaz
+  Say '    yedekten kurulamadı, resmi paket kaynağı deneniyor' '    could not install from the backup, trying the official package source'
   $a = @('pip', 'install', '--python', $EnvPy, '--index-url', $t.index, '--extra-index-url', 'https://pypi.org/simple',
          '--index-strategy', 'unsafe-best-match', '--require-hashes', '--no-deps', '-r', $lock) + $re
-  if ((Run $Uv $a -Show:(-not $Panel)) -eq 0) { Remove-Item $lock -Force -ErrorAction SilentlyContinue; return $true }
-  # resmi kaynak olmadi: GitHub yedeginden indir, internetsiz kur
-  Say '    resmi paket kaynağı olmadı, yedekten kuruluyor' '    official package source failed, installing from the backup'
-  $dir = Join-Path $RT 'downloads\wheels'
-  if (-not (Get-WheelBackup (Get-LockName $Kind $Gfx) $dir)) { Remove-Item $lock -Force -ErrorAction SilentlyContinue; return $false }
-  $b = @('pip', 'install', '--python', $EnvPy, '--no-index', '--find-links', $dir, '--require-hashes', '--no-deps', '-r', $lock) + $re
-  $ok = (Run $Uv $b -Show:(-not $Panel)) -eq 0
+  $ok = (Run $Uv $a -Show:(-not $Panel)) -eq 0
+  if (-not $ok) { Write-UvReason }
   Remove-Item $lock -Force -ErrorAction SilentlyContinue
-  if ($ok) { Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue }
   return $ok
 }
 # Ekran kartı denemesi bir kez başarısız olduysa (aynı kart, sürücü ve torch sürümü için) tekrar denenmez:
@@ -600,7 +612,8 @@ function Install-AiEnv([string]$Kind, [string]$Gfx) {
   if (-not (Test-Path $uv)) { Say '  ⚠ uv yok: önce setup-runtime.ps1 çalışmalı' '  ⚠ uv missing: run setup-runtime.ps1 first'; return '' }
   $env:UV_PYTHON_INSTALL_DIR = Join-Path $RT 'python'
   $env:UV_CACHE_DIR = Join-Path $RT 'cache\uv'   # setup-runtime.ps1 ile ortak: aynı paket bir daha inmez
-  $env:UV_LINK_MODE = 'copy'
+  # paketler önbellekten ortama bağlanır (GB'larca dosya ikinci kez yazılmaz); önbellek kurulum sonunda silinir
+  $env:UV_LINK_MODE = 'hardlink'
   # yalnızca kendi Python'umuz; kullanıcının pip/uv ayar dosyaları ve kayıt defteri karışmaz
   $env:UV_PYTHON_PREFERENCE = 'only-managed'; $env:UV_PYTHON_INSTALL_REGISTRY = '0'; $env:UV_NO_CONFIG = '1'
   if ($Kind -ne 'cpu') {
@@ -611,6 +624,7 @@ function Install-AiEnv([string]$Kind, [string]$Gfx) {
     }
   }
   if (-not (Test-Path $EnvPy)) {
+    Set-PythonSource $Man.python
     if ((Run $uv @('venv', '-q', '--python', $Man.python, $Env)) -ne 0) { Say "  ⚠ $script:Out" "  ⚠ $script:Out"; return '' }
   }
   $ok = Test-Ai
@@ -619,7 +633,7 @@ function Install-AiEnv([string]$Kind, [string]$Gfx) {
   if ($Kind -ne 'cpu') {
     Say "  ekran kartı paketi kuruluyor ($Kind $Gfx)..." "  installing the graphics card build ($Kind $Gfx)..."
     $installed = Install-Torch $uv $Kind $Gfx
-    if ($installed) { $ok = Test-Ai }
+    if ($installed) { Prog 0 'Deneniyor: ses modeli ekran kartında' -Force; $ok = Test-Ai }
     if ($ok -match ' gpu') { Remove-Item $GpuFailFile -Force -ErrorAction SilentlyContinue; Say "  ✔ $ok" "  ✔ $ok"; return $ok }
     # yalnızca ekran kartı paketi gerçekten kurulup deneme çalıştıysa ve olmadıysa hatırlanır
     # (internet kopması gibi kurulum hatası bir dahaki çalıştırmada ekran kartını yeniden dener)
@@ -631,7 +645,7 @@ function Install-AiEnv([string]$Kind, [string]$Gfx) {
   return $ok
 }
 
-# ---------------------------------------------------------------- hikaye modeli sunucusu
+# ---------------------------------------------------------------- hikâye modeli sunucusu
 function Select-Llama {
   foreach ($d in @('llm\bin', 'llm\cpu')) {
     $exe = Join-Path $RT "$d\llama-server.exe"
@@ -723,7 +737,7 @@ trap [System.IO.IOException] {
 # ---------------------------------------------------------------- akış
 $t0 = Get-Date; $N = 6
 if ($SkipAi) {
-  Say '• Ses ve hikaye yapay zekâsı atlandı (-SkipAi). Kesim, altyazı ve Shorts etkilenmez.' '• Voice and story AI skipped (-SkipAi). Cuts, subtitles and Shorts are not affected.'
+  Say '• Ses ve hikâye yapay zekâsı atlandı (-SkipAi). Kesim, altyazı ve Shorts etkilenmez.' '• Voice and story AI skipped (-SkipAi). Cuts, subtitles and Shorts are not affected.'
   try { Write-Ptr 'ai_status.json' (([ordered]@{ date = (Get-Date).ToString('s'); skipped = $true; lowspec = [bool]$script:LowSpec; ram_gb = $ramGb; problems = @() }) | ConvertTo-Json) } catch { }
   $script:Done = $script:Tot; Prog 0 'Bitti' -Force
   exit 0
@@ -732,17 +746,17 @@ Step 1 $N 'Microsoft VC++ çalışma zamanı' 'Microsoft VC++ runtime'
 if (-not (Install-Vc)) { [void]$Problems.Add('vcredist') }
 Step 2 $N 'Araçlar (Node.js, yt-dlp)' 'Tools (Node.js, yt-dlp)'
 [void](Install-Files @('tools'))
-Step 3 $N 'Modeller (hikaye, ses, ayırma; büyük dosyalar, sürebilir)' 'Models (story, voice, separation; large files, may take a while)'
+Step 3 $N 'Modeller (hikâye, ses, ayırma; büyük dosyalar, sürebilir)' 'Models (story, voice, separation; large files, may take a while)'
 [void](Install-Files @('ai'))
 Step 4 $N "Ses ortamı ($kind)" "Voice environment ($kind)"
 Prog 0 "Kuruluyor: ses ortamı ($kind, Python paketleri; birkaç dakika sürer)" -Force
 $ai = Install-AiEnv $kind $gpu.gfx
 $script:Done += $envBytes; Prog 0 'Ses ortamı hazır' -Force
 if (-not $ai) { [void]$Problems.Add('ai-env') }
-Step 5 $N 'Hikaye modeli sunucusu' 'Story model server'
+Step 5 $N 'Hikâye modeli sunucusu' 'Story model server'
 if ($Problems -contains 'vcredist') {
   # VC++ yokken llama-server çalıştırılırsa Windows görünmez bir "DLL bulunamadı" penceresinde bekler
-  Say '  VC++ kurulmadığı için hikaye modeli sunucusu denenmedi.' '  The story model server was not tried because VC++ is not installed.'
+  Say '  VC++ kurulmadığı için hikâye modeli sunucusu denenmedi.' '  The story model server was not tried because VC++ is not installed.'
   $ll = @('', ''); [void]$Problems.Add('llama')
 } else {
   $ll = Select-Llama
@@ -758,7 +772,7 @@ if ($ll[0]) { Write-Ptr 'llama.txt' $ll[0] }
 # işlemci sürümü her zaman ayrıca yazılır: panel ekran kartı sürümü sorun çıkarırsa buna döner
 $llCpu = Join-Path $RT 'llm\cpu\llama-server.exe'
 if (Test-Path $llCpu) { Write-Ptr 'llama_cpu.txt' $llCpu }
-# karta uygun hikaye modeli (kurulu olanlardan); büyük kartta kaliteli, küçükte hızlı sürüm
+# karta uygun hikâye modeli (kurulu olanlardan); büyük kartta kaliteli, küçükte hızlı sürüm
 $llms = @($Man.files | Where-Object { $_.dest -like 'llm/models/*.gguf' -and (Use-File $_) -and (Test-Ok $_) })
 if ($llms.Count -eq 0) { $llms = @($Man.files | Where-Object { $_.dest -like 'llm/models/*.gguf' -and (Test-Ok $_) }) }
 if ($llms.Count -gt 0) {
@@ -766,8 +780,8 @@ if ($llms.Count -gt 0) {
   Write-Ptr 'llm_model.txt' $llmPath
   if ($ll[0] -and -not (Test-LlamaModel $ll[0] $llmPath)) {
     if ($RT -match '[^\x00-\x7F]') {
-      Say "  ⚠ hikaye modeli bu klasörden açılamadı (klasör adında Türkçe/özel harf var): $RT" "  ⚠ the story model could not be opened from this folder (the folder name has non-English letters): $RT"
-    } else { Say '  ⚠ hikaye modeli açılamadı (dosya bozuk olabilir; kurulumu tekrar çalıştır)' '  ⚠ the story model could not be opened (the file may be damaged; run the setup again)' }
+      Say "  ⚠ hikâye modeli bu klasörden açılamadı (klasör adında Türkçe/özel harf var): $RT" "  ⚠ the story model could not be opened from this folder (the folder name has non-English letters): $RT"
+    } else { Say '  ⚠ hikâye modeli açılamadı (dosya bozuk olabilir; kurulumu tekrar çalıştır)' '  ⚠ the story model could not be opened (the file may be damaged; run the setup again)' }
     [void]$Problems.Add('llm-model')
   }
 }
@@ -782,6 +796,8 @@ $st = [ordered]@{ date = (Get-Date).ToString('s'); gpu = $gpu.name; vendor = $gp
   ai = $ai; llama = $ll[1]; problems = @($Problems) }
 try { Write-Ptr 'ai_status.json' ($st | ConvertTo-Json) } catch { }
 
+# kurulum bitti: indirme önbelleği (GB'larca) artık gerekmez; eksik varsa sonraki deneme için kalır
+if ($Problems.Count -eq 0) { Remove-Item (Join-Path $RT 'cache\uv'), (Join-Path $RT 'cache\python') -Recurse -Force -ErrorAction SilentlyContinue }
 $sec = [int]((Get-Date) - $t0).TotalSeconds
 $script:Done = $script:Tot; Prog 0 'Bitti' -Force
 if ($Problems.Count -eq 0) { Say "HAZIR ✔ ($sec sn)" "READY ✔ ($sec s)"; exit 0 }

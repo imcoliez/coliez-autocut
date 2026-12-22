@@ -1,6 +1,6 @@
 # Coliez AutoCut — geliştirme notları (Claude için)
 
-Adobe Premiere Pro CEP eklentisi. Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de **git deposu**: https://github.com/imcoliez/coliez-autocut (herkese açık).
+Adobe Premiere Pro CEP eklentisi. Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de **git deposu**: https://github.com/imcoliez/coliez-studio (herkese açık).
 Kullanıcı Türkçe ve samimi konuşur ("aga"); işlerin baştan sona yapılmasını ister.
 
 ## Yapı

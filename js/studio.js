@@ -37,7 +37,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   // Yerel yazi modeli (llama.cpp + gguf) gereken araclar: model yoksa uzun dokum okumadan once acik hata
   const LLM_SCRIPTS = ['story_write.py', 'story_full.py', 'video_meta.py'];
   function needLlm() {
-    if (!P.llama() || !P.llm()) throw new Error(T('Hikaye modeli kurulu değil. Kurulumu çalıştır.'));
+    if (!P.llama() || !P.llm()) throw new Error(T('Hikâye modeli kurulu değil. Kurulumu çalıştır.'));
   }
   // Hikayede gecen isim: bagli kanalin adi ('Ben Coliez!' -> 'Coliez'). Kanal bagli degilse bos: isimsiz selam.
   function creator() {
@@ -64,7 +64,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   let proc = null;
   function run(py, args, statId, barId) {
     return new Promise((resolve, reject) => {
-      if (proc) return reject(new Error(T('Başka bir ses/hikaye işi sürüyor.')));
+      if (proc) return reject(new Error(T('Başka bir ses/hikâye işi sürüyor.')));
       if (!py) return reject(new Error(T('Ses bileşenleri kurulu değil. Kurulumu çalıştır.')));
       if (LLM_SCRIPTS.indexOf(path.basename(String(args[0] || ''))) >= 0) {
         try { needLlm(); } catch (e) { return reject(e); }
@@ -134,7 +134,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
         '--profile', PROFILE, '--py-main', P.mainPy(), '--py-gpu', P.gpuPy(), '--ffmpeg', A.ffmpegPath(),
         '--ytdlp', P.ytdlp(), '--base', P.base(), '--trainer', P.trainer(), '--ecapa', P.ecapa()]).concat(P.node() ? ['--node', P.node()] : []), 'v_learn_stat', 'v_learn_bar');
       if (!hasProfile()) throw new Error(T('Ses öğrenme bitti ama ses profili oluşmadı.'));
-      log('✔ ' + T('Sesin öğrenildi. Artık metinler ve hikayeler senin sesinle okunur.'));
+      log('✔ ' + T('Sesin öğrenildi. Artık metinler ve hikâyeler senin sesinle okunur.'));
     } finally {
       setLearnBusy(false);
       showProfile();
@@ -255,7 +255,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     try {
       needLlm();
       const f = await A.fetchClips();
-      const tw = await A.timelineWords(f.clips, [], true, T('Hikaye için konuşma okunuyor'));
+      const tw = await A.timelineWords(f.clips, [], true, T('Hikâye için konuşma okunuyor'));
       if (!tw.words.length) throw new Error(T('Videoda konuşma bulunamadı.'));
       const lines = A.S.buildLines(tw.words, {});
       const dir = path.join(VOICE, 'hikaye');
@@ -271,12 +271,12 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
       await run(P.mainPy(), args, 'h_stat', 'h_bar');
       const res = JSON.parse(fs.readFileSync(out, 'utf8'));
       $('h_text').value = res.metin;
-      $('h_stat').textContent = T('Hikaye hazır') + ` (${Math.round(res.sure_sn)} ${T('sn')}). ` + T('İstersen düzenle, sonra seslendir.');
+      $('h_stat').textContent = T('Hikâye hazır') + ` (${Math.round(res.sure_sn)} ${T('sn')}). ` + T('İstersen düzenle, sonra seslendir.');
     } catch (e) { fail('h_stat', e); }
     $('h_write').disabled = false;
   };
   $('h_read').onclick = () => {
-    if (!$('h_text').value.trim()) return fail('h_stat', new Error(T('Önce hikaye yazdır ya da metni yaz.')));
+    if (!$('h_text').value.trim()) return fail('h_stat', new Error(T('Önce hikâye yazdır ya da metni yaz.')));
     $('v_text').value = $('h_text').value;
     readScript(null);
   };

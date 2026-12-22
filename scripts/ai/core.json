@@ -1,14 +1,14 @@
 {
- "note": "setup-runtime.ps1 / get-whisper.ps1 icin sabit surumler: her dosya SHA256 ile dogrulanir; resmi adres olmazsa ai-1 yedegi (tools/core_backup.py ile yuklenir).",
- "mirror": "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/",
+ "note": "setup-runtime.ps1 / get-whisper.ps1 icin sabit surumler: her dosya SHA256 ile dogrulanir; once ai-1 yedegi, olmazsa resmi adres (tools/core_backup.py, tools/offline_backup.py).",
+ "mirror": "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/",
  "uv": {
   "version": "0.13.13",
   "dest": "uv-download.zip",
   "size": 15732878,
   "sha256": "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a",
   "urls": [
-   "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip",
-   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__uv-0.13.13-x86_64-pc-windows-msvc.zip"
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__uv-0.13.13-x86_64-pc-windows-msvc.zip",
+   "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip"
   ]
  },
  "ffmpeg": {
@@ -17,8 +17,8 @@
   "size": 119467219,
   "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
   "urls": [
-   "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
-   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__ffmpeg-9.1-essentials_build.zip"
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ffmpeg-9.1-essentials_build.zip",
+   "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
   ]
  },
  "whisper_cpp": {
@@ -27,8 +27,8 @@
   "size": 9168428,
   "sha256": "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
   "urls": [
-   "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
-   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__whisper-bin-x64-b5907.zip"
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__whisper-bin-x64-b5907.zip",
+   "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip"
   ]
  },
  "ggml_medium": {
@@ -37,8 +37,8 @@
   "size": 1533763059,
   "sha256": "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
   "urls": [
-   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin",
-   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__ggml-medium-5359861c.bin"
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ggml-medium-5359861c.bin",
+   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin"
   ]
  },
  "ggml_small": {
@@ -47,8 +47,8 @@
   "size": 487601967,
   "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
   "urls": [
-   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin",
-   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__ggml-small-5359861c.bin"
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ggml-small-5359861c.bin",
+   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin"
   ]
  },
  "faster_whisper": {
@@ -65,19 +65,268 @@
    "repo": "Systran/faster-whisper-small",
    "rev": "536b0662742c02347bc0e980a01041f333bce120",
    "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
-   "size": 483546902
+   "size": 483546902,
+   "files": [
+    {
+     "file": "config.json",
+     "asset": "fwm__small__config.json",
+     "size": 2370,
+     "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"
+    },
+    {
+     "file": "model.bin",
+     "asset": "fwm__small__model.bin",
+     "size": 483546902,
+     "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"
+    },
+    {
+     "file": "tokenizer.json",
+     "asset": "fwm__small__tokenizer.json",
+     "size": 2203239,
+     "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+    },
+    {
+     "file": "vocabulary.txt",
+     "asset": "fwm__small__vocabulary.txt",
+     "size": 459861,
+     "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+    }
+   ]
   },
   "medium": {
    "repo": "Systran/faster-whisper-medium",
    "rev": "08e178d48790749d25932bbc082711ddcfdfbc4f",
    "sha256": "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae",
-   "size": 1527906378
+   "size": 1527906378,
+   "files": [
+    {
+     "file": "config.json",
+     "asset": "fwm__medium__config.json",
+     "size": 2257,
+     "sha256": "3622a2ddc41ec0e0fd4e68c13c6830f03b90c38d89aaad184de02c8c642cf807"
+    },
+    {
+     "file": "model.bin",
+     "asset": "fwm__medium__model.bin",
+     "size": 1527906378,
+     "sha256": "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae"
+    },
+    {
+     "file": "tokenizer.json",
+     "asset": "fwm__medium__tokenizer.json",
+     "size": 2203239,
+     "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+    },
+    {
+     "file": "vocabulary.txt",
+     "asset": "fwm__medium__vocabulary.txt",
+     "size": 459861,
+     "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+    }
+   ]
   },
   "large-v3-turbo": {
    "repo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
    "rev": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
    "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
-   "size": 1617884929
+   "size": 1617884929,
+   "files": [
+    {
+     "file": "config.json",
+     "asset": "fwm__large-v3-turbo__config.json",
+     "size": 2263,
+     "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"
+    },
+    {
+     "file": "model.bin",
+     "asset": "fwm__large-v3-turbo__model.bin",
+     "size": 1617884929,
+     "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+    },
+    {
+     "file": "preprocessor_config.json",
+     "asset": "fwm__large-v3-turbo__preprocessor_config.json",
+     "size": 340,
+     "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"
+    },
+    {
+     "file": "tokenizer.json",
+     "asset": "fwm__large-v3-turbo__tokenizer.json",
+     "size": 2710337,
+     "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"
+    },
+    {
+     "file": "vocabulary.json",
+     "asset": "fwm__large-v3-turbo__vocabulary.json",
+     "size": 1068114,
+     "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"
+    }
+   ]
   }
+ },
+ "python": {
+  "3.14": {
+   "path": "20261201/cpython-3.14.10+20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.14.10%2B20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+   "asset": "core__cpython-3.14.10_20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+   "size": 23711089,
+   "sha256": "9da2532eff1a9e6615487c342e62dfc023ade01e7c1d55e87ad68b2a034599d3"
+  },
+  "3.12": {
+   "path": "20261201/cpython-3.12.16+20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+   "asset": "core__cpython-3.12.16_20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+   "size": 22379892,
+   "sha256": "952f83b16f7e8023bac5e1c48dba9e4c1b9a14d63341eb5433c05869093acb97"
+  }
+ },
+ "fw_wheels": {
+  "python": "3.14",
+  "files": [
+   {
+    "file": "anyio-4.16.0-py3-none-any.whl",
+    "asset": "fw__anyio-4.16.0-py3-none-any.whl",
+    "size": 134521,
+    "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026"
+   },
+   {
+    "file": "av-19.0.2-cp312-abi3-win_amd64.whl",
+    "asset": "fw__av-19.0.2-cp312-abi3-win_amd64.whl",
+    "size": 28150949,
+    "sha256": "3ce5a1d7b916d13c16ac58f1756f0fee4af2d53f02bc1403e18550b50d375a22"
+   },
+   {
+    "file": "click-8.5.1-py3-none-any.whl",
+    "asset": "fw__click-8.5.1-py3-none-any.whl",
+    "size": 126163,
+    "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37"
+   },
+   {
+    "file": "colorama-0.4.6-py2.py3-none-any.whl",
+    "asset": "fw__colorama-0.4.6-py2.py3-none-any.whl",
+    "size": 25335,
+    "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+   },
+   {
+    "file": "ctranslate2-4.9.2-cp314-cp314-win_amd64.whl",
+    "asset": "fw__ctranslate2-4.9.2-cp314-cp314-win_amd64.whl",
+    "size": 23391005,
+    "sha256": "93248dea53395f3d4abd3dcf4164fd94529c8dcaf176f2bd594a1a3956377db0"
+   },
+   {
+    "file": "faster_whisper-1.2.1-py3-none-any.whl",
+    "asset": "fw__faster_whisper-1.2.1-py3-none-any.whl",
+    "size": 1118909,
+    "sha256": "79a66ad50688c0b794dd501dc340a736992a6342f7f95e5811be60b5224a26a7"
+   },
+   {
+    "file": "filelock-4.3.3-py3-none-any.whl",
+    "asset": "fw__filelock-4.3.3-py3-none-any.whl",
+    "size": 245561,
+    "sha256": "a03c1dac54ffe24bd0e8478b37aa19d8f89186a9ccc90e2acac88ad809deb3b3"
+   },
+   {
+    "file": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+    "asset": "fw__flatbuffers-25.12.19-py2.py3-none-any.whl",
+    "size": 26661,
+    "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4"
+   },
+   {
+    "file": "fsspec-2026.9.0-py3-none-any.whl",
+    "asset": "fw__fsspec-2026.9.0-py3-none-any.whl",
+    "size": 221738,
+    "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f"
+   },
+   {
+    "file": "h11-0.16.0-py3-none-any.whl",
+    "asset": "fw__h11-0.16.0-py3-none-any.whl",
+    "size": 37515,
+    "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+   },
+   {
+    "file": "hf_xet-1.8.0-cp38-abi3-win_amd64.whl",
+    "asset": "fw__hf_xet-1.8.0-cp38-abi3-win_amd64.whl",
+    "size": 3911559,
+    "sha256": "92188598dedc1e1f5609bd718d4db8687a6c89915553912571e2f587892eecec"
+   },
+   {
+    "file": "httpcore2-2.18.0-py3-none-any.whl",
+    "asset": "fw__httpcore2-2.18.0-py3-none-any.whl",
+    "size": 87148,
+    "sha256": "6e41b9eb2ab5ec4a295cdb5aafe829bc927870fea18c08b68a59e38401727486"
+   },
+   {
+    "file": "httpx2-2.18.0-py3-none-any.whl",
+    "asset": "fw__httpx2-2.18.0-py3-none-any.whl",
+    "size": 99738,
+    "sha256": "38208e71fc37da11d103abdcfa47811d3c18eb0f4d1bcab87c7734fc8857e9bf"
+   },
+   {
+    "file": "huggingface_hub-2.6.0-py3-none-any.whl",
+    "asset": "fw__huggingface_hub-2.6.0-py3-none-any.whl",
+    "size": 867114,
+    "sha256": "d3b9bd106a477dc45cff89c2dff8877ea5bb6938c0b8427dba02a8a7f6fcbe79"
+   },
+   {
+    "file": "idna-3.21-py3-none-any.whl",
+    "asset": "fw__idna-3.21-py3-none-any.whl",
+    "size": 69750,
+    "sha256": "387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7"
+   },
+   {
+    "file": "numpy-2.5.5-cp314-cp314-win_amd64.whl",
+    "asset": "fw__numpy-2.5.5-cp314-cp314-win_amd64.whl",
+    "size": 12710543,
+    "sha256": "20145b11776d2f7570cd61351b156a51d3a341822282095baa819d87272bc710"
+   },
+   {
+    "file": "onnxruntime-1.32.0-cp314-cp314-win_amd64.whl",
+    "asset": "fw__onnxruntime-1.32.0-cp314-cp314-win_amd64.whl",
+    "size": 17123630,
+    "sha256": "2b08ee990d00ab2ee129c5e039f7339963335a4d76f5bd22bfb4f896ae1cec0a"
+   },
+   {
+    "file": "packaging-26.4-py3-none-any.whl",
+    "asset": "fw__packaging-26.4-py3-none-any.whl",
+    "size": 140049,
+    "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+   },
+   {
+    "file": "protobuf-7.36.2-cp310-abi3-win_amd64.whl",
+    "asset": "fw__protobuf-7.36.2-cp310-abi3-win_amd64.whl",
+    "size": 456514,
+    "sha256": "a300819d441e078a5608c0d3c709796bb548136058fda017ae51d425b44fd353"
+   },
+   {
+    "file": "pyyaml-6.0.4-cp314-cp314-win_amd64.whl",
+    "asset": "fw__pyyaml-6.0.4-cp314-cp314-win_amd64.whl",
+    "size": 157525,
+    "sha256": "1d2f08c122727c86f8303bb1dd45159ca1de1f2d68798e671ec46974e321008e"
+   },
+   {
+    "file": "tokenizers-0.23.3-cp310-abi3-win_amd64.whl",
+    "asset": "fw__tokenizers-0.23.3-cp310-abi3-win_amd64.whl",
+    "size": 2872101,
+    "sha256": "1f0823bb00c5fdc98e487354d54dd55a03848d61a1a0bf29a68c77f24f3b26c3"
+   },
+   {
+    "file": "tqdm-4.70.1-py3-none-any.whl",
+    "asset": "fw__tqdm-4.70.1-py3-none-any.whl",
+    "size": 80199,
+    "sha256": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73"
+   },
+   {
+    "file": "truststore-0.10.5-py3-none-any.whl",
+    "asset": "fw__truststore-0.10.5-py3-none-any.whl",
+    "size": 19017,
+    "sha256": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c"
+   },
+   {
+    "file": "typing_extensions-4.16.0-py3-none-any.whl",
+    "asset": "fw__typing_extensions-4.16.0-py3-none-any.whl",
+    "size": 45571,
+    "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+   }
+  ]
  }
 }

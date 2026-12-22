@@ -21,7 +21,7 @@ $ver = '?'
 try { [xml]$mf = Get-Content (Join-Path $src 'CSXS\manifest.xml') -Raw -Encoding UTF8; $ver = $mf.ExtensionManifest.ExtensionBundleVersion } catch { }
 
 Write-Host ''
-Say "  Coliez AutoCut $ver kurulumu" "  Coliez AutoCut $ver setup"
+Say "  Coliez Studio $ver kurulumu" "  Coliez Studio $ver setup"
 Write-Host '  ------------------------------------------------'
 Write-Host ''
 
@@ -39,7 +39,7 @@ if ($src -ine $dst -and -not (Test-Path (Join-Path $src '.git'))) {
   . (Join-Path $src 'scripts\common.ps1')
   $bad = Test-PackageFiles $src
   if ($bad) {
-    Say "⚠ Paket doğrulanamadı ($bad). Bu paket değiştirilmiş ya da eksik inmiş olabilir: kurulum yapılmadı. Kurulumu yalnızca resmi GitHub sayfasından (github.com/imcoliez/coliez-autocut/releases) indir." "⚠ The package could not be verified ($bad). It may have been modified or downloaded incompletely: nothing was installed. Download the setup only from the official GitHub page (github.com/imcoliez/coliez-autocut/releases)."
+    Say "⚠ Paket doğrulanamadı ($bad). Bu paket değiştirilmiş ya da eksik inmiş olabilir: kurulum yapılmadı. Kurulumu yalnızca resmi GitHub sayfasından (github.com/imcoliez/coliez-studio/releases) indir." "⚠ The package could not be verified ($bad). It may have been modified or downloaded incompletely: nothing was installed. Download the setup only from the official GitHub page (github.com/imcoliez/coliez-studio/releases)."
     try { Stop-Transcript | Out-Null } catch { }
     exit 6
   }
@@ -86,7 +86,7 @@ if ($code -eq 0) {
 if ($running.Count -gt 0 -and $src -ine $dst) {
   Say '  Premiere açık: kapatıp yeniden aç.' '  Premiere is open: close it and start it again.'
 }
-Say '  Premiere''de: Pencere > Uzantılar > Coliez AutoCut' '  In Premiere: Window > Extensions > Coliez AutoCut'
+Say '  Premiere''de: Pencere > Uzantılar > Coliez Studio' '  In Premiere: Window > Extensions > Coliez Studio'
 Say '  Güncellemek için: Kur.bat''ı tekrar çalıştır ya da panelde Ayarlar > "Güncelle".' '  To update: run Kur.bat again, or in the panel Settings > "Update".'
 Say "  Kurulum kaydı: $logDir\kurulum_log.txt" "  Setup log: $logDir\kurulum_log.txt"
 try { Stop-Transcript | Out-Null } catch { }

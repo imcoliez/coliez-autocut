@@ -8,7 +8,7 @@
   const https = require('https');
 
   // Wikimedia aciklayici bir tarayici kimligi ister; yoksa istekleri kisar (HTTP 429)
-  const UA = 'ColiezAutoCut/1.4 (Premiere Pro panel; https://github.com/imcoliez/coliez-autocut)';
+  const UA = 'ColiezAutoCut/1.4 (Premiere Pro panel; https://github.com/imcoliez/coliez-studio)';
   const RETRY_429 = 2, RETRY_WAIT = 1500;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const TIMEOUT = 15000, MAX_REDIRECT = 5, MIN_BYTES = 1500, MIN_W = 200, MIN_H = 40, MAX_TALL = 1.5;
