@@ -397,6 +397,29 @@
   .tlist>.trow{content-visibility:auto;contain-intrinsic-size:auto 33px}
   .tlist>.vline{content-visibility:auto;contain-intrinsic-size:auto 29px}
   #cutlist>.cr,#censlist>.cr{content-visibility:auto;contain-intrinsic-size:auto 22px}
+  /* tiklanabilir kanal ogeleri */
+  .ytgo{cursor:pointer}
+  .cs-tile.ytgo,.cs-last.ytgo{transition:border-color .15s,background .15s,transform .15s}
+  .cs-tile.ytgo:hover,.cs-last.ytgo:hover{border-color:var(--accent);background:var(--surface-2);transform:translateY(-1px)}
+  .cs-row.ytgo:hover span{color:var(--fg);text-decoration:underline}
+  .cs-row.ytgo:hover i{background:#5b8bf0}
+  .ytgo:active{transform:scale(.99)}
+  .ytgo:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  /* animasyonlar: kisa, yalnizca transform/opacity (timeline'i yormaz) */
+  @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @keyframes growx{from{transform:scaleX(0)}to{transform:none}}
+  .tabpane.on>*{animation:rise .2s ease-out backwards}
+  .tabpane.on>:nth-child(2){animation-delay:.03s}
+  .tabpane.on>:nth-child(3){animation-delay:.06s}
+  .tabpane.on>:nth-child(n+4){animation-delay:.09s}
+  details[open]>:not(summary){animation:rise .16s ease-out}
+  .tab{position:relative}
+  .tab.on::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:2px;background:var(--accent);animation:growx .2s ease-out}
+  .cs-row i{transform-origin:left;animation:growx .5s ease-out backwards}
+  button:active:not(:disabled){transform:scale(.985)}
+  .tile{transition:border-color .15s,transform .15s}
+  .tile:hover{transform:translateY(-1px)}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
 </style>
 <script src="js/boot.js"></script>
 <script defer src="js/dsp.js"></script>
@@ -416,6 +439,7 @@
 <script defer src="js/thumb.js"></script>
 <script defer src="js/studio-core.js"></script>
 <script defer src="js/studio.js"></script>
+<script defer src="js/credits.js"></script>
 <script defer src="js/chstats.js"></script>
 <script defer src="js/subpanel.js"></script>
 <script defer src="js/calls.js"></script>
@@ -423,7 +447,6 @@
 <script defer src="js/allinone.js"></script>
 <script defer src="js/cleanup.js"></script>
 <script defer src="js/diag.js"></script>
-<script defer src="js/credits.js"></script>
 </head>
 <body>
   <h1><img class="logo" src="img/logo.png" alt="">Coliez Studio <small>v2.0.0</small><select id="powermode" class="powersel" title="Nazik: PC rahat kalır, iş yavaş biter. Tam güç: iş en hızlı biter."><option value="nazik">Nazik</option><option value="tam">Tam güç</option></select><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
@@ -436,7 +459,8 @@
     <button class="tab" data-tab="cut">Kes</button>
     <button class="tab" data-tab="subs">Altyazı</button>
     <button class="tab" data-tab="shorts">Shorts · Kapak</button>
-    <button class="tab" data-tab="pub">Kanal · Yayın</button>
+    <button class="tab" data-tab="pub">Yayın</button>
+    <button class="tab" data-tab="chan">Kanal</button>
     <button class="tab" data-tab="tools">Araçlar</button>
     <button class="tab" data-tab="set">Ayarlar</button>
   </div>
@@ -466,7 +490,7 @@
       <label class="stepx"><input id="all_tlsubs" type="checkbox"><span><b>Altyazıyı videoya yerleştir</b><small>Tüm videoya; uzun videoda genelde kapalı kalır</small></span></label>
       <label class="stepx"><input id="all_shorts" type="checkbox" checked><span><b>Shorts çıkar</b><small>Shorts sekmesindeki ayarlarla</small></span></label>
       <label class="stepx"><input id="all_thumb" type="checkbox" checked><span><b>Kapak önerileri</b><small>Logo ve yazıyla 1280x720</small></span></label>
-      <label class="stepx"><input id="all_meta" type="checkbox" checked><span><b>Başlık ve açıklama</b><small>Başlık önerileri, şablonlu açıklama, bölümler ve etiketler (Kanal · Yayın sekmesindeki şablonla)</small></span></label>
+      <label class="stepx"><input id="all_meta" type="checkbox" checked><span><b>Başlık ve açıklama</b><small>Başlık önerileri, şablonlu açıklama, bölümler ve etiketler (Yayın sekmesindeki şablonla)</small></span></label>
       <label class="chk" style="margin:8px 0 2px"><input id="all_submask" type="checkbox" checked> Altyazılarda küfürleri sansürle <small>(s***** · videoda, fragmanda, Shorts'ta ve altyazı dosyasında)</small></label>
       <label class="chk" style="margin:2px 0 2px"><input id="all_review" type="checkbox"> Altyazıyı kontrol etmem için dur <small>(bilgisayar başındaysan)</small></label>
       <button id="all_go" class="go big">Hepsini yap</button>
@@ -480,7 +504,8 @@
       <button class="tile" data-go="cut"><b>Sadece kes</b><small>Analiz + kesim</small></button>
       <button class="tile" data-go="subs"><b>Altyazı · Sansür</b><small>Kontrol ekranı, sözlük, sansür</small></button>
       <button class="tile" data-go="shorts"><b>Shorts · Kapak</b><small>Viral anlar, kapak yapıcı</small></button>
-      <button class="tile" data-go="pub"><b>Kanal · Yayın</b><small>Kanal, başlık, açıklama, abone paneli</small></button>
+      <button class="tile" data-go="pub"><b>Yayın</b><small>Başlık, açıklama, bölümler, abone paneli</small></button>
+      <button class="tile" data-go="chan"><b>Kanal</b><small>Son videolar ve istatistikler</small></button>
       <button class="tile" data-go="tools"><b>Araçlar</b><small>Zoom, kamera, geçiş, efektler</small></button>
     </div>
     <div class="credit">
@@ -835,8 +860,8 @@
   </div>
 
   <!-- ===== KANAL VE YAYIN ===== -->
-  <div class="tabpane" data-pane="pub">
-    <details class="tool" open><summary>Kanalım</summary>
+  <div class="tabpane" data-pane="chan">
+    <div class="hero"><div class="herot"><b>Kanalım</b></div>
       <div class="hint">Kanal adını yaz ve Bul'a bas, listeden kendi kanalını seç. Bulunamazsa kanal ya da video linkini yapıştır. Başlık kalıbı, bölüm numarası ve abone paneli bu kanaldan gelir. Giriş gerekmez, yalnızca herkese açık bilgiler kullanılır. İnternete bağlıyken çalışır.</div>
       <div id="ch2_card" class="chcard" style="display:none"><img id="ch2_img" alt=""><div><b id="ch2_name"></b><small id="ch2_meta"></small><small id="ch2_last" class="chlast"></small></div><button id="ch2_change" class="sec tiny">Değiştir</button></div>
       <div id="ch2_form">
@@ -847,10 +872,12 @@
       <div id="ch2_stat" class="jobstat"></div>
       <div id="cs_box"></div>
       <div id="cs_stat" class="jobstat"></div>
-    </details>
+    </div>
+  </div>
 
-    <details class="tool" open><summary>Başlık ve açıklama</summary>
-      <div class="hint">Son timeline'dan başlık önerileri, açıklama, zaman damgalı bölümler ve etiketler. Başlık kalıbı ve bölüm numarası kanalının son videolarından öğrenilir (Kanalım bölümündeki kanal). İnternete bağlıyken daha iyi çalışır; internet yoksa son kaydedilen başlıklarla devam eder.</div>
+  <div class="tabpane" data-pane="pub">
+    <details id="box_1" class="tool" open><summary>Başlık ve açıklama</summary>
+      <div class="hint">Son timeline'dan başlık önerileri, açıklama, zaman damgalı bölümler ve etiketler. Başlık kalıbı ve bölüm numarası kanalının son videolarından öğrenilir (Kanal sekmesinde bağladığın kanal). İnternete bağlıyken daha iyi çalışır; internet yoksa son kaydedilen başlıklarla devam eder.</div>
       <div class="row"><label>Bölüm no</label><input id="m_episode" type="number" min="0" value="0" style="width:60px"><span class="hint">0 = otomatik</span></div>
       <details><summary>Açıklama şablonu</summary>
         <div class="hint">Kendi şablonunu yapıştır. {ACIKLAMA}, {BOLUMLER}, {ETIKETLER}, {BASLIK} yerlerine yazılır; eski usul "-" satırları da olur (ilk "-" açıklama, BÖLÜMLER altındaki bölümler, ETİKET altındaki etiketler). Sabit kısımlar (sistem, iletişim) aynen kalır.</div>
@@ -867,7 +894,7 @@
       <div class="hint">Başlıklar, açıklama, bölümler ve etiketler ayrı metin dosyaları olarak videonun klasörüne de kaydedilir.</div>
     </details>
 
-    <details class="tool"><summary>Abone paneli</summary>
+    <details id="box_2" class="tool"><summary>Abone paneli</summary>
       <div class="hint">Videoda abone, beğeni ya da yorum istediğin her yeri bulur; panel tam o anda alttan çıkar ve ne istediysen ona tıklar. Ad ve resim bağlı kanalından gelir, istersen değiştir.</div>
       <div class="row"><label>Ad</label><input id="s_name" type="text" placeholder="Kanal adı"></div>
       <div class="row"><label>Resim</label><input id="s_avatar" type="text" placeholder="Profil resmi dosyası"></div>

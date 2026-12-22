@@ -17,7 +17,7 @@
     const spots = C.panelSpots(C.groupCalls(found), { taken: info.at, end: info.end, plan: window.ACSUBPANEL.plan });
     if (!spots.length) return T('Çağrıların hepsinde panel zaten var.');
     // kanal bagli degilse is hata sayilmaz: ne yapilacagi soylenir
-    if (!st.subSettings().name) return T('Çağrı bulundu ama kanal adı yok: Kanal · Yayın sekmesinden kanalını bağla.');
+    if (!st.subSettings().name) return T('Çağrı bulundu ama kanal adı yok: Kanal sekmesinden kanalını bağla.');
     for (const s of spots) {
       if (A.isCancelled()) throw new Error(T('İptal edildi.'));
       $('info').textContent = T('Abone paneli hazırlanıyor');

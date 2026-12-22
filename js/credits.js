@@ -8,8 +8,23 @@
     'https://instagram.com/imcoliez'
   ];
 
+  // Kanal sekmesi: adres disaridan alinmaz, yalnizca bicimi dogrulanmis kimlikten kurulur
+  const VIDEO_ID = /^[\w-]{11}$/, CHANNEL_ID = /^UC[\w-]{22}$/;
+  function youtubeUrl(kind, id) {
+    if (kind === 'video' || kind === 'shorts') return VIDEO_ID.test(id) ? 'https://www.youtube.com/' + (kind === 'video' ? 'watch?v=' : 'shorts/') + id : '';
+    if (!CHANNEL_ID.test(id)) return '';
+    const base = 'https://www.youtube.com/channel/' + id;
+    if (kind === 'videos') return base + '/videos';
+    return kind === 'channel' ? base : '';
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { youtubeUrl };
+  if (typeof document === 'undefined') return;   // test
+  window.ACLINK = { youtube: (kind, id) => { const u = youtubeUrl(kind, id); if (u) launch(u); } };
+
   function openExternal(url) {
-    if (ALLOWED.indexOf(url) < 0) return;
+    if (ALLOWED.indexOf(url) >= 0) launch(url);
+  }
+  function launch(url) {
     try {
       if (window.cep && window.cep.util && window.cep.util.openURLInDefaultBrowser) {
         window.cep.util.openURLInDefaultBrowser(url);

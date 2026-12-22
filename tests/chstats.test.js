@@ -17,7 +17,7 @@ test('summary leaves the newest video out of its own average', () => {
   const s = C.summary({ uzun: [v(0, 500), v(1, 100), v(2, 200), v(3, 300), v(4, null)], shorts: [] }, NOW, (t) => t.split(' ')[0]);
   assert.deepEqual([s.last.id, s.avgLong, s.month, s.lastShort], ['v0', 200, 3, null]);
   assert.deepEqual(s.top.map((x) => x.izlenme), [500, 300, 200, 100]);
-  assert.deepEqual(s.games, [{ game: 'PUBG', n: 2, avg: 350 }, { game: 'GTA', n: 2, avg: 200 }]);
+  assert.deepEqual(s.games, [{ game: 'PUBG', n: 2, avg: 350, best: 'v0' }, { game: 'GTA', n: 2, avg: 200, best: 'v3' }]);
 });
 
 test('an empty channel does not break the screen', () => {

@@ -22,7 +22,7 @@ Python araçları ilerlemeyi satır satır `PROGRESS {json}` biçiminde yazar. `
 
 ```
 CSXS/manifest.xml        Eklenti bildirimi (sürüm burada, Premiere uyumluluk aralığı burada)
-index.html               Panel arayüzü (sekmeler: Ana, Kes, Altyazı, Shorts · Kapak, Kanal · Yayın, Araçlar, Ayarlar)
+index.html               Panel arayüzü (sekmeler: Ana, Kes, Altyazı, Shorts · Kapak, Yayın, Kanal, Araçlar, Ayarlar)
 js/
   boot.js                Açılış koruması: küçük ve bağımsız kalmalı (panel bozulursa kendini toparlar)
   main.js                Ana panel mantığı, const VERSION

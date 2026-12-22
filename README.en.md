@@ -92,14 +92,14 @@ Finds the places where you ask viewers to subscribe, like or comment. At that ex
 
 ### Publishing details
 
-<img src="docs/img/panel-pub.png" width="270" align="right" alt="Channel and Publish tab">
+<img src="docs/img/panel-chan.png" width="270" align="right" alt="Channel tab">
 
 - **Titles** that follow your channel's own style and episode numbers.
 - **Description** from your own template. Only the changing parts are filled in, ending with a question about the video and a request to like and subscribe.
 - **Chapters** with timestamps, about one every minute.
 - **Tags** made from the game's common names and things that really happen in the video.
 - Everything is also saved as separate text files in the video's folder.
-- **Channel statistics:** subscribers, total views, your latest video and Short, the last 10 videos, your most viewed videos and average views by game on one screen.
+- **Channel statistics:** subscribers, total views, your latest video and Short, the last 10 videos, your most viewed videos and average views by game on one screen. Click any of them to open it on YouTube.
 
 Type your channel's name and pick it from the list, or paste a channel or video link. There is no sign-in; only public information is read.
 

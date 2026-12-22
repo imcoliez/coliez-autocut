@@ -19,8 +19,8 @@
   // Oyun basina ortalama izlenme; gameOf: basliktan oyun adi ('' = bilinmiyor)
   function byGame(list, gameOf) {
     const m = new Map();
-    views(list).forEach((v) => { const g = gameOf(v.baslik); if (g) m.set(g, (m.get(g) || []).concat(v.izlenme)); });
-    return [...m].filter((x) => x[1].length >= GAME_MIN).map(([game, l]) => ({ game, n: l.length, avg: avg(l) }))
+    views(list).forEach((v) => { const g = gameOf(v.baslik); if (g) m.set(g, (m.get(g) || []).concat(v)); });
+    return [...m].filter((x) => x[1].length >= GAME_MIN).map(([game, l]) => ({ game, n: l.length, avg: avg(l.map((v) => v.izlenme)), best: l.reduce((a, v) => (v.izlenme > a.izlenme ? v : a)).id }))
       .sort((a, b) => b.avg - a.avg).slice(0, GAMES);
   }
   function summary(d, now, gameOf) {
@@ -58,6 +58,16 @@
     if (d < 30) return `${d} ${T('gün önce')}`;
     return d < 365 ? `${Math.floor(d / 30)} ${T('ay önce')}` : `${Math.floor(d / 365)} ${T('yıl önce')}`;
   }
+  // Ogeyi tiklanabilir yapar (fare + klavye); adresi credits.js kurar ve dogrular
+  function link(node, kind, id) {
+    if (!id || !window.ACLINK) return node;
+    const go = () => window.ACLINK.youtube(kind, id);
+    node.classList.add('ytgo'); node.title = T("YouTube'da aç");
+    node.setAttribute('role', 'link'); node.tabIndex = 0;
+    node.onclick = go;
+    node.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    return node;
+  }
   function tile(label, value, sub) {
     const b = el('div', 'cs-tile');
     b.appendChild(el('b', '', value)); b.appendChild(el('span', '', label));
@@ -80,33 +90,40 @@
     b.appendChild(el('h4', '', title));
     rows.forEach((r) => {
       const row = el('div', 'cs-row'), name = el('span', '', r.name), bar = el('i');
-      name.title = r.name;
       bar.style.width = Math.max(1, Math.round(((r.n || 0) / max) * 100)) + '%';
       const line = el('div'); line.appendChild(bar);
       row.appendChild(name); row.appendChild(el('b', '', num(r.n))); row.appendChild(line);
+      if (r.go) link(row, ...r.go);
+      row.title = r.name;
       b.appendChild(row);
     });
     return b;
   }
 
+  const videoRow = (v) => ({ name: v.baslik, n: v.izlenme, go: ['video', v.id] });
+  function linkCard(id) {
+    ['ch2_img', 'ch2_name'].forEach((x) => link($(x), 'channel', id));
+  }
+
   function show() {
     const box = $('cs_box'), d = st.channelInfo() ? read() : null, c = st.channelInfo();
     box.textContent = '';
+    if (c && c.id) linkCard(c.id);
     // baska kanala gecildiyse eski kanalin sayilari gosterilmez
     if (!d || (c.id && d.id && c.id !== d.id)) return;
     const s = summary(d, Date.now() / 1000, gameOf), g = s.growth;
     const span = g && g.days ? (n) => (n == null ? '' : `${sign(n)} · ${T('son')} ${g.days} ${T('gün')}`) : () => '';
     const tiles = el('div', 'cs-tiles');
-    tiles.appendChild(tile(T('Abone'), num(d.abone), g && span(g.subs)));
-    tiles.appendChild(tile(T('Toplam izlenme'), num(d.izlenme), g && span(g.views)));
-    tiles.appendChild(tile(T('Yüklenen video'), num(d.video), d.katilim ? `${T('Kanal açılışı')}: ${d.katilim.split('-').reverse().join('.')}` : ''));
-    tiles.appendChild(tile(T('Son 30 günde uzun video'), num(s.month)));
+    tiles.appendChild(link(tile(T('Abone'), num(d.abone), g && span(g.subs)), 'channel', d.id));
+    tiles.appendChild(link(tile(T('Toplam izlenme'), num(d.izlenme), g && span(g.views)), 'channel', d.id));
+    tiles.appendChild(link(tile(T('Yüklenen video'), num(d.video), d.katilim ? `${T('Kanal açılışı')}: ${d.katilim.split('-').reverse().join('.')}` : ''), 'videos', d.id));
+    tiles.appendChild(link(tile(T('Son 30 günde uzun video'), num(s.month)), 'videos', d.id));
     box.appendChild(tiles);
-    if (s.last) box.appendChild(lastCard(T('Son video'), s.last, d.resim && d.resim.uzun, s.avgLong));
-    if (s.lastShort) box.appendChild(lastCard(T('Son Shorts'), s.lastShort, d.resim && d.resim.shorts, s.avgShort));
-    if (s.recent.length) box.appendChild(bars(T('Son 10 uzun video'), s.recent.map((v) => ({ name: v.baslik, n: v.izlenme }))));
-    if (s.top.length) box.appendChild(bars(T('En çok izlenenler'), s.top.map((v) => ({ name: v.baslik, n: v.izlenme }))));
-    if (s.games.length > 1) box.appendChild(bars(T('Oyunlara göre ortalama izlenme'), s.games.map((x) => ({ name: `${x.game} (${x.n})`, n: x.avg }))));
+    if (s.last) box.appendChild(link(lastCard(T('Son video'), s.last, d.resim && d.resim.uzun, s.avgLong), 'video', s.last.id));
+    if (s.lastShort) box.appendChild(link(lastCard(T('Son Shorts'), s.lastShort, d.resim && d.resim.shorts, s.avgShort), 'shorts', s.lastShort.id));
+    if (s.recent.length) box.appendChild(bars(T('Son 10 uzun video'), s.recent.map(videoRow)));
+    if (s.top.length) box.appendChild(bars(T('En çok izlenenler'), s.top.map(videoRow)));
+    if (s.games.length > 1) box.appendChild(bars(T('Oyunlara göre ortalama izlenme'), s.games.map((x) => ({ name: `${x.game} (${x.n})`, n: x.avg, go: ['video', x.best] }))));
     const f = el('div', 'cs-foot'), b = el('button', 'sec tiny', T('Yenile'));
     b.onclick = () => refresh(true);
     f.appendChild(el('small', '', `${T('Son güncelleme')}: ${new Date(d.t * 1000).toLocaleString(en() ? 'en-GB' : 'tr-TR', { dateStyle: 'short', timeStyle: 'short' })}`));

@@ -164,7 +164,7 @@ Videoda "abone olun", "beğenin" ya da "yorumlara yazın" dediğin yerleri bulur
 
 ### Yayın bilgileri
 
-<img src="docs/img/panel-pub.png" width="270" align="right" alt="Kanal ve Yayın sekmesi">
+<img src="docs/img/panel-pub.png" width="270" align="right" alt="Yayın sekmesi">
 
 YouTube'a yüklerken yazman gerekenleri hazırlar.
 
@@ -174,7 +174,13 @@ YouTube'a yüklerken yazman gerekenleri hazırlar.
 - **Etiketler:** oyunun aranan adları ve yalnızca videoda gerçekten geçen olaylar.
 - Hepsi videonun klasörüne ayrı metin dosyaları olarak da kaydedilir.
 
-**Kanal istatistikleri:** kanalını bağlayınca abone, toplam izlenme ve video sayın, son videon ve son Shorts'unun durumu, son 10 videonun izlenmesi, en çok izlenenler ve hangi oyunun daha çok izlendiği tek ekranda görünür. Kullandıkça son günlerdeki artış da eklenir.
+<br clear="both">
+
+### Kanal ekranı
+
+<img src="docs/img/panel-chan.png" width="270" align="right" alt="Kanal sekmesi">
+
+Kanalını bağlayınca abone, toplam izlenme ve video sayın, son videon ve son Shorts'unun durumu, son 10 videonun izlenmesi, en çok izlenenler ve hangi oyunun daha çok izlendiği tek ekranda görünür. Kullandıkça son günlerdeki artış da eklenir. Videolara ve kutulara tıklayınca YouTube'da açılır.
 
 Kanalını bağlamak için adını yazıp listeden seçmen ya da kanalının ya da kendi videolarından birinin bağlantısını yapıştırman yeterli. Bilgiler kendiliğinden yenilenir. Giriş yapılmaz, yalnızca herkese açık bilgi okunur.
 
