@@ -1,4 +1,4 @@
-﻿# Coliez AutoCut - eklentinin kendisini GitHub'daki son sürüme günceller / geri alır
+﻿# Coliez Studio - eklentinin kendisini GitHub'daki son sürüme günceller / geri alır
 #
 #   (parametresiz)  yeni sürüm varsa indirir, eskisini yedekler, yenisini kurar
 #   -CheckOnly      sadece "LATEST <sürüm>" yazar
@@ -92,7 +92,7 @@ if ($Rollback) {
   if (-not $okDir) {
     Say '⚠ Geri dönülecek önceki sürüm yok.' '⚠ There is no previous version to go back to.'; exit 1
   }
-  Say "• Coliez AutoCut $cur → $pv (önceki sürüme dönülüyor)..." "• Coliez AutoCut $cur → $pv (going back to the previous version)..."
+  Say "• Coliez Studio $cur → $pv (önceki sürüme dönülüyor)..." "• Coliez Studio $cur → $pv (going back to the previous version)..."
   if (-not (Copy-Tree $pdir $ExtDir @())) { Say '⚠ Geri dönüş kopyalanamadı.' '⚠ Could not copy the previous version back.'; exit 1 }
   if ($cur -and $cur -ne $pv) { Set-Bad $cur }
   Remove-Item (Join-Path $RT 'ext.prev.txt') -Force -ErrorAction SilentlyContinue
@@ -100,7 +100,7 @@ if ($Rollback) {
   exit 0
 }
 
-Say '• Coliez AutoCut güncellemesi kontrol ediliyor...' '• Checking for a Coliez AutoCut update...'
+Say '• Coliez Studio güncellemesi kontrol ediliyor...' '• Checking for a Coliez Studio update...'
 $tmp = Join-Path $RT 'ext-tmp'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 function Done([int]$Code) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; exit $Code }
@@ -184,7 +184,7 @@ try {
   Get-ChildItem (Join-Path $RT 'ext-backup') -Directory | Where-Object { $_.FullName -ne $bak } | ForEach-Object {
     Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
   }
-  Say "  ✔ Coliez AutoCut $cur → $nv" "  ✔ Coliez AutoCut $cur → $nv"
+  Say "  ✔ Coliez Studio $cur → $nv" "  ✔ Coliez Studio $cur → $nv"
   Write-Host "EXTUPDATED $cur $nv"
   exit 0
 } catch {

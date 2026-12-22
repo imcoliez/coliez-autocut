@@ -1,4 +1,4 @@
-﻿# Coliez AutoCut - tek tıkla kurulum (Kur.bat bunu çalıştırır)
+﻿# Coliez Studio - tek tıkla kurulum (Kur.bat bunu çalıştırır)
 # 1) Eklentiyi Premiere'nin eklenti klasörüne kopyalar
 # 2) setup-runtime.ps1 ile Python + faster-whisper + modeller + ffmpeg'in en güncelini kurar
 # Tekrar çalıştırmak = güncelleme. Yönetici izni gerekmez.

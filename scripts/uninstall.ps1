@@ -1,9 +1,9 @@
-﻿# Coliez AutoCut - kaldırma: Premiere eklenti iznini (PlayerDebugMode) kurulumdan önceki hâline döndürür.
+﻿# Coliez Studio - kaldırma: Premiere eklenti iznini (PlayerDebugMode) kurulumdan önceki hâline döndürür.
 #
 #   (parametresiz)  yalnızca kayıt defteri ayarını geri alır (runtime\cep_debug.json'daki eski değerlere)
 #   -RemoveFiles    ayrıca eklenti klasörünü, çalışma ortamını (%LOCALAPPDATA%\ColiezAutoCut) ve ASCII model klasörünü siler
 #
-# Kullanıcının kendi videolarına, Masaüstü\Coliez AutoCut çıktılarına ve Belgeler\ColiezAutoCut kaydına dokunulmaz.
+# Kullanıcının kendi videolarına, Masaüstü\Coliez Studio çıktılarına ve Belgeler\ColiezAutoCut kaydına dokunulmaz.
 param(
   [string]$Lang = '',
   [switch]$Panel,
@@ -46,6 +46,6 @@ if ($RemoveFiles) {
   if ((Test-Path (Join-Path $ext 'CSXS\manifest.xml')) -and -not (Test-Path (Join-Path $ext '.git'))) {
     Remove-Item -LiteralPath $ext -Recurse -Force -ErrorAction SilentlyContinue
   }
-  Say '✔ Coliez AutoCut dosyaları silindi.' '✔ Coliez AutoCut files removed.'
+  Say '✔ Coliez Studio dosyaları silindi.' '✔ Coliez Studio files removed.'
 }
 Write-Host 'UNINSTALLED'

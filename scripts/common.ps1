@@ -1,4 +1,4 @@
-﻿# Coliez AutoCut - kurulum betiklerinin ortak yardimcilari (setup-runtime.ps1 ve update-extension.ps1 nokta ile yukler).
+﻿# Coliez Studio - kurulum betiklerinin ortak yardimcilari (setup-runtime.ps1 ve update-extension.ps1 nokta ile yukler).
 # Cagiran betikte $Lang ve $Panel parametreleri tanimli olmali.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

@@ -1,4 +1,4 @@
-﻿# Coliez AutoCut - çalışma ortamı kurulumu / güncellemesi (Windows, PowerShell 5.1+)
+﻿# Coliez Studio - çalışma ortamı kurulumu / güncellemesi (Windows, PowerShell 5.1+)
 #
 #   -Mode update : her şeyi en güncele çeker (Kur.bat ve paneldeki "Bileşenleri güncelle")
 #   -Mode ensure : sadece eksik olanı kurar (paneldeki "Motoru kontrol et / kur")
