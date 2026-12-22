@@ -687,26 +687,46 @@
     const F = (sec) => Math.round(sec * fps);
     const tcXml = `<timecode>${rate}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>`;
     let nid = 0;
-    const vTracks = [], aTracks = [];
     let totalEnd = 0;
 
+    // Tum parcalar (butun dosyalar) tStart sirasiyla AYNI kanallara (lane) dizilir: zoom, karartma, fragman V1'de
+    // calistigi icin her dosya ayri V track'e konmaz. Ikinci kanal yalnizca gercekten ust uste binen parcalar icin.
+    const all = [], dup = new Set();
     o.media.forEach((m, mi) => {
-      const items = m.pieces.map((p) => {
-        const startF = F(p.tStart), endF = F(p.tStart + (p.mEnd - p.mStart));
-        const inF = F(p.mStart);
-        return { startF, endF, inF, outF: inF + (endF - startF) };
-      }).filter((it) => it.endF > it.startF);
-      { let prevEnd = 0; for (let i = 0; i < items.length;) { if (items[i].startF < prevEnd) items.splice(i, 1); else { prevEnd = items[i].endF; i++; } } }
-      if (!items.length) return;
-      totalEnd = Math.max(totalEnd, items[items.length - 1].endF);
-      const vt = m.hasVideo ? { items: items.map((it) => Object.assign({ id: ++nid }, it)), mi, kind: 'video' } : null;
-      const ats = [];
-      for (let ch = 1; ch <= (m.channels || 0); ch++) ats.push({ items: items.map((it) => Object.assign({ id: ++nid }, it)), mi, kind: 'audio', ch });
-      if (vt) { vt.trackIndex = vTracks.length + 1; vTracks.push(vt); }
-      ats.forEach((t) => { t.trackIndex = aTracks.length + 1; aTracks.push(t); });
-      vt && (vt.group = [vt, ...ats]);
-      ats.forEach((t) => { t.group = [vt, ...ats].filter(Boolean); });
+      for (const p of m.pieces) {
+        const startF = F(p.tStart), endF = F(p.tStart + (p.mEnd - p.mStart)), inF = F(p.mStart);
+        if (endF <= startF) continue;
+        const k = mi + ':' + startF + ':' + inF;
+        if (dup.has(k)) continue; // ayni parca iki kez (video+ses kopyasi)
+        dup.add(k);
+        all.push({ mi, startF, endF, inF, outF: inF + (endF - startF) });
+      }
     });
+    all.sort((a, b) => a.startF - b.startF || a.mi - b.mi);
+    const laneEnd = [];
+    for (const it of all) {
+      let L = laneEnd.findIndex((e) => e <= it.startF);
+      if (L < 0) { L = laneEnd.length; laneEnd.push(0); }
+      laneEnd[L] = it.endF;
+      it.lane = L;
+      totalEnd = Math.max(totalEnd, it.endF);
+    }
+    // kanal basina: bir video track'i (o kanalda videolu dosya varsa) + kanaldaki en cok ses kanali kadar ses track'i
+    const vTracks = [], aTracks = [], laneV = [], laneA = [];
+    for (let L = 0; L < laneEnd.length; L++) {
+      const its = all.filter((it) => it.lane === L);
+      if (its.some((it) => o.media[it.mi].hasVideo)) { laneV[L] = { items: [], kind: 'video', trackIndex: vTracks.length + 1 }; vTracks.push(laneV[L]); }
+      const nch = Math.min(16, Math.max(0, ...its.map((it) => o.media[it.mi].channels || 0)));
+      laneA[L] = [];
+      for (let ch = 1; ch <= nch; ch++) { const t = { items: [], kind: 'audio', ch, trackIndex: aTracks.length + 1 }; laneA[L].push(t); aTracks.push(t); }
+      for (const it of its) {
+        const m = o.media[it.mi], group = [];
+        if (m.hasVideo && laneV[L]) group.push(laneV[L]);
+        for (let ch = 1; ch <= Math.min(m.channels || 0, nch); ch++) group.push(laneA[L][ch - 1]);
+        const entries = group.map((t) => { const e = Object.assign({ id: ++nid, t }, it); e.idx = t.items.length; t.items.push(e); return e; });
+        for (const e of entries) e.group = entries;
+      }
+    }
 
     const fileDone = new Set();
     const fileXml = (m, mi) => {
@@ -721,16 +741,16 @@
       return `<file id="${fid}"><name>${xesc(m.name)}</name><pathurl>${xesc(fileUrl(m.path))}</pathurl>${rate}<duration>${durF}</duration>${tcXml}<media>${vid}${aud}</media></file>`;
     };
 
-    const clipXml = (t, it, idx) => {
-      const m = o.media[t.mi];
+    const clipXml = (t, it) => {
+      const m = o.media[it.mi];
       const durF = Math.max(1, F(m.duration));
-      const links = t.group.map((g) =>
-        `<link><linkclipref>clipitem-${g.items[idx].id}</linkclipref><mediatype>${g.kind}</mediatype><trackindex>${g.trackIndex}</trackindex><clipindex>${idx + 1}</clipindex>${g.kind === 'audio' ? `<groupindex>1</groupindex>` : ''}</link>`).join('');
+      const links = it.group.map((g) =>
+        `<link><linkclipref>clipitem-${g.id}</linkclipref><mediatype>${g.t.kind}</mediatype><trackindex>${g.t.trackIndex}</trackindex><clipindex>${g.idx + 1}</clipindex>${g.t.kind === 'audio' ? `<groupindex>1</groupindex>` : ''}</link>`).join('');
       const src = t.kind === 'audio' ? `<sourcetrack><mediatype>audio</mediatype><trackindex>${t.ch}</trackindex></sourcetrack>` : '';
-      return `<clipitem id="clipitem-${it.id}"><masterclipid>masterclip-${t.mi + 1}</masterclipid><name>${xesc(m.name)}</name><enabled>TRUE</enabled><duration>${durF}</duration>${rate}<start>${it.startF}</start><end>${it.endF}</end><in>${it.inF}</in><out>${it.outF}</out>${fileXml(m, t.mi)}${src}${links}</clipitem>`;
+      return `<clipitem id="clipitem-${it.id}"><masterclipid>masterclip-${it.mi + 1}</masterclipid><name>${xesc(m.name)}</name><enabled>TRUE</enabled><duration>${durF}</duration>${rate}<start>${it.startF}</start><end>${it.endF}</end><in>${it.inF}</in><out>${it.outF}</out>${fileXml(m, it.mi)}${src}${links}</clipitem>`;
     };
 
-    const trackXml = (t, attrs) => `<track${attrs || ''}>${t.items.map((it, idx) => clipXml(t, it, idx)).join('')}</track>`;
+    const trackXml = (t, attrs) => `<track${attrs || ''}>${t.items.map((it) => clipXml(t, it)).join('')}</track>`;
     const vXml = vTracks.map((t) => trackXml(t)).join('');
     const aXml = aTracks.map((t) => trackXml(t, ' currentExplodedTrackIndex="0" totalExplodedTrackCount="1" premiereTrackType="Mono"')).join('');
     const vfmt = `<format><samplecharacteristics>${rate}<width>${o.width}</width><height>${o.height}</height><anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></format>`;

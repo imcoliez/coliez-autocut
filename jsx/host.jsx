@@ -34,7 +34,66 @@ function tcFormatFor(fps) {
   if (nf === 48) return 113;
   if (nf === 50) return 105;
   if (nf === 60) return ntsc ? 107 : 108;
+  if (nf > 60) return ntsc ? 107 : 108; // 120/144/240 fps: Premiere'de ayri zaman kodu bicimi yok, en ince olan
   return ntsc ? 103 : 104;
+}
+
+// 60 fps ustu sequence'lerde QE razor'un zaman kodunu hangi kare tabaniyla okudugu surume gore degisebilir:
+// sirayla sequence fps'i, 60 ve 30 denenir, kesimin gercekten dustugu (klip o noktada bolundu) taban oturum boyunca saklanir.
+var RZ_BASE = 0;
+function razorBases(fps) {
+  if (Math.round(fps) <= 60) return [fps];
+  var c = [fps, 60, 30], out = [], i;
+  if (RZ_BASE) out.push(RZ_BASE);
+  for (i = 0; i < c.length; i++) { if (c[i] !== RZ_BASE) out.push(c[i]); }
+  return out;
+}
+// Kesim istatistigi (applyChunk basinda sifirlanir, panele doner): kullanilan taban, yanlis yere dusen kesim, son hata
+var RZ_STAT = { base: 0, miss: 0, err: "" };
+// pt'yi iceren klibin [start, end] araligi (yoksa null)
+function clipSpan(track, pt) {
+  var clips = track.clips, idx = lowerBound(clips, pt);
+  if (idx === 0) return null;
+  var c = clips[idx - 1];
+  return (c.end.seconds > pt) ? [c.start.seconds, c.end.seconds] : null;
+}
+// span icinde razor'dan sonra olusan, pt'ye en yakin klip kenari (yoksa -1)
+function landedAt(track, span, pt) {
+  var clips = track.clips, j, best = -1, e;
+  for (j = Math.max(0, lowerBound(clips, span[0]) - 1); j < clips.numItems; j++) {
+    var c = clips[j];
+    if (c.start.seconds >= span[1]) break;
+    e = c.start.seconds;
+    if (e > span[0] + 1e-6 && e < span[1] - 1e-6 && (best < 0 || Math.abs(e - pt) < Math.abs(best - pt))) best = e;
+  }
+  return best;
+}
+// Razor uygular ve kesimin gercekten nereye dustugunu dogrular. Sequence fps'inde 1 kareden fazla kayan taban
+// reddedilir (o kesim sayilir, sonraki taban denenir). Donus: kullanilan kare tabani (basarisizsa 0)
+function razorAt(qtrack, track, pt, fps, rc) {
+  var bases = razorBases(fps), b, base, span, land;
+  for (b = 0; b < bases.length; b++) {
+    base = bases[b];
+    span = clipSpan(track, pt);
+    try { qtrack.razor(tc(pt, base, base === fps ? rc.df : false)); }
+    catch (e1) { RZ_STAT.err = String(e1); }
+    if (!needsRazor(track, pt, 0.25 / fps)) {
+      if (bases.length > 1) RZ_BASE = base;
+      RZ_STAT.base = base;
+      return base;
+    }
+    if (span) {
+      land = landedAt(track, span, pt);
+      if (land >= 0 && Math.abs(land - pt) <= 1 / fps) {
+        if (bases.length > 1) RZ_BASE = base;
+        RZ_STAT.base = base;
+        return base;
+      }
+      if (land >= 0) RZ_STAT.miss++; // kesim baska yere dustu (zararsiz ek bolme): bu taban reddedilir
+    }
+    if (RZ_BASE === base) RZ_BASE = 0;
+  }
+  return 0;
 }
 function razorCtx(seq, fps) {
   var ctx = { df: false, restore: function () {} };
@@ -78,23 +137,28 @@ function getClipsPage(mode, ti, off, n) {
       if (total === 0) return '{"error":"A' + (ti + 1) + ' track bos."}';
     }
     var fps = 254016000000 / Number(seq.timebase);
-    var end = Math.min(total, off + n), items = [], skipped = 0, pc = {}, i;
+    var end = Math.min(total, off + n), items = [], skipped = 0, pc = {}, i, skNest = 0, skSpeed = 0, skNone = 0;
     for (i = off; i < end; i++) {
-      var c = list[i], mp = "", pid = "";
+      var c = list[i], mp = "", pid = "", nest = false;
       try {
         if (c.projectItem) {
           pid = String(c.projectItem.nodeId);
-          if (pc[pid] === undefined) pc[pid] = c.projectItem.getMediaPath();
+          if (pc[pid] === undefined) {
+            var isSeq = false;
+            try { isSeq = c.projectItem.isSequence(); } catch (eS) {}
+            pc[pid] = isSeq ? "\u0001" : c.projectItem.getMediaPath();
+          }
           mp = pc[pid];
         }
       } catch (e0) {}
-      if (!mp) { skipped++; continue; }
+      if (mp === "\u0001") { mp = ""; nest = true; }
+      if (!mp) { skipped++; if (nest) skNest++; else skNone++; continue; }
       var st = c.start.seconds, en = c.end.seconds, ip = c.inPoint.seconds, op = c.outPoint.seconds;
-      if (Math.abs((en - st) - (op - ip)) > 2 / fps) { skipped++; continue; } // hizi degistirilmis klip
+      if (Math.abs((en - st) - (op - ip)) > 2 / fps) { skipped++; skSpeed++; continue; } // hizi degistirilmis klip
       items.push('{"media":"' + esc(mp) + '","start":' + st + ',"end":' + en + ',"inPoint":' + ip + ',"outPoint":' + op + '}');
     }
     return '{"seqId":"' + esc(seq.sequenceID) + '","fps":' + fps + ',"total":' + total + ',"skipped":' + skipped +
-      ',"clips":[' + items.join(",") + ']}';
+      ',"skip":{"nested":' + skNest + ',"speed":' + skSpeed + ',"nomedia":' + skNone + '},"clips":[' + items.join(",") + ']}';
   } catch (e) {
     return '{"error":"' + esc(e.toString()) + '"}';
   }
@@ -110,6 +174,68 @@ function getSeqFormat() {
     try { h = Number(seq.frameSizeVertical) || 1080; } catch (e2) {}
     try { ar = Number(seq.audioSampleRate) || 48000; } catch (e3) {}
     return '{"name":"' + esc(seq.name) + '","w":' + w + ',"h":' + h + ',"audioRate":' + ar + '}';
+  } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
+}
+
+// Hizli mod (XML ile yeni sequence) yalnizca analiz edilen medyanin parcalarini tasir. Sequence'te baska icerik varsa
+// (V2+/A2+ klipleri, ayri mikrofon/video dosyalari, ayar katmani / yazi gibi medyasiz klipler, altyazi, hizi degistirilmis
+// ya da ic ice klipler) hizli mod bunlari sessizce dusururdu. Donus JSON: {reasons:{...}, lockedClips:n}
+function seqComplexity() {
+  try {
+    var seq = app.project.activeSequence;
+    if (!seq) return '{"error":"Aktif sequence yok."}';
+    var fps = 254016000000 / Number(seq.timebase), r = { upper: 0, files: 0, nomedia: 0, captions: 0, speed: 0, nested: 0 };
+    var vMedia = {}, aMedia = {}, base = {}, lockedClips = 0, pass, t, j, nv = 0, na = 0, fileNames = {}, nNames = 0;
+    var mediaKey = function (c) {
+      var mp = "";
+      try {
+        if (c.projectItem) {
+          try { if (c.projectItem.isSequence()) return "\u0001"; } catch (eS) {}
+          mp = String(c.projectItem.getMediaPath() || "");
+        }
+      } catch (e0) {}
+      return mp ? mp.replace(/\\/g, "/").toLowerCase() : "";
+    };
+    var addName = function (k) {
+      if (fileNames[k] || nNames >= 8) return;
+      fileNames[k] = 1; nNames++;
+    };
+    // V1/A1'deki medya: ayni dosyanin A2+ ses akislari (OBS cok kanalli mp4) "ust track" sayilmaz
+    for (pass = 0; pass < 2; pass++) {
+      var tr0 = pass === 0 ? seq.videoTracks : seq.audioTracks;
+      if (tr0.numTracks < 1) continue;
+      for (j = 0; j < tr0[0].clips.numItems; j++) { var k0 = mediaKey(tr0[0].clips[j]); if (k0) base[k0] = 1; }
+    }
+    for (pass = 0; pass < 2; pass++) {
+      var tracks = pass === 0 ? seq.videoTracks : seq.audioTracks, seen = pass === 0 ? vMedia : aMedia;
+      for (t = 0; t < tracks.numTracks; t++) {
+        var cl = tracks[t].clips, n = cl.numItems;
+        if (!n) continue;
+        if (isLocked(tracks[t])) lockedClips += n;
+        for (j = 0; j < n; j++) {
+          var c = cl[j], k = mediaKey(c);
+          if (k === "\u0001") { r.nested++; continue; }
+          if (!k) { r.nomedia++; continue; }
+          if (t > 0 && !base[k]) { r.upper++; addName(k); }
+          if (!seen[k]) { seen[k] = 1; if (pass === 0) nv++; else na++; }
+          try {
+            var sp = 1;
+            try { sp = Number(c.getSpeed()); } catch (eSp) { sp = 1; }
+            var d = (c.end.seconds - c.start.seconds) - (c.outPoint.seconds - c.inPoint.seconds);
+            if (Math.abs(sp - 1) > 0.001 || Math.abs(d) > 2 / fps) r.speed++;
+          } catch (e1) {}
+        }
+      }
+    }
+    // ayri mikrofon / video dosyasi, ya da ayni track'teki fotograf / muzik: sesi olan dosya ile goruntusu olan dosya ayni degil
+    var key;
+    for (key in aMedia) { if (aMedia.hasOwnProperty(key) && nv && !vMedia[key]) { r.files++; addName(key); } }
+    for (key in vMedia) { if (vMedia.hasOwnProperty(key) && na && !aMedia[key]) { r.files++; addName(key); } }
+    try { if (seq.captionTracks && seq.captionTracks.numTracks > 0) r.captions = seq.captionTracks.numTracks; } catch (eC) {}
+    var parts = [], names = [];
+    for (key in r) { if (r.hasOwnProperty(key)) parts.push('"' + key + '":' + r[key]); }
+    for (key in fileNames) { if (fileNames.hasOwnProperty(key)) names.push('"' + esc(key.replace(/^.*\//, "")) + '"'); }
+    return '{"reasons":{' + parts.join(",") + '},"lockedClips":' + lockedClips + ',"names":[' + names.join(",") + ']}';
   } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
 }
 
@@ -132,6 +258,8 @@ function backupSequence(seqId) {
     // clone sonrasi aktif sequence degistiyse orijinale don
     var cur = app.project.activeSequence;
     if (!cur || cur.sequenceID !== seqId) { app.project.openSequence(seqId); }
+    cur = app.project.activeSequence;
+    if (!cur || cur.sequenceID !== seqId) return "ERR|Yedekten sonra asil sequence'e donulemedi; islem durduruldu.";
     return "OK";
   } catch (e) { return "ERR|" + e.toString(); }
 }
@@ -181,29 +309,35 @@ function applyChunk(plan) {
     var fps = plan.fps, cuts = plan.cuts, eps = 0.25 / fps, tol = 1 / fps;
     var vt = seq.videoTracks, at = seq.audioTracks;
     var ripple = (plan.ripple !== false);
-    var i, t, p, k, locked = 0, removed = 0;
+    var i, t, p, k, locked = 0, removed = 0, rzFail = 0, offBase = false;
+    RZ_STAT = { base: 0, miss: 0, err: "" };
     var rc = razorCtx(seq, fps);
 
     for (t = 0; t < vt.numTracks; t++) { if (isLocked(vt[t])) locked++; }
     for (t = 0; t < at.numTracks; t++) { if (isLocked(at[t])) locked++; }
 
-    // 1) kesim noktalarinda, sadece o noktada klip olan track'lerde razor
+    // 1) kesim noktalarinda, sadece o noktada klip olan track'lerde razor; razor'un gercekten bolup bolmedigi
+    // kontrol edilir (eskiden hata yutuluyor, hicbir sey kesilmeden "tamam" donuyordu)
+    var used;
     for (i = 0; i < cuts.length; i++) {
       for (p = 0; p < 2; p++) {
-        var pt = cuts[i][p], code = tc(pt, fps, rc.df);
+        var pt = cuts[i][p];
         for (t = 0; t < vt.numTracks; t++) {
           if (!isLocked(vt[t]) && needsRazor(vt[t], pt, eps)) {
-            try { qs.getVideoTrackAt(t).razor(code); } catch (e1) {}
+            used = razorAt(qs.getVideoTrackAt(t), vt[t], pt, fps, rc);
+            if (!used) rzFail++; else if (used !== fps) offBase = true;
           }
         }
         for (t = 0; t < at.numTracks; t++) {
           if (!isLocked(at[t]) && needsRazor(at[t], pt, eps)) {
-            try { qs.getAudioTrackAt(t).razor(code); } catch (e2) {}
+            used = razorAt(qs.getAudioTrackAt(t), at[t], pt, fps, rc);
+            if (!used) rzFail++; else if (used !== fps) offBase = true;
           }
         }
       }
     }
     rc.restore();
+    if (offBase) tol = 1.25 / fps; // baska tabanla kesildiyse kenar en fazla bir kare kayar (fazlasi reddedildi)
 
     // 2) sondan basa sessiz parcalari sil; son silinen ripple yapar
     for (i = cuts.length - 1; i >= 0; i--) {
@@ -215,7 +349,7 @@ function applyChunk(plan) {
         removed++;
       }
     }
-    return "OK|" + removed + "|" + locked;
+    return "OK|" + removed + "|" + locked + "|" + rzFail + "|" + RZ_STAT.base + "|" + RZ_STAT.miss + "|" + String(RZ_STAT.err).replace(/[|\r\n]+/g, " ").slice(0, 200);
   } catch (e) {
     try { if (rc) rc.restore(); } catch (e3) {}
     return "ERR|" + e.toString();
@@ -246,6 +380,14 @@ function markSilences(plan) {
 function tcFrames(n, fps) {
   var nf = Math.round(fps);
   return "00:00:" + pad2(Math.floor(n / nf)) + ":" + pad2(n % nf);
+}
+
+// Ses gecisi adlari, Premiere arayuz diline gore (en, tr, de, fr, es, it, pt-BR, ja, ko): once Constant Power,
+// bulunamazsa Constant Gain, o da yoksa Exponential Fade. QE'de dile bagli olmayan (matchName) arama yok.
+function audioFadeNames() {
+  return ["Constant Power", "Sabit G\u00fc\u00e7", "Konstante Leistung", "Puissance constante", "Potencia constante", "Potenza costante", "Pot\u00eancia constante", "\u30b3\u30f3\u30b9\u30bf\u30f3\u30c8\u30d1\u30ef\u30fc", "\uc77c\uc815\ud55c \ud30c\uc6cc", "\uc9c0\uc18d \ud30c\uc6cc"]
+    .concat(["Constant Gain", "Sabit Kazan\u00e7", "Konstante Verst\u00e4rkung", "Gain constant", "Ganancia constante", "Guadagno costante", "Ganho constante", "\u30b3\u30f3\u30b9\u30bf\u30f3\u30c8\u30b2\u30a4\u30f3", "\uc77c\uc815\ud55c \uac8c\uc778", "\uc9c0\uc18d \uac8c\uc778"])
+    .concat(["Exponential Fade", "\u00dcstel Ge\u00e7i\u015f", "\u00dcstel Solma", "Exponentielle \u00dcberblendung", "Fondu exponentiel", "Fundido exponencial", "Dissolvenza esponenziale", "Fade exponencial", "Desvanecimento exponencial", "\u6307\u6570\u30d5\u30a7\u30fc\u30c9", "\uc9c0\uc218 \ud398\uc774\ub4dc"]);
 }
 
 // QE gecis nesnesi: Premiere arayuz diline gore adi degisir ("Dip to Black" / "Siyaha Dalma"). Bulunamayan ad hata vermez,
@@ -280,8 +422,7 @@ function addAudioFades(plan) {
     var seq = app.project.activeSequence;
     if (!seq || seq.sequenceID !== plan.seqId) return "ERR|Aktif sequence degisti.";
     var qs = qe.project.getActiveSequence();
-    var names = ["Constant Power", "Sabit G\u00fc\u00e7"], i;
-    var trans = qeTransition(true, names);
+    var i, trans = qeTransition(true, audioFadeNames());
     if (!trans) return "ERR|Ses gecisi (Constant Power) bulunamadi.";
     var fps = plan.fps, tol = 1 / fps, dur = tcFrames(plan.frames, fps);
     var at = seq.audioTracks, joints = plan.joints;
@@ -289,23 +430,25 @@ function addAudioFades(plan) {
     for (t = 0; t < at.numTracks; t++) {
       if (isLocked(at[t])) continue;
       var clips = at[t].clips, qt = qs.getAudioTrackAt(t);
-      var qstarts = [];
+      // QE ogelerinin baslangiclari (artan sirada; okunamayanlar atlanir) ve QE indeksleri
+      var qstarts = [], qidx = [];
       for (n = 0; n < qt.numItems; n++) {
         var st = -1;
         try { st = qt.getItemAt(n).start.secs; } catch (e1) {}
-        qstarts.push(st);
+        if (st >= 0) { qstarts.push(st); qidx.push(n); }
       }
-      // sondan basa: eklenen gecisler onceki indeksleri kaydirmaz
+      // sondan basa: eklenen gecisler onceki indeksleri kaydirmaz. Eklemler de azalan sirada oldugu icin QE
+      // listesinde tek bir isaretci geriye yurur (eskiden her eklem icin bastan arama: O(n^2))
+      var qp = qstarts.length - 1;
       for (i = joints.length - 1; i >= 0; i--) {
         var T = joints[i];
         var idx = lowerBound(clips, T - tol / 2);
         if (idx <= 0 || idx >= clips.numItems) { skipped++; continue; }
         var c = clips[idx], pv = clips[idx - 1];
-        if (Math.abs(c.start.seconds - T) > tol || Math.abs(pv.end.seconds - T) > tol) { skipped++; continue; }
-        var qi = -1;
-        for (k = 0; k < qstarts.length; k++) {
-          if (Math.abs(qstarts[k] - c.start.seconds) < tol / 2) { qi = k; break; }
-        }
+        var cs = c.start.seconds;
+        if (Math.abs(cs - T) > tol || Math.abs(pv.end.seconds - T) > tol) { skipped++; continue; }
+        while (qp >= 0 && qstarts[qp] >= cs + tol / 2) qp--;
+        var qi = (qp >= 0 && Math.abs(qstarts[qp] - cs) < tol / 2) ? qidx[qp] : -1;
         if (qi < 0) { failed++; continue; }
         try { if (qt.getItemAt(qi).addTransition(trans, true, dur) === false) failed++; else added++; }
         catch (e2) { failed++; }
@@ -336,10 +479,8 @@ function selfTest() {
     out.push("Kilitli track: " + lk);
   } catch (e2) { out.push("Sequence okunamadi: " + e2); }
   try {
-    var names = ["Constant Power", "Sabit G\u00fc\u00e7"], found = "bulunamadi", i;
-    for (i = 0; i < names.length; i++) {
-      try { if (qe.project.getAudioTransitionByName(names[i])) { found = names[i]; break; } } catch (e3) {}
-    }
+    var found = "bulunamadi", fa = null;
+    try { app.enableQE(); fa = qeTransition(true, audioFadeNames()); if (fa) found = String(fa.name); } catch (e3) {}
     out.push("Ses gecisi: " + found);
   } catch (e4) { out.push("Ses gecisi kontrolu yapilamadi"); }
   return out.join("\n");
@@ -525,6 +666,12 @@ function pickDuckTrack(seq, ranges, avoid) {
   return seq.audioTracks.numTracks > before ? seq.audioTracks.numTracks - 1 : -1;
 }
 
+function normPath(p) { return String(p || "").replace(/\\/g, "/").toLowerCase(); }
+// Ordek / sansur sesi klibi mi (Coliez Sansur kutusundan): bunlar susturulmaz
+function isDuckItem(c) {
+  try { var pi = c.projectItem; return !!(pi && pi.treePath && /Coliez Sansur/.test(String(pi.treePath))); } catch (e) { return false; }
+}
+
 // plan: {seqId, fps, ranges:[[a,b]...], labels:[...], tracks:[ti...], media:[yol...], fade,
 //        mute, mark, ducks:[{path, dur}] (kisadan uzuna) | null, duckTrack (-1 = sec)}
 // Donus: OK|susturulan|ordek|marker|hata|ordekTrack
@@ -534,7 +681,7 @@ function censorChunk(plan) {
     if (!seq || seq.sequenceID !== plan.seqId) return "ERR|Aktif sequence degisti.";
     var at = seq.audioTracks, i, k, t, muted = 0, ducks = 0, marks = 0, failed = 0;
     var media = {};
-    for (i = 0; i < plan.media.length; i++) media[plan.media[i]] = 1;
+    for (i = 0; i < plan.media.length; i++) media[normPath(plan.media[i])] = 1;
     var anyMedia = plan.media.length === 0;
 
     if (plan.mute) {
@@ -545,15 +692,18 @@ function censorChunk(plan) {
           if (t < 0 || t >= at.numTracks || isLocked(at[t])) continue;
           var cl = at[t].clips, j = lowerBound(cl, a);
           if (j > 0) j--;
-          var targets = [];
+          var targets = [], other = [];
           for (; j < cl.numItems; j++) {
             var c = cl[j];
             if (c.start.seconds >= b) break;
             if (c.end.seconds <= a) continue;
             var mp = "";
             try { mp = c.projectItem ? c.projectItem.getMediaPath() : ""; } catch (e0) {}
-            if (anyMedia || media[mp]) targets.push(c);
+            if (anyMedia || media[normPath(mp)]) targets.push(c);
+            else if (!isDuckItem(c)) other.push(c);
           }
+          // konusma track'inde kaynak yolu eslesmediyse (ic ice sequence, yeniden baglanmis dosya) oradaki konusma klibini kis
+          if (!targets.length) targets = other;
           for (j = 0; j < targets.length; j++) {
             var ok = false;
             try { ok = muteByKeys(targets[j], a, b, plan.fade); } catch (e1) { ok = false; }
@@ -630,6 +780,22 @@ function placeOverlay(plan) {
     }
     if (t < 0) return "ERR|Altyazi katmani icin bos video track'i eklenemedi. Ustte bos bir video track'i acip tekrar dene.";
     seq.videoTracks[t].overwriteClip(item, ticksOf(0));
+    // katman sequence'ten kucuk cizildiyse (4K'da en fazla 1080p) Motion > Olcek ile tam kareye buyutulur
+    if (plan.scale && plan.scale > 0 && typeof motionProps === "function") {
+      try {
+        var cl = seq.videoTracks[t].clips, j;
+        for (j = 0; j < cl.numItems; j++) {
+          if (Math.abs(cl[j].start.seconds) >= 0.01) continue;
+          // tercihen "kare boyutuna olcekle" (Premiere'in varsayilan olcekleme tercihi ne olursa olsun dogru sonuc);
+          // yoksa olcek yalnizca 100 ise elle ayarlanir (tercih zaten buyuttuyse ikinci kez buyutulmez)
+          if (typeof cl[j].setScaleToFrameSize === "function") { cl[j].setScaleToFrameSize(); break; }
+          var mp = motionProps(cl[j]), cur = 100;
+          try { cur = Number(mp.scale.getValue()); } catch (eV) {}
+          if (mp && Math.abs(cur - 100) < 0.5) mp.scale.setValue(plan.scale, 1);
+          break;
+        }
+      } catch (eS) {}
+    }
     return "OK|" + (t + 1);
   } catch (e) { return "ERR|" + e.toString(); }
 }

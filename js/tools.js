@@ -336,11 +336,12 @@
   }, 'cam_stat', null, T('Kameralar ayarlanıyor'), true);
 
   // ---------- video gecisleri ----------
+  // Premiere arayuz diline gore gecis adlari (en, tr, de, fr, es, it, pt-BR, ja, ko); QE yalnizca ada gore bulur
   const TRANS = {
-    cross: ['Cross Dissolve', 'Çapraz Erime', 'Çapraz Geçiş', 'Çapraz Çözülme'],
-    black: ['Dip to Black', 'Siyaha Dalma', 'Siyaha Geçiş', 'Siyaha Daldır'],
-    white: ['Dip to White', 'Beyaza Dalma', 'Beyaza Geçiş', 'Beyaza Daldır'],
-    film: ['Film Dissolve', 'Film Eritme', 'Film Çözülmesi', 'Film Geçişi']
+    cross: ['Cross Dissolve', 'Çapraz Erime', 'Çapraz Geçiş', 'Çapraz Çözülme', 'Weiche Blende', 'Fondu enchaîné', 'Disolución cruzada', 'Dissolvenza incrociata', 'Dissolução cruzada', 'クロスディゾルブ', '교차 디졸브'],
+    black: ['Dip to Black', 'Siyaha Dalma', 'Siyaha Geçiş', 'Siyaha Daldır', 'Schwarzblende', 'Fondu en noir', 'Pasar a negro', 'Fundido a negro', 'Dissolvenza al nero', 'Tuffo nel nero', 'Mergulhar no preto', 'Transição para preto', 'ブラックアウト', '暗転', '검정으로 물들이기', '검은색으로 디졸브'],
+    white: ['Dip to White', 'Beyaza Dalma', 'Beyaza Geçiş', 'Beyaza Daldır', 'Weißblende', 'Fondu en blanc', 'Pasar a blanco', 'Fundido a blanco', 'Dissolvenza al bianco', 'Tuffo nel bianco', 'Mergulhar no branco', 'Transição para branco', 'ホワイトアウト', '흰색으로 물들이기', '흰색으로 디졸브'],
+    film: ['Film Dissolve', 'Film Eritme', 'Film Çözülmesi', 'Film Geçişi', 'Filmblende', 'Fondu pellicule', 'Disolución de película', 'Dissolvenza pellicola', 'Dissolução de filme', 'フィルムディゾルブ', '필름 디졸브']
   };
   $('tr_go').onclick = () => sourceJob(async () => {
     const info = await seqInfo();
@@ -355,7 +356,7 @@
     if (!$('ed_start').checked && !$('ed_end').checked) throw new Error(T('Başta ya da sonda karartmadan en az birini seç.'));
     const info = await seqInfo();
     await backupIfWanted(info.seqId);
-    const q = await jsx('toolEdgeFades', { seqId: info.seqId, fps: info.fps, track: +$('ed_track').value, frames: Math.round(A.num('ed_frames', 15, 2)),
+    const q = await jsx('toolEdgeFades', { seqId: info.seqId, fps: info.fps, track: +$('ed_track').value, frames: Math.round(A.num('ed_frames', 45, 2)),
       start: $('ed_start').checked, end: $('ed_end').checked, audio: $('ed_audio').checked, vnames: TRANS.black });
     if (+q[0] === 0) throw new Error(T('Karartma eklenemedi: videonun başı ya da sonu bulunamadı.'));
     return `${q[0]} ${T('video karartması')}` + ($('ed_audio').checked ? ` · ${q[2]} ${T('ses geçişi')}` : '') + (+q[1] + +q[3] ? ` · ${+q[1] + +q[3]} ${T('eklenemedi')}` : '');

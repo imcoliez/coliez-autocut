@@ -6,6 +6,9 @@
 #   -ExtDir <yol>   hangi eklenti klasörü (varsayılan: bu betiğin bulunduğu eklenti)
 #
 # Yayın: https://github.com/imcoliez/coliez-autocut/releases (version.json + ColiezAutoCut-update.zip)
+# Güvenlik: version.json'daki imzalı içerik (RSA-3072, gizli anahtar çevrimdışı: tools/sign_key.py) doğrulanmadan,
+# zip'in SHA256'sı imzalı değerle aynı olmadan ve paket sürümü imzalı sürümle aynı + kuruludan yeni olmadan
+# hiçbir dosya açılmaz/kopyalanmaz (ele geçirilmiş bir GitHub sürümü kod kuramaz; eski sürüme düşürme yok).
 # Panel için çıktı: "EXTUPDATED <eski> <yeni>" / "EXTCURRENT <sürüm>" / "EXTROLLEDBACK <sürüm>"
 param(
   [string]$Lang = '',
@@ -18,6 +21,32 @@ param(
 if (-not $ExtDir) { $ExtDir = Split-Path -Parent $PSScriptRoot }
 $Repo = 'imcoliez/coliez-autocut'
 $Base = "https://github.com/$Repo/releases/latest/download"
+# güncelleme imzasının ortak anahtarları ve doğrulaması common.ps1'de (Test-UpdateSignature)
+# imzalı olsa bile bundan eski bir sürüm asla kurulmaz
+$MinVersion = '1.17.0'
+
+# version.json'daki imzayı doğrular; imzalı içeriği (app, version, date, files) döndürür, olmazsa hata fırlatır
+function Test-SignedRelease($Vj) {
+  if (-not $Vj -or -not $Vj.payload -or -not $Vj.sig) { throw 'imza yok' }
+  $data = [Convert]::FromBase64String([string]$Vj.payload)
+  $sig = [Convert]::FromBase64String([string]$Vj.sig)
+  if (-not (Test-UpdateSignature $data $sig)) { throw 'imza geçersiz' }
+  $p = [Text.Encoding]::UTF8.GetString($data) | ConvertFrom-Json
+  if ([string]$p.app -ne 'ColiezAutoCut') { throw 'imzalı içerik bu eklentiye ait değil' }
+  if ([string]$p.version -notmatch '^\d+(\.\d+){1,3}$') { throw 'imzalı sürüm geçersiz' }
+  $h = [string]$p.files.'ColiezAutoCut-update.zip'
+  if ($h -notmatch '^[0-9a-fA-F]{64}$') { throw 'imzalı özet yok' }
+  return $p
+}
+# imzalı sürüm kurulabilir mi: boş dize = evet, değilse nedeni (eski sürüme düşürme / tekrar oynatma yok)
+function Get-UpdateReject($Signed, [string]$Cur, [string]$LastDate, $Bad) {
+  $sv = [string]$Signed.version
+  if ((ConvertTo-Ver $sv) -le (ConvertTo-Ver $Cur)) { return "imzalı sürüm ($sv) kurulu sürümden ($Cur) yeni değil" }
+  if ((ConvertTo-Ver $sv) -lt (ConvertTo-Ver $MinVersion)) { return "imzalı sürüm ($sv) en düşük sürümün ($MinVersion) altında" }
+  if ($LastDate -and ([string]$Signed.date -lt $LastDate)) { return 'imzalı içerik daha önce kabul edilenden eski (tekrar oynatma)' }
+  if (@($Bad) -contains $sv) { return "$sv bu bilgisayarda sorun çıkarmıştı" }
+  return ''
+}
 
 function Get-ExtVersion([string]$Dir) {
   try {
@@ -42,7 +71,7 @@ function Set-Bad([string]$Ver) {
 function Copy-Tree([string]$From, [string]$To, [string[]]$Extra) {
   New-Item -ItemType Directory -Force -Path $To | Out-Null
   $argv = @($From, $To, '/E', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XF', '.debug', '/XD', '.git') + $Extra
-  $code = Run 'robocopy.exe' $argv
+  $code = Run $Robocopy $argv
   return ($code -lt 8)
 }
 
@@ -51,7 +80,16 @@ $cur = Get-ExtVersion $ExtDir
 if ($Rollback) {
   $prev = Read-Ptr 'ext.prev.txt'   # "<sürüm>|<yedek klasörü>"
   $pv, $pdir = $prev -split '\|', 2
-  if (-not $pdir -or -not (Test-Path (Join-Path $pdir 'CSXS\manifest.xml'))) {
+  # yedek klasörü yalnızca runtime\ext-backup\ altında olabilir ve içindeki sürüm kayıttakiyle aynı olmalı
+  $okDir = $false
+  try {
+    $bakRoot = [IO.Path]::GetFullPath((Join-Path $RT 'ext-backup')).TrimEnd('\') + '\'
+    $full = [IO.Path]::GetFullPath($pdir)
+    $okDir = $full.StartsWith($bakRoot, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path (Join-Path $full 'CSXS\manifest.xml')) -and
+      ((Get-ExtVersion $full) -eq $pv) -and ($pv -match '^\d+(\.\d+){1,3}$')
+    $pdir = $full
+  } catch { $okDir = $false }
+  if (-not $okDir) {
     Say '⚠ Geri dönülecek önceki sürüm yok.' '⚠ There is no previous version to go back to.'; exit 1
   }
   Say "• Coliez AutoCut $cur → $pv (önceki sürüme dönülüyor)..." "• Coliez AutoCut $cur → $pv (going back to the previous version)..."
@@ -92,11 +130,32 @@ if ($bad -contains $latest) {
   Write-Host "EXTCURRENT $cur"; Done 0
 }
 
-Say "  Yeni sürüm: $cur → $latest, indiriliyor..." "  New version: $cur → $latest, downloading..."
+# imzalı sürüm bilgisi: o sürümün kendi version.json'u (imza + zip özeti + sürüm + tarih)
+$signed = $null
+Remove-Item $vj -Force -ErrorAction SilentlyContinue
+if (Get-Url @("https://github.com/$Repo/releases/download/v$latest/version.json", "$Base/version.json") $vj 10) {
+  try { $signed = Test-SignedRelease (Get-Content $vj -Raw -Encoding UTF8 | ConvertFrom-Json) }
+  catch { $signed = $null; $why = $_.Exception.Message }
+} else { $why = 'version.json indirilemedi' }
+if (-not $signed) {
+  Say "  ⚠ Güncelleme imzası doğrulanamadı ($why): güvenlik için kurulmadı, şimdiki sürüm kullanılmaya devam ediyor." "  ⚠ The update signature could not be verified ($why): not installed for safety; keeping the current version."
+  Write-Host "EXTCURRENT $cur"; Done 1
+}
+$sv = [string]$signed.version
+$last = Read-Ptr 'ext.signed.txt'   # "<sürüm>|<tarih>": en son kabul edilen imzalı sürüm
+$lastDate = ''; if ($last) { $lastDate = ($last -split '\|', 2)[1] }
+$reject = Get-UpdateReject $signed $cur $lastDate $bad
+if ($reject) {
+  Say "  ⚠ Güncelleme kurulmadı: $reject." "  ⚠ Update not installed: $reject."
+  Write-Host "EXTCURRENT $cur"; Done 1
+}
+
+Say "  Yeni sürüm: $cur → $sv, indiriliyor..." "  New version: $cur → $sv, downloading..."
 $zip = Join-Path $tmp 'update.zip'
 $new = Join-Path $tmp 'new'
-if (-not (Get-Url @("https://github.com/$Repo/releases/download/v$latest/ColiezAutoCut-update.zip", "$Base/ColiezAutoCut-update.zip") $zip)) {
-  Say '  ⚠ İndirilemedi, şimdiki sürüm kullanılmaya devam ediyor.' '  ⚠ Download failed; keeping the current version.'; Done 1
+# zip yalnızca imzalı SHA256 ile aynıysa kabul edilir (Get-Url uyuşmayanı siler)
+if (-not (Get-Url @("https://github.com/$Repo/releases/download/v$sv/ColiezAutoCut-update.zip") $zip -Sha256 ([string]$signed.files.'ColiezAutoCut-update.zip'))) {
+  Say '  ⚠ İndirilemedi ya da paket imzalı özetle uyuşmuyor; şimdiki sürüm kullanılmaya devam ediyor.' '  ⚠ Download failed or the package does not match the signed hash; keeping the current version.'; Done 1
 }
 try {
   Expand-Zip $zip $new
@@ -107,6 +166,7 @@ try {
   foreach ($f in @('index.html', 'js\main.js', 'jsx\host.jsx', 'scripts\setup-runtime.ps1', 'scripts\update-extension.ps1')) {
     if (-not (Test-Path (Join-Path $src $f))) { throw "eksik dosya: $f" }
   }
+  if ($nv -ne $sv) { throw "paket sürümü ($nv) imzalı sürümle ($sv) aynı değil" }
   if ((ConvertTo-Ver $nv) -le (ConvertTo-Ver $cur)) { throw "paket sürümü beklenenden eski ($nv)" }
 
   # şimdiki sürümü yedekle (büyük ffmpeg ve modeller hariç), sonra yenisini üstüne kopyala
@@ -118,6 +178,7 @@ try {
     Copy-Tree $bak $ExtDir @() | Out-Null
     throw 'yeni sürüm kopyalanamadı, eskisi geri yüklendi'
   }
+  Write-Ptr 'ext.signed.txt' "$sv|$([string]$signed.date)"
   Get-ChildItem $ExtDir -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
   # daha eski yedekleri temizle (sadece bir önceki sürüm saklanır)
   Get-ChildItem (Join-Path $RT 'ext-backup') -Directory | Where-Object { $_.FullName -ne $bak } | ForEach-Object {

@@ -135,13 +135,44 @@
     }
     return bi / step + 0.25; // tepkiden hemen sonraki kare
   }
+  // Yatay kaynak: tam kare doldurulur (kirpilir). Dikey kaynak (telefon kaydi): ortadan kirpmak kafayi / yaziyi keserdi,
+  // goruntunun tamami bulanik arka planin ortasina oturtulur.
+  async function frameFilter(media, input, outLabel) {
+    const pr = await A.probeMedia(media);
+    const portrait = !!(pr && pr.video && pr.video.h > pr.video.w);
+    if (!portrait) return `[${input}]scale=${TW}:${TH}:force_original_aspect_ratio=increase,crop=${TW}:${TH}[${outLabel}]`;
+    return `[${input}]split[${outLabel}b][${outLabel}f];[${outLabel}b]scale=${TW}:${TH}:force_original_aspect_ratio=increase,crop=${TW}:${TH},boxblur=20:2,eq=brightness=-0.08[${outLabel}g];` +
+      `[${outLabel}f]scale=-2:${TH}[${outLabel}p];[${outLabel}g][${outLabel}p]overlay=(W-w)/2:0[${outLabel}]`;
+  }
   async function grabFrame(vr, t, file) {
     const p = U.piecesOf(vr.f.clips, t, t + 0.1)[0];
     if (!p) throw new Error(T('Bu aralıkta klip yok.'));
-    const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', p.m0.toFixed(3), '-i', p.media, '-frames:v', '1',
-      '-vf', `scale=${TW}:${TH}:force_original_aspect_ratio=increase,crop=${TW}:${TH}`, '-q:v', '2', file]);
+    const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', p.m0.toFixed(3), '-i', p.media,
+      '-filter_complex', await frameFilter(p.media, '0:v', 'o'), '-map', '[o]', '-frames:v', '1', '-q:v', '2', file]);
     if (r.code !== 0 || !fs.existsSync(file)) throw new Error(T('Kare alınamadı: ') + String(r.text).slice(-200));
     return file;
+  }
+  // Ayni anin cevresindeki adaylar TEK ffmpeg sureciyle (her aday ayri giris ve cikis): aday basina surec acmaktan hizli.
+  // Donus: alinabilen dosyalar (sirasi korunur, alinamayan null)
+  async function grabFrames(vr, times, base) {
+    const ins = [], fc = [], outs = [], files = times.map(() => null), idx = [];
+    for (let i = 0; i < times.length; i++) {
+      const p = U.piecesOf(vr.f.clips, times[i], times[i] + 0.1)[0];
+      if (!p) continue;
+      const k = idx.length, file = `${base}_${i}.jpg`;
+      ins.push('-ss', p.m0.toFixed(3), '-i', p.media);
+      fc.push(await frameFilter(p.media, `${k}:v`, `o${k}`));
+      outs.push('-map', `[o${k}]`, '-frames:v', '1', '-q:v', '2', file);
+      idx.push([i, file]);
+    }
+    if (!idx.length) return files;
+    const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', ...ins, '-filter_complex', fc.join(';'), ...outs]);
+    if (r.code !== 0) { // bir aday bozuksa tek tek (eski yol)
+      for (const [i, file] of idx) { try { files[i] = await grabFrame(vr, times[i], file); } catch (e) { /* aday atlanir */ } }
+      return files;
+    }
+    for (const [i, file] of idx) if (fs.existsSync(file)) files[i] = file;
+    return files;
   }
   // Karenin canliligi: parlaklik ve kontrast (karanlik / bulanik / duz kareler elenir)
   function liveliness(img) {
@@ -159,13 +190,26 @@
     const mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
     return sd + 0.35 * Math.min(mean, 150) + 0.25 * (sat / n);
   }
-  const FRAME_OFFSETS = [-1.2, 0, 1.2];
+  // Netlik + pozlama + ortadaki ayrinti (Shorts kapagiyla ayni olcu); yoksa eski canlilik olcusu
+  function frameQuality(img) {
+    const C = window.ACSHCOVER;
+    if (!C || !C.frameScore) return liveliness(img);
+    const c = document.createElement('canvas'), W = 192, H = 108;
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, W, H);
+    return C.frameScore(g.getImageData(0, 0, W, H).data, W, H);
+  }
+  // tepki aninin cevresinde 6 aday: aksiyonun en net, en iyi kadrajli karesi secilir
+  const FRAME_OFFSETS = [-2.0, -1.0, -0.4, 0.3, 1.0, 1.8];
   async function bestFrame(vr, t, base) {
     let best = null, bv = -1;
+    const files = await grabFrames(vr, FRAME_OFFSETS.map((o) => Math.max(0, t + o)), base);
     for (let i = 0; i < FRAME_OFFSETS.length; i++) {
+      if (!files[i]) continue;
       try {
-        const img = await loadImg(await grabFrame(vr, Math.max(0, t + FRAME_OFFSETS[i]), `${base}_${i}.jpg`));
-        const v = liveliness(img);
+        const img = await loadImg(files[i]);
+        const v = frameQuality(img);
         if (v > bv) { bv = v; best = img; }
       } catch (e) { /* bu aday atlanir */ }
     }
@@ -454,7 +498,22 @@
     selected = k;
     const d = thumbs[k];
     $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1];
+    renderAlts(d);
     thumbs.forEach((x, i) => x.cv && x.cv.classList.toggle('on', i === k));
+  }
+  // yerel modelin yazdigi diger secenekler: tikla, kapaga gelsin
+  function renderAlts(d) {
+    const box = $('th_alts');
+    if (!box) return;
+    box.textContent = '';
+    for (const o of d.alts || []) {
+      const b = document.createElement('button');
+      b.className = 'sec';
+      b.textContent = o.filter(Boolean).join(' / ');
+      b.onclick = () => { d.text = [o[0] || '', o[1] || '']; $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1]; render(d.cv, d); saveThumb(d, thumbs.indexOf(d)); };
+      box.appendChild(b);
+    }
+    box.style.display = (d.alts || []).length ? '' : 'none';
   }
   // Kapagin ustunde surukle: logoya basilirsa logo, baska yere basilirsa yazi tasinir
   function startDrag(ev, k) {
@@ -550,14 +609,19 @@
     if (thumbs.length) saveSoon();
   }
 
+  const TH_LEN = 30; // kapak anlari 30 sn'lik pencerelerle aranir
+  let coverVr = null; // kapak anlari kendi durumunda: Shorts sekmesindeki an listesi degistirilmez
   $('th_go').onclick = () => sourceJob(async (f) => {
     const N = +$('th_n').value || N_DEF;
-    let vr = U.getVr();
-    if (!vr || vr.seqId !== f.info.seqId || vr.items.length < N) {
-      await U.findVr(f, { n: N, len: 30 });
-      vr = U.getVr();
-    }
+    // eski an listesi yalnizca ayni sequence, ayni klip uzunlugu (fragman 6 sn'lik anlarla arar), yeterli sayi ve
+    // degismemis timeline icin kullanilir; yoksa yeniden hesaplanir
+    const end = parseFloat(String(await A.evalJSX('getSeqEnd()'))) || 0;
+    const fresh = (v) => !!v && v.seqId === f.info.seqId && v.items.length >= N && v.len === TH_LEN && (v.n || 0) >= N &&
+      (!U.clipSig || v.sig === U.clipSig(f.clips)) && Math.abs((v.end || 0) - end) <= 0.05;
+    let vr = fresh(coverVr) ? coverVr : (fresh(U.getVr()) ? U.getVr() : null);
+    if (!vr) vr = await U.findVr(f, { n: N, len: TH_LEN, detached: true });
     if (!vr) return false;
+    coverVr = vr;
     lastVr = vr;
     readSettings();
     let game = $('th_game').value.trim();
@@ -569,14 +633,17 @@
     if (game) localStorage.setItem(GAME_KEY, game);
     $('info').textContent = T('Oyun logosu aranıyor...');
     const logo = game ? await setLogo(game, 0) : null;
-    thDir = A.videoDir(vr.name, 'Kapak');
+    thDir = A.videoDir(vr.name, 'Kapak', (f.clips || []).map((c) => c.media).find(Boolean));
     thumbs = [];
     const items = vr.items.slice(0, N), topics = topicWords(vr, game);
+    // yazilar: her anin konusmasindan yerel model (olaya dayali); olmazsa eski yontem
+    const opts = window.ACCOVERTEXT ? await window.ACCOVERTEXT.write(vr, items.map((it, k) => ({ id: k, s: it.s, e: it.e })), game) : null;
     for (let k = 0; k < items.length; k++) {
       $('info').textContent = `${T('Kare alınıyor')} ${k + 1}/${items.length}`;
       const t = loudestAt(items[k], vr);
       const img = await bestFrame(vr, t, path.join(thDir, `_kare_${k + 1}`));
-      thumbs.push({ t, img, logo, text: textFor(items[k], vr, k, topics), layout: LAYOUT_ORDER[k % N_LAYOUTS], tOff: { x: 0, y: 0 }, lOff: { x: 0, y: 0 }, mOff: { x: 0, y: 0 } });
+      const alts = opts ? opts.get(String(k)) || [] : [];
+      thumbs.push({ t, img, logo, alts, text: alts.length ? alts[0].slice() : textFor(items[k], vr, k, topics), layout: LAYOUT_ORDER[k % N_LAYOUTS], tOff: { x: 0, y: 0 }, lOff: { x: 0, y: 0 }, mOff: { x: 0, y: 0 } });
     }
     selected = 0;
     $('th_l1').value = thumbs[0].text[0]; $('th_l2').value = thumbs[0].text[1];

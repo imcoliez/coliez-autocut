@@ -47,3 +47,21 @@ test('enerji olcer 10 ms basina dB verir', () => {
   assert.strictEqual(db.length, 100);
   assert.ok(Math.abs(db[50] + 6.02) < 0.05, `db ${db[50]}`);
 });
+
+test('buildXmeml: farkli dosyalarin parcalari tek video track\'inde, yalnizca ust uste binenler ikinci track\'te', () => {
+  const m = (name, pieces) => ({ path: 'C:/v/' + name, name, duration: 100, hasVideo: true, channels: 2, rate: 48000, pieces });
+  const tracks = (xml) => (xml.match(/<video>[\s\S]*<\/video>/)[0].match(/<track>/g) || []).length;
+  // art arda iki dosya: tek video track, 2 ses kanali track'i
+  let xml = D.buildXmeml({ name: 's', fps: 30, width: 1920, height: 1080, media: [
+    m('a.mp4', [{ mStart: 0, mEnd: 10, tStart: 0 }]), m('b.mp4', [{ mStart: 5, mEnd: 15, tStart: 10 }])] });
+  assert.strictEqual(tracks(xml), 1);
+  assert.strictEqual((xml.match(/premiereTrackType="Mono"/g) || []).length, 2);
+  assert.match(xml, /<start>300<\/start><end>600<\/end><in>150<\/in>/);
+  // ust uste binen parca ikinci track'e gider
+  xml = D.buildXmeml({ name: 's', fps: 30, width: 1920, height: 1080, media: [
+    m('a.mp4', [{ mStart: 0, mEnd: 10, tStart: 0 }]), m('b.mp4', [{ mStart: 0, mEnd: 4, tStart: 3 }])] });
+  assert.strictEqual(tracks(xml), 2);
+  // her klibin baglantilari kendi track / sira numarasini gosterir
+  const links = xml.match(/<link><linkclipref>clipitem-\d+<\/linkclipref><mediatype>video<\/mediatype><trackindex>2<\/trackindex><clipindex>1<\/clipindex>/g) || [];
+  assert.ok(links.length >= 1);
+});

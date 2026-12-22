@@ -121,7 +121,8 @@ test('overlayAss and shortsFilter build valid pieces', () => {
   assert.match(ass, /Wm,,0,0,0,,@kanal/);
   assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'black', zoom: 1, fx: 0.5, input: 'cv' }), /pad=1080:1920/);
   assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'blur', zoom: 1, fx: 0.5, input: 'cv' }), /boxblur/);
-  assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'crop', zoom: 1.2, fx: 0, input: 'cv' }), /2304/);
+  // once kirp, sonra olcekle (kaynaktan z kadar dar W/H pencere, sonra W x H)
+  assert.match(X.shortsFilter({ w: 1080, h: 1920, mode: 'crop', zoom: 1.2, fx: 0, input: 'cv' }), /^\[cv\]crop=w='[^']*ih\/1\.2[^']*'.*,scale=1080:1920,setsar=1$/);
 });
 
 test('snapClip: starts at a sentence start, ends at sentence end and after loud tail', () => {

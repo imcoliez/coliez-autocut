@@ -7,3 +7,10 @@ dist/
 __pycache__/
 *.pyc
 *.zip
+ses-denemesi/
+# guncelleme imza anahtari asla depoya girmez (tools/sign_key.py, %USERPROFILE%\.coliez-signing)
+.coliez-signing/
+update_key*
+*.pem
+*.key
+*.pfx

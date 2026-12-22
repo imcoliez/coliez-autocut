@@ -252,3 +252,52 @@ test('subtitles: a sentence ending is not pushed to the start of the next line',
   const lines = S.buildLines(ws, { maxChars: 36, maxDur: 5, gap: 0.7 }).map((l) => l.text);
   assert.deepEqual(lines, ['Ben sana arkadan gelirken', 'vurmamışım bilerek', 'Sen beni niye patlatıyorsun']);
 });
+
+test('altyazi dili: Turkce buyuk harf kurali yalnizca Turkcede', () => {
+  const words = [{ s: 0, e: 0.4, text: 'this' }, { s: 0.5, e: 0.9, text: 'is' }, { s: 1, e: 1.5, text: 'it' }];
+  const lines = [{ s: 0, e: 1.6, text: 'this is it', words }];
+  const dlg = (a) => a.split('\r\n').filter((l) => l.startsWith('Dialogue:'));
+  const en = S.buildAss(lines, { w: 1080, h: 1920, preset: 'tek', lang: 'en' });
+  assert.ok(dlg(en)[1].includes('}IS{'), dlg(en)[1]);
+  const tr = S.buildAss(lines, { w: 1080, h: 1920, preset: 'tek', lang: 'tr' });
+  assert.ok(dlg(tr)[1].includes('}İS{'), dlg(tr)[1]);
+  // dil verilmezse eski davranis (Turkce)
+  assert.ok(dlg(S.buildAss(lines, { w: 1080, h: 1920, preset: 'tek' }))[1].includes('}İS{'));
+  // otomatik: Turkceye ozgu harf yoksa duz buyuk harf
+  assert.ok(dlg(S.buildAss(lines, { w: 1080, h: 1920, preset: 'tek', lang: 'auto' }))[1].includes('}IS{'));
+  assert.strictEqual(S.isTurkish('auto', 'geliyoruz şimdi'), true);
+  assert.strictEqual(S.isTurkish('auto', 'I am here'), false);
+  assert.strictEqual(S.upperFor('istanbul', false), 'ISTANBUL');
+  assert.strictEqual(S.upperFor('istanbul', true), 'İSTANBUL');
+});
+
+test('auto dil: once Whisper in buldugu dil, yoksa harf + sik Turkce kelime yedegi', () => {
+  assert.strictEqual(S.resolveLang('auto', 'en'), 'en');
+  assert.strictEqual(S.resolveLang('auto', ''), 'auto');
+  assert.strictEqual(S.resolveLang('tr', 'en'), 'tr');   // elle secilen dil ezilmez
+  assert.strictEqual(S.isTurkish('auto', 'geliyoruz şimdi', 'en'), false);
+  assert.strictEqual(S.isTurkish('auto', 'it works', 'tr'), true);
+  // harf yok ama sik Turkce kelimeler var
+  assert.strictEqual(S.isTurkish('auto', 'bu araba cok hizli ve bir de kirmizi'), true);
+  assert.strictEqual(S.looksTurkish('ne pas oublier le vin'), false);
+  const lines = [{ s: 0, e: 1, text: 'is', parts: [{ text: 'is', s: 0, e: 1 }] }];
+  const dlg = (ass) => ass.split('\n').filter((l) => l.startsWith('Dialogue'));
+  assert.ok(dlg(S.buildAss(lines, { w: 1080, h: 1920, preset: 'tek', lang: 'auto', detected: 'tr' }))[0].includes('İS'));
+  const fw = S.flattenWords([{ s: 0, e: 1, t: 'Bu Bir Test Cümlesi', words: [] }], 0, 'auto', 'en');
+  assert.ok(fw.length > 0);
+});
+
+test('buildLines: cumle basi buyuk harf dile gore (i -> I / İ)', () => {
+  const ws = [{ s: 0, e: 0.3, text: 'it', seg: 0 }, { s: 0.4, e: 0.8, text: 'works.', seg: 0 }];
+  assert.strictEqual(S.buildLines(ws, { lang: 'en' })[0].text.charAt(0), 'I');
+  assert.strictEqual(S.buildLines(ws, { lang: 'tr' })[0].text.charAt(0), 'İ');
+});
+
+test('flattenWords: Ingilizce baslik-harfli segmentte I -> i (ı degil)', () => {
+  const segs = [{ s: 0, e: 2, t: 'x', words: [{ s: 0, e: 0.3, w: 'Hello' }, { s: 0.4, e: 0.6, w: 'In' }, { s: 0.7, e: 0.9, w: 'There' }, { s: 1, e: 1.2, w: 'Indeed' }] },
+    { s: 3, e: 4, t: 'y', words: [{ s: 3, e: 3.3, w: 'normal' }, { s: 3.4, e: 3.6, w: 'text' }] }];
+  const en = S.flattenWords(segs, 0, 'en').map((w) => w.text);
+  assert.ok(en.includes('in') && en.includes('indeed'), en.join(' '));
+  const tr = S.flattenWords(segs, 0, 'tr').map((w) => w.text);
+  assert.ok(tr.includes('ın'), tr.join(' '));
+});

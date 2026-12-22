@@ -134,7 +134,7 @@
 
   // Whisper segmentlerini duz kelime listesine cevirir (medya zamani). seg: segment numarasi.
   // ms/me: orijinal medya zamani (timeline'a tasindiktan sonra da dinleme icin kalir)
-  function flattenWords(segs, offset) {
+  function flattenWords(segs, offset, lang, detected) {
     const out = [];
     const off = offset || 0;
     segs.forEach((g, gi) => {
@@ -154,9 +154,36 @@
         out.push(prev);
       }
     });
-    fixTitleCase(out);
+    fixTitleCase(out, isTurkish(lang, out.map((w) => w.text).join(' '), detected));
     return DICT.length ? applyDict(out, DICT) : out;
   }
+
+  // Altyazi dili: Turkce buyuk/kucuk harf kurallari (i -> İ, ı -> I) yalnizca Turkcede. lang verilmezse Turkce (eski
+  // davranis). 'auto' secildiyse once Whisper'in buldugu dil kullanilir (resolveLang: fw_transcribe ciktisindaki
+  // "lang"); o da yoksa yedek: metinde Turkceye ozgu harf (ğ ı İ ş) ya da sik Turkce kelimeler (bir, ve, bu...) varsa Turkce.
+  // Diger dillerde duz toUpperCase.
+  const TR_ONLY = /[ğĞıİşŞ]/;
+  const TR_WORDS = new Set(['bir', 've', 'bu', 'çok', 'ne', 'için']);
+  const TR_WORD_MIN = 2, TR_WORD_SHARE = 0.04;
+  function looksTurkish(sample) {
+    const s = String(sample || '');
+    if (TR_ONLY.test(s)) return true;
+    const ws = s.replace(/İ/g, 'i').toLowerCase().match(/\p{L}+/gu) || [];
+    const hits = ws.filter((w) => TR_WORDS.has(w)).length;
+    return hits >= TR_WORD_MIN && hits / ws.length >= TR_WORD_SHARE;
+  }
+  // Panelde secilen dil + Whisper'in buldugu dil -> kullanilacak dil. Yalnizca 'auto' iken bulunan dil gecerli olur.
+  function resolveLang(lang, detected) {
+    const d = String(detected || '').trim().toLowerCase();
+    return lang === 'auto' && /^[a-z]{2,3}$/.test(d) ? d : lang;
+  }
+  function isTurkish(lang, sample, detected) {
+    const l = resolveLang(lang, detected);
+    if (!l || l === 'tr') return true;
+    if (l === 'auto') return looksTurkish(sample);
+    return false;
+  }
+  const upperFor = (t, tr) => (tr ? String(t).toLocaleUpperCase('tr') : String(t).toUpperCase());
 
   // Whisper bazen bir segmentin Her Kelimesini Buyuk Harfle yazar. Boyle segmentlerde kelimeler kucultulur;
   // videonun normal segmentlerinde cumle ortasinda buyuk yazilan kelimeler (isimler: Samet, GTA) ve tamami
@@ -164,8 +191,8 @@
   const PUNCT_ONLY = /^[\s.,!?;:…\-–—"'’()\[\]]+$/;
   const TITLE_MIN_WORDS = 3, TITLE_RATIO = 0.7;
   const startsUpper = (t) => /^\p{Lu}/u.test(t);
-  const isAcronym = (t) => { const l = t.replace(/[^\p{L}]/gu, ''); return l.length >= 2 && l === l.toLocaleUpperCase('tr'); };
-  function fixTitleCase(words) {
+  const isAcronym = (t, tr) => { const l = t.replace(/[^\p{L}]/gu, ''); return l.length >= 2 && l === upperFor(l, tr); };
+  function fixTitleCase(words, tr) {
     const bySeg = new Map();
     for (const w of words) { if (!bySeg.has(w.seg)) bySeg.set(w.seg, []); bySeg.get(w.seg).push(w); }
     const titled = new Set(), names = new Set();
@@ -182,18 +209,19 @@
       });
     }
     for (const w of words) {
-      if (!titled.has(w.seg) || !startsUpper(w.text) || isAcronym(w.text) || names.has(cleanWord(w.text))) continue;
+      if (!titled.has(w.seg) || !startsUpper(w.text) || isAcronym(w.text, tr) || names.has(cleanWord(w.text))) continue;
       const c = w.text.charAt(0);
-      w.text = (c === 'I' ? 'ı' : c === 'İ' ? 'i' : c.toLocaleLowerCase('tr')) + w.text.slice(1);
+      w.text = (!tr ? c.toLowerCase() : c === 'I' ? 'ı' : c === 'İ' ? 'i' : c.toLocaleLowerCase('tr')) + w.text.slice(1);
     }
   }
 
   const GLUE = /^(['’][\p{L}]|[.,!?;:…)\]]+$)/u;
   const SENT_END = /[.!?…]$/;
-  // Satir / cumle basi buyuk harf (Turkce: i -> İ, ı -> I); maskeli/rakamli kelimeye dokunmaz
-  function capFirst(t) {
+  // Satir / cumle basi buyuk harf (Turkce: i -> İ, ı -> I; baska dillerde i -> I); maskeli/rakamli kelimeye dokunmaz
+  function capFirst(t, tr) {
     const c = t.charAt(0);
     if (!/\p{Ll}/u.test(c)) return t;
+    if (tr === false) return c.toUpperCase() + t.slice(1);
     return (c === 'i' ? 'İ' : c === 'ı' ? 'I' : c.toUpperCase()) + t.slice(1);
   }
   // Kelimelerden altyazi satirlari (timeline zamani, sirali kelimeler)
@@ -269,7 +297,8 @@
     return ends;
   }
   function buildLines(words, opts) {
-    const o = Object.assign({ maxChars: 38, maxDur: 5, gap: 0.7, hold: 0.25, minDur: 0.7, mask: null }, opts || {});
+    const o = Object.assign({ maxChars: 38, maxDur: 5, gap: 0.7, hold: 0.25, minDur: 0.7, mask: null, lang: '' }, opts || {});
+    const tr = isTurkish(o.lang, words.map((w) => w.text).join(' '), o.detected);
     const ends = sentenceEnds(words);
     o.isEnd = (w) => ends.has(w);
     const lines = [];
@@ -279,7 +308,7 @@
     for (const w of words) {
       if (lastSeen && ends.has(lastSeen)) sentStart = true;
       let t = o.mask && o.mask(w) ? maskWord(w.text) : w.text;
-      if (sentStart) t = capFirst(t);
+      if (sentStart) t = capFirst(t, tr);
       sentStart = false; lastSeen = w;
       if (cur) {
         const len = cur.text.length + 1 + t.length;
@@ -335,7 +364,6 @@
     sade: { font: 'Segoe UI Semibold', size: 0.85, hi: 'none', pop: 'none', outline: 0.6 },
     tek: { font: 'Arial Black', size: 1.5, upper: true, hi: 'none', pop: 'word', chunk: 1, outline: 1.5, pos: 'orta' }
   };
-  const trUpper = (t) => String(t).toLocaleUpperCase('tr');
   // satiri kelime gruplarina bol (TikTok tarzi 2-3 kelime / tek kelime)
   function chunkLines(lines, n) {
     if (!n) return lines;
@@ -375,7 +403,8 @@
     const ev = [];
     const POP = BS + 'fscx88' + BS + 'fscy88' + BS + 't(0,140,' + BS + 'fscx100' + BS + 'fscy100)';
     const WPOP = BS + 'fscx118' + BS + 'fscy118' + BS + 't(0,110,' + BS + 'fscx100' + BS + 'fscy100)';
-    const show = (t) => assText(P.upper ? trUpper(t) : t);
+    const tr = isTurkish(o.lang, lines.map((l) => l.text).join(' '), o.detected);
+    const show = (t) => assText(P.upper ? upperFor(t, tr) : t);
     const mark = (t) => {
       let on = '', off = '';
       if (P.hi === 'color') { on += `${BS}1c${hi}&`; off += `${BS}1c&H00FFFFFF&`; }
@@ -615,7 +644,7 @@
     return (String(text || '').replace(/\s+$/, '') + (text && text.trim() ? '\n' : '') + add.join('\n') + '\n');
   }
 
-  const api = { parseDict, applyDict, setDict, learnPairs, addToDict, isFillerWord, ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange };
+  const api = { parseDict, applyDict, setDict, learnPairs, addToDict, isFillerWord, ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange, isTurkish, looksTurkish, resolveLang, upperFor };
   root.ACSPEECH = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

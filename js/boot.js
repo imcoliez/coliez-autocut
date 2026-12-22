@@ -19,7 +19,7 @@
     var la = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     if (!fs.existsSync(path.join(la, 'ColiezAutoCut', 'runtime', 'ext.prev.txt'))) return; // geri donulecek surum yok
     var ext = decodeURI(window.__adobe_cep__.getSystemPath('extension')).replace(/^file:\/\//, '').replace(/^\/([A-Za-z]:)/, '$1');
-    var r = require('child_process').spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    var r = require('child_process').spawnSync(((process.env.SystemRoot || process.env.windir || 'C:\\Windows') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
       path.join(ext, 'scripts', 'update-extension.ps1'), '-Rollback', '-Panel'], { windowsHide: true, encoding: 'utf8', timeout: 120000 });
     ls.setItem(KEY, JSON.stringify({ n: 0, t: Date.now() }));
     var m = String(r.stdout || '').match(/EXTROLLEDBACK\s+(\S+)/);

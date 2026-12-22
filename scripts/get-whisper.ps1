@@ -1,7 +1,8 @@
-param([string]$Dest, [string]$Model = 'small')
-$ErrorActionPreference = 'Stop'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$ProgressPreference = 'SilentlyContinue'
+# Coliez AutoCut - yedek altyazi motoru (whisper.cpp) + ggml modeli. faster-whisper kurulamazsa setup-runtime.ps1 cagirir.
+# Guvenlik: sabit surum + SHA256 (ai\core.json); "en son surum" taramasi ve ucuncu taraf aynalar yok.
+# Resmi adres olmazsa kullanicinin GitHub yedegi (ai-1) denenir.
+param([string]$Dest, [ValidateSet('small', 'medium')] [string]$Model = 'small', [string]$Lang = '', [switch]$Panel)
+. (Join-Path $PSScriptRoot 'common.ps1')
 New-Item -ItemType Directory -Path $Dest -Force | Out-Null
 
 function Find-Exe {
@@ -10,77 +11,34 @@ function Find-Exe {
   return $e
 }
 
-# Surum dosya adlari zamanla degisebiliyor: son surumleri tara, Windows x64 CPU zip'ini esnek kuralla sec
-function Pick-Asset($assets) {
-  $c = @($assets | Where-Object { $_.name -match '\.zip$' -and $_.name -match 'x64|win64|windows' -and $_.name -notmatch 'cublas|blas|vulkan|cuda|openvino|xcframework|arm|win32|sycl|hip|metal|android' })
-  $p = $c | Where-Object { $_.name -match 'bin' } | Select-Object -First 1
-  if (-not $p) { $p = $c | Select-Object -First 1 }
-  return $p
-}
-
+$core = Get-Core
 $exe = Find-Exe
 if (-not $exe) {
-  Write-Host 'Whisper motoru indiriliyor...'
-  $zip = Join-Path $env:TEMP 'coliez-whisper.zip'
-  if (Test-Path $zip) { Remove-Item $zip -Force }
-  $got = $false
-  $hdr = @{ 'User-Agent' = 'ColiezAutoCut'; 'Accept' = 'application/vnd.github+json' }
-  $lastRels = $null
-
-  # 1) GitHub API: son 30 surumu tara
-  foreach ($repo in @('ggml-org/whisper.cpp', 'ggerganov/whisper.cpp')) {
-    if ($got) { break }
-    try {
-      $rels = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=30" -Headers $hdr
-      if (-not $lastRels) { $lastRels = $rels }
-    } catch { Write-Host ("GitHub API hatasi ($repo): " + $_.Exception.Message); continue }
-    foreach ($rel in $rels) {
-      $a = Pick-Asset $rel.assets
-      if ($a) {
-        Write-Host ("Surum " + $rel.tag_name + " / " + $a.name + " indiriliyor...")
-        try { Invoke-WebRequest -Uri $a.browser_download_url -OutFile $zip -UseBasicParsing; $got = $true; break }
-        catch { Write-Host ("Indirme hatasi: " + $_.Exception.Message) }
-      }
-    }
+  $pin = $core.whisper_cpp
+  Write-Host "Whisper motoru indiriliyor ($($pin.version))..."
+  $zip = Join-Path $RT $pin.dest
+  if (-not (Get-Url @($pin.urls) $zip -Sha256 $pin.sha256)) {
+    throw ('Whisper Windows paketi indirilemedi ya da dogrulanamadi (SHA256). Interneti kontrol edip kurulumu tekrar calistir.')
   }
-
-  # 2) Bilinen surum adreslerini dogrudan dene
-  if (-not $got) {
-    Write-Host 'API ile bulunamadi, bilinen surumler deneniyor...'
-    foreach ($t in @('v1.8.2', 'v1.8.0', 'v1.7.6', 'v1.7.5', 'v1.7.4', 'v1.7.3', 'v1.7.2')) {
-      foreach ($repo in @('ggml-org/whisper.cpp', 'ggerganov/whisper.cpp')) {
-        $u = "https://github.com/$repo/releases/download/$t/whisper-bin-x64.zip"
-        try { Invoke-WebRequest -Uri $u -OutFile $zip -UseBasicParsing; Write-Host ("Indirildi: $t"); $got = $true; break } catch { }
-      }
-      if ($got) { break }
-    }
-  }
-
-  if (-not $got) {
-    if ($lastRels) {
-      foreach ($rel in ($lastRels | Select-Object -First 3)) { Write-Host ("Surum " + $rel.tag_name + " dosyalari: " + (($rel.assets | ForEach-Object { $_.name }) -join ', ')) }
-    }
-    throw 'Whisper Windows paketi indirilemedi. Elle kurulum: https://github.com/ggml-org/whisper.cpp/releases adresinden Windows x64 zip dosyasini indirip icindekileri su klasore cikar: ' + $Dest
-  }
-
-  Expand-Archive -Path $zip -DestinationPath $Dest -Force
-  Remove-Item $zip -Force
+  $tmp = Join-Path $RT 'whisper-tmp'
+  try {
+    Expand-Zip $zip $tmp
+    New-Item -ItemType Directory -Force -Path $Dest | Out-Null
+    Copy-Item (Join-Path $tmp '*') $Dest -Recurse -Force
+  } finally { Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue }
   $exe = Find-Exe
   if (-not $exe) { throw 'whisper-cli.exe paket icinde bulunamadi (zip beklenenden farkli).' }
 }
 Write-Host ('Motor hazir: ' + $exe.FullName)
 
 $modelFile = Join-Path $Dest ("ggml-$Model.bin")
-if (-not (Test-Path $modelFile)) {
+$m = $core.("ggml_$Model")
+$have = (Test-Path $modelFile) -and ((Get-Item $modelFile).Length -eq [int64]$m.size)
+if (-not $have) {
   Write-Host "Model indiriliyor ($Model). Buyuk bir dosya, biraz surebilir..."
-  $part = "$modelFile.part"
-  if (Test-Path $part) { Remove-Item $part -Force }
-  $ok = $false
-  foreach ($u in @("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$Model.bin", "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/ggml-$Model.bin")) {
-    try { Invoke-WebRequest -Uri $u -OutFile $part -UseBasicParsing; $ok = $true; break }
-    catch { Write-Host ("Model adresi olmadi: " + $_.Exception.Message) }
+  # Get-Url SHA256'yi dogrular; uyusmayan dosya silinir ve sonraki adres denenir
+  if (-not (Get-Url @($m.urls) $modelFile -Sha256 $m.sha256 -MinBytes 1000000)) {
+    throw ('Model indirilemedi ya da dogrulanamadi (SHA256). Interneti kontrol edip kurulumu tekrar calistir.')
   }
-  if (-not $ok) { throw ('Model indirilemedi. Elle: https://huggingface.co/ggerganov/whisper.cpp/tree/main adresinden ggml-' + $Model + '.bin dosyasini indirip su klasore koy: ' + $Dest) }
-  Move-Item $part $modelFile -Force
 }
 Write-Host 'Altyazi motoru hazir.'

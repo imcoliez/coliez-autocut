@@ -51,14 +51,14 @@
     try { eng = await A.detectEngine(); } catch (e) { /* yok */ }
     const py = eng && eng.py;
     const parts = [
-      '# Coliez AutoCut hata kaydi',
+      '# Coliez Studio hata kaydı',
       `Tarih: ${new Date().toString()}`,
       `Eklenti: v${A.VERSION || (document.querySelector('h1 small') || {}).textContent || '?'}`,
       `Premiere: ${pr}`,
       `Windows: ${os.release()} · ${os.arch()} · CPU: ${(os.cpus()[0] || {}).model || '?'} x${os.cpus().length} · RAM: ${Math.round(os.totalmem() / 1073741824)} GB (boş ${Math.round(os.freemem() / 1073741824)} GB)`,
       `Node: ${process.version}`,
       '',
-      '## Konusma motoru',
+      '## Konuşma motoru',
       `Motor: ${eng ? eng.kind : 'bulunamadı'} ${py || ''}`,
       py ? `faster-whisper: ${await cmdLine(py, ['-I', '-c', 'import faster_whisper,ctranslate2,onnxruntime;print(faster_whisper.__version__,ctranslate2.__version__,onnxruntime.__version__)'])}` : '',
       `ffmpeg: ${await cmdLine(A.ffmpegPath(), ['-hide_banner', '-version'])}`,
@@ -68,7 +68,7 @@
       '',
       '## Ayarlar', settingsDump(),
       '',
-      '## Kayit (log)', ($('log').textContent || '').slice(-60000)
+      '## Kayıt (log)', ($('log').textContent || '').slice(-60000)
     ];
     return parts.join('\n').replace(EMAIL, '<e-posta>').replace(new RegExp(os.homedir().replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'gi'), '%USERPROFILE%');
   }

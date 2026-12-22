@@ -282,12 +282,19 @@ function toolTransitions(plan) {
 
 // ---------- basta ve sonda karartma ----------
 // plan: {seqId, fps, track, frames, start, end, audio, vnames:[...]} - yalnizca ilk klibin basina / son klibin sonuna uygular
-function edgeAdd(qt, clips, start, end, trans, dur, tol) {
+// bounds [bas, son] verilirse (ses track'leri) yalnizca sequence'in basinda baslayan / sonunda biten klibe uygulanir:
+// eskiden her ses track'inin ilk ve son klibi (ortada biten anlatim dahil) kisiliyordu.
+function edgeAdd(qt, clips, start, end, trans, dur, tol, bounds) {
   var added = 0, failed = 0, i, n, k, qstarts = [];
   if (!clips || clips.numItems < 1) return [0, 0];
-  for (n = 0; n < qt.numItems; n++) { var s0 = -1; try { s0 = qt.getItemAt(n).start.secs; } catch (e1) {} qstarts.push(s0); }
   var first = clips[0], last = clips[clips.numItems - 1];
   for (i = 1; i < clips.numItems; i++) { if (clips[i].start.seconds < first.start.seconds) first = clips[i]; if (clips[i].end.seconds > last.end.seconds) last = clips[i]; }
+  if (bounds) {
+    if (Math.abs(first.start.seconds - bounds[0]) > tol) start = false;
+    if (Math.abs(last.end.seconds - bounds[1]) > tol) end = false;
+  }
+  if (!start && !end) return [0, 0];
+  for (n = 0; n < qt.numItems; n++) { var s0 = -1; try { s0 = qt.getItemAt(n).start.secs; } catch (e1) {} qstarts.push(s0); }
   var jobs = [];
   if (end) jobs.push([last, false]);
   if (start) jobs.push([first, true]);
@@ -311,11 +318,19 @@ function toolEdgeFades(plan) {
     var rv = edgeAdd(qs.getVideoTrackAt(plan.track), tr.clips, plan.start, plan.end, vt, dur, tol);
     var ra = 0, rf = 0;
     if (plan.audio) {
-      var at = qeTransition(true, ["Constant Power", "Sabit G\u00fc\u00e7"]);
+      var at = qeTransition(true, audioFadeNames());
       if (at) {
+        // sequence'in icerik siniri: tum track'lerdeki en erken baslangic / en gec bitis
+        var lo = Infinity, hi = 0, all = [seq.videoTracks, seq.audioTracks], g, cl;
+        for (g = 0; g < 2; g++) {
+          for (t = 0; t < all[g].numTracks; t++) {
+            cl = all[g][t].clips;
+            for (i = 0; i < cl.numItems; i++) { lo = Math.min(lo, cl[i].start.seconds); hi = Math.max(hi, cl[i].end.seconds); }
+          }
+        }
         for (t = 0; t < seq.audioTracks.numTracks; t++) {
           if (isLocked(seq.audioTracks[t])) continue;
-          var r = edgeAdd(qs.getAudioTrackAt(t), seq.audioTracks[t].clips, plan.start, plan.end, at, dur, tol);
+          var r = edgeAdd(qs.getAudioTrackAt(t), seq.audioTracks[t].clips, plan.start, plan.end, at, dur, 2 * tol, [lo, hi]);
           ra += r[0]; rf += r[1];
         }
       }
@@ -408,16 +423,51 @@ function libBin() {
   }
   return root.createBin(name);
 }
-// plan: {seqId, path, kind: "audio" | "video", dur}. Oynatma kafasinda bos bir track'e koyar (yoksa yeni track ekler)
+function subBin(parent, name) {
+  var i;
+  for (i = 0; i < parent.children.numItems; i++) {
+    if (parent.children[i].type === ProjectItemType.BIN && parent.children[i].name === name) return parent.children[i];
+  }
+  return parent.createBin(name);
+}
+// Iptal / hata: bir isin yerlestirdigi klipleri (medya yolu dir altinda) tum track'lerden siler ve isin alt klasorunu
+// (bin) projeden kaldirir; sequence isten onceki haline doner. plan: {seqId, dir, bin?}. Donus OK|silinen
+function toolRemovePlaced(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), dir = String(plan.dir).replace(/\\/g, "/").toLowerCase(), n = 0, g, t, j;
+    if (dir.length < 4) return "ERR|Klasor gecersiz.";
+    if (dir.charAt(dir.length - 1) !== "/") dir += "/";
+    var all = [seq.videoTracks, seq.audioTracks];
+    for (g = 0; g < 2; g++) {
+      for (t = 0; t < all[g].numTracks; t++) {
+        var cl = all[g][t].clips;
+        for (j = cl.numItems - 1; j >= 0; j--) {
+          var mp = "";
+          try { mp = cl[j].projectItem ? String(cl[j].projectItem.getMediaPath()).replace(/\\/g, "/").toLowerCase() : ""; } catch (e0) {}
+          if (mp && mp.indexOf(dir) === 0) { try { cl[j].remove(false, true); n++; } catch (e1) {} }
+        }
+      }
+    }
+    if (plan.bin) {
+      var lib = libBin(), i;
+      for (i = lib.children.numItems - 1; i >= 0; i--) {
+        var c = lib.children[i];
+        if (c.type === ProjectItemType.BIN && c.name === plan.bin) { try { c.deleteBin(); } catch (e2) {} }
+      }
+    }
+    return "OK|" + n;
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+// plan: {seqId, path, kind: "audio" | "video", dur, at?, bin?}. bin: kutuphanede bu isin alt klasoru (iptalde toplu silinir). at verilmezse oynatma kafasinda bos bir track'e koyar (yoksa yeni track ekler)
 function toolPlace(plan) {
   try {
     var seq = toolSeq(plan.seqId);
     var f = new File(plan.path);
     if (!f.exists) return "ERR|Dosya bulunamadi.";
-    var bin = libBin(), item = findItemByPath(bin, plan.path, 0);
+    var bin = plan.bin ? subBin(libBin(), plan.bin) : libBin(), item = findItemByPath(bin, plan.path, 0);
     if (!item) { app.project.importFiles([plan.path], true, bin, false); item = findItemByPath(bin, plan.path, 0); }
     if (!item) return "ERR|Dosya projeye aktarilamadi.";
-    var ph = Number(seq.getPlayerPosition().seconds), rng = [[ph, ph + Math.max(0.5, plan.dur || 3)]];
+    var ph = (typeof plan.at === "number") ? plan.at : Number(seq.getPlayerPosition().seconds), rng = [[ph, ph + Math.max(0.5, plan.dur || 3)]];
     var tracks = plan.kind === "audio" ? seq.audioTracks : seq.videoTracks, t, pick = -1;
     for (t = (plan.kind === "audio" ? 0 : 1); t < tracks.numTracks; t++) {
       if (!isLocked(tracks[t]) && trackFree(tracks[t], rng)) { pick = t; break; }
@@ -434,8 +484,33 @@ function toolPlace(plan) {
       if (tracks.numTracks > before) pick = tracks.numTracks - 1;
     }
     if (pick < 0) return "ERR|Bos track bulunamadi.";
+    var had = tracks[pick].clips.numItems;
     tracks[pick].overwriteClip(item, ticksOf(ph));
+    if (tracks[pick].clips.numItems <= had) return "ERR|Klip timeline'a yerlesmedi.";
     return "OK|" + (plan.kind === "audio" ? "A" : "V") + (pick + 1);
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
+// plan: {seqId, a, b, db, skip}. [a,b] icindeki ses kliplerinin duzeyini db kadar kisar (anlatim altinda oyun sesi).
+// skip: bu dosyanin klipleri (anlatimin kendisi) kisilmaz. Anahtar kareli kliplere dokunmaz.
+function toolDuck(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), t, i, n = 0, f = Math.pow(10, plan.db / 20), tol = 0.05;
+    for (t = 0; t < seq.audioTracks.numTracks; t++) {
+      var tr = seq.audioTracks[t];
+      if (isLocked(tr)) continue;
+      for (i = 0; i < tr.clips.numItems; i++) {
+        var c = tr.clips[i], mp = "";
+        if (c.start.seconds < plan.a - tol || c.end.seconds > plan.b + tol) continue;
+        try { mp = c.projectItem ? String(c.projectItem.getMediaPath()) : ""; } catch (e0) {}
+        if (plan.skip && mp && String(mp).replace(/\\/g, "/").toLowerCase() === String(plan.skip).replace(/\\/g, "/").toLowerCase()) continue;
+        var p = levelParam(c);
+        if (!p || p.isTimeVarying()) continue;
+        p.setValue(p.getValue() * f, 1);
+        n++;
+      }
+    }
+    return "OK|" + n;
   } catch (e) { return "ERR|" + e.toString(); }
 }
 
@@ -453,4 +528,84 @@ function toolTrackClips(kind, ti) {
     }
     return '{"clips":[' + out.join(",") + ']}';
   } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
+}
+
+// Hepsini yap oncesi: bu sequence daha once islenmis mi (kesilmis / sansurlu / fragmanli)? Donus JSON
+function toolWorkInfo() {
+  try {
+    var seq = app.project.activeSequence, i, marks = 0, teaser = false;
+    if (!seq) return '{"error":"Aktif sequence yok."}';
+    var ms = seq.markers, m = ms.getFirstMarker();
+    while (m) { if (/^Sansur/.test(String(m.name))) marks++; m = ms.getNextMarker(m); }
+    var v1 = seq.videoTracks[0];
+    if (v1 && v1.clips.numItems > 0) {
+      var c0 = v1.clips[0];
+      var mp0 = "";
+      try { mp0 = c0.projectItem ? c0.projectItem.getMediaPath() : ""; } catch (eM) { mp0 = ""; }
+      if (!mp0 && c0.start.seconds < 0.05 && /Fragman/.test(String(c0.name))) teaser = true;
+    }
+    // timeline altyazisi zaten var mi: vurgulu altyazi katmani (altyazi_vurgulu_*.mov, fragman altyazisi haric) ya da altyazi track'i
+    var subs = false, t, j;
+    for (t = 0; t < seq.videoTracks.numTracks && !subs; t++) {
+      var vc = seq.videoTracks[t].clips;
+      for (j = 0; j < vc.numItems; j++) {
+        var mp = "";
+        try { mp = vc[j].projectItem ? String(vc[j].projectItem.getMediaPath()) : ""; } catch (eV) {}
+        if (/altyazi_vurgulu_\d{8}_\d{6}\.mov$/i.test(mp)) { subs = true; break; }
+      }
+    }
+    var caps = 0;
+    try { if (seq.captionTracks) caps = seq.captionTracks.numTracks || 0; } catch (eC) {}
+    return '{"name":"' + esc(seq.name) + '","seqId":"' + esc(seq.sequenceID) + '","censor":' + marks + ',"teaser":' + teaser + ',"cut":' + (/\(Coliez\)\s*$/.test(String(seq.name)) ? 'true' : 'false') +
+      ',"subs":' + (subs ? 'true' : 'false') + ',"captions":' + caps + '}';
+  } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
+}
+
+// plan: {seqId, ranges:[[a,b]...], db, fade, skip:[yol...]}. Her araliktaki ses kliplerinin duzeyini anahtar kareyle db kadar kisar
+// (tam anlatim: anlatim surerken oyun sesi hafif kisik, anlatim bitince eski duzeyine doner). Klip araligin bir kismindaysa
+// yalnizca o kisim kisilir. skip: anlatim dosyalari kisilmaz. Donus OK|kisilan_parca
+function duckByKeys(clip, a, b, fade, f) {
+  var p = levelParam(clip);
+  if (!p) return false;
+  var st = clip.start.seconds, en = clip.end.seconds, ip = clip.inPoint.seconds;
+  var A = Math.max(a, st), B = Math.min(b, en);
+  if (B - A < 0.05) return false;
+  var lo = ip, hi = ip + (en - st), mA = ip + (A - st), mB = ip + (B - st);
+  var v0 = 0.17782794;
+  if (!p.isTimeVarying()) {
+    try { v0 = p.getValue(); } catch (e0) {}
+    p.setTimeVarying(true);
+    p.addKey(mkTime(lo)); p.setValueAtKey(mkTime(lo), v0, 0);
+  } else {
+    try { v0 = p.getValueAtTime(mkTime(Math.max(lo, mA - fade))); } catch (e1) {}
+  }
+  var keys = [[Math.max(lo, mA - fade), v0], [mA, v0 * f], [mB, v0 * f], [Math.min(hi, mB + fade), v0]], k;
+  for (k = 0; k < keys.length; k++) {
+    if (k === 0 && keys[0][0] >= mA - 0.001) continue;
+    if (k === 3 && keys[3][0] <= mB + 0.001) continue;
+    p.addKey(mkTime(keys[k][0]));
+    p.setValueAtKey(mkTime(keys[k][0]), keys[k][1], k === 3 ? 1 : 0);
+  }
+  return true;
+}
+function toolDuckRanges(plan) {
+  try {
+    var seq = toolSeq(plan.seqId), t, i, r, n = 0, errs = 0, f = Math.pow(10, plan.db / 20), fade = plan.fade || 0.3;
+    var skip = {};
+    for (i = 0; i < (plan.skip || []).length; i++) skip[String(plan.skip[i]).replace(/\\/g, "/").toLowerCase()] = 1;
+    for (t = 0; t < seq.audioTracks.numTracks; t++) {
+      var tr = seq.audioTracks[t];
+      if (isLocked(tr)) continue;
+      for (i = 0; i < tr.clips.numItems; i++) {
+        var c = tr.clips[i], mp = "";
+        try { mp = c.projectItem ? String(c.projectItem.getMediaPath()).replace(/\\/g, "/").toLowerCase() : ""; } catch (e0) {}
+        if (mp && skip[mp]) continue;
+        for (r = 0; r < plan.ranges.length; r++) {
+          if (c.end.seconds <= plan.ranges[r][0] || c.start.seconds >= plan.ranges[r][1]) continue;
+          try { if (duckByKeys(c, plan.ranges[r][0], plan.ranges[r][1], fade, f)) n++; } catch (e1) { errs++; }
+        }
+      }
+    }
+    return "OK|" + n + "|" + errs;
+  } catch (e) { return "ERR|" + e.toString(); }
 }

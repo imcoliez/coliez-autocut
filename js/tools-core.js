@@ -578,18 +578,22 @@
 
   // ---------- Shorts goruntu filtresi (ffmpeg) ----------
   // mode: crop (tam ekran kirp) | blur (bulanik arka plan, goruntunun tamami) | black (siyah bant). zoom >= 1, fx 0..1
-  const even = (v) => Math.max(2, Math.round(v / 2) * 2);
   function shortsFilter(o) {
     const W = o.w, H = o.h, z = Math.max(1, o.zoom || 1), fx = Math.min(1, Math.max(0, o.fx == null ? 0.5 : o.fx)).toFixed(3);
+    // Once kirp, sonra olcekle: buyuk kaynagin tamamini olceklemek yerine yalnizca gorunen kisim olceklenir (ayni kadraj,
+    // eskiden scale -> crop; kaynak koordinatina cevrilmis hali). Genislik/yukseklik cift sayi (yuv420).
+    const ev = (e, lim) => `min(${lim},2*round((${e})/2))`; // en yakin cift sayi, kaynaktan buyuk olamaz
     if (o.mode === 'blur' || o.mode === 'black') {
-      const fw = even(W * z);
-      const fg = `scale=${fw}:-2,crop='min(iw,${W})':'min(ih,${H})':'(iw-min(iw,${W}))*${fx}':'(ih-min(ih,${H}))/2'`;
+      // on plan: genislik W*z'ye olcekleyip W x min(.,H) kirpmanin esi: kaynaktan iw/z genislik, min(ih, iw*H/(W*z)) yukseklik
+      const fg = `crop=w='${ev(`iw/${z}`, 'iw')}':h='${ev(`ow*${H}/${W}`, 'ih')}':x='(iw-ow)*${fx}':y='(ih-oh)/2',scale=${W}:-2`;
       if (o.mode === 'black') return `[${o.input}]${fg},pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
-      return `[${o.input}]split[vb][vf];[vb]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:2,eq=brightness=-0.07[vbg];` +
+      const bg = `crop=w='${ev(`if(gt(a,${W}/${H}),ih*${W}/${H},iw)`, 'iw')}':h='${ev(`if(gt(a,${W}/${H}),ih,iw*${H}/${W})`, 'ih')}',scale=${W}:${H}`;
+      return `[${o.input}]split[vb][vf];[vb]${bg},boxblur=24:2,eq=brightness=-0.07[vbg];` +
         `[vf]${fg}[vfg];[vbg][vfg]overlay=(W-w)/2:(H-h)/2,setsar=1`;
     }
-    const wz = even(W * z), hz = even(H * z);
-    return `[${o.input}]scale=w='if(gt(a,${W}/${H}),-2,${wz})':h='if(gt(a,${W}/${H}),${hz},-2)',crop=${W}:${H}:'(iw-${W})*${fx}':'(ih-${H})/2',setsar=1`;
+    // tam ekran kirp: kaynaktan W/H oranli, z kadar dar pencere (yatayda fx'e gore, dikeyde ortadan), sonra W x H
+    const cw = `if(gt(a,${W}/${H}),ih/${z}*${W}/${H},iw/${z})`, ch = `if(gt(a,${W}/${H}),ih/${z},iw/${z}*${H}/${W})`;
+    return `[${o.input}]crop=w='${ev(cw, 'iw')}':h='${ev(ch, 'ih')}':x='(iw-ow)*${fx}':y='(ih-oh)/2',scale=${W}:${H},setsar=1`;
   }
 
   const api = { tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, punchMoments, zoomPlan, zoomFilter };

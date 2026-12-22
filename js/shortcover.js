@@ -38,7 +38,73 @@
     return sd + 0.35 * Math.min(mean, 150) + 0.25 * (sat / n);
   }
 
-  const api = { splitLines, liveliness, CW, CH };
+  // Profesyonel kare puani: netlik (bulanik aksiyon karesi elenir), pozlama (karanlik / patlamis kare elenir),
+  // ortadaki ayrinti (karakter / olay kadrajin ortasindaysa one cikar), renk. data: RGBA, w x h kucuk kare.
+  const SHARP_REF = 900, CENTER_W = 0.6;
+  function frameScore(data, w, h) {
+    const n = w * h;
+    if (!n || data.length < n * 4) return 0;
+    const y = new Float32Array(n);
+    let sum = 0, sat = 0, dark = 0, blown = 0;
+    for (let i = 0; i < n; i++) {
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+      const v = 0.299 * r + 0.587 * g + 0.114 * b;
+      y[i] = v; sum += v;
+      sat += Math.max(r, g, b) - Math.min(r, g, b);
+      if (v < 28) dark++; else if (v > 245) blown++;
+    }
+    let lap = 0, lapC = 0, cnt = 0, cntC = 0;
+    const x0 = w * (1 - CENTER_W) / 2, x1 = w - x0, y0 = h * (1 - CENTER_W) / 2, y1 = h - y0;
+    for (let j = 1; j < h - 1; j++) {
+      for (let i = 1; i < w - 1; i++) {
+        const k = j * w + i;
+        const l = 4 * y[k] - y[k - 1] - y[k + 1] - y[k - w] - y[k + w];
+        lap += l * l; cnt++;
+        if (i >= x0 && i < x1 && j >= y0 && j < y1) { lapC += l * l; cntC++; }
+      }
+    }
+    const mean = sum / n;
+    const sharp = Math.min(1.5, (cnt ? lap / cnt : 0) / SHARP_REF);
+    const center = Math.min(1.5, (cntC ? lapC / cntC : 0) / SHARP_REF);
+    const expo = 1 - Math.min(1, Math.abs(mean - 125) / 125);
+    const bad = (dark + blown) / n;
+    return 40 * sharp + 30 * center + 20 * expo + 10 * Math.min(1, sat / n / 90) - 60 * Math.max(0, bad - 0.35);
+  }
+
+  // Yazinin konacagi yukseklik: aday bantlardan en az ayrintili olani (yazi karakterin / olayin ustune binmez).
+  // Bantlar Instagram 3:4 kirpmasinin ve Shorts arayuzunun (alt kisim) icinde.
+  const TEXT_SPOTS = [0.24, 0.36, 0.62];
+  const SPOT_HALF = 0.07;
+  function textSpot(data, w, h) {
+    if (!w || !h || data.length < w * h * 4) return TEXT_Y;
+    const lum = (i) => 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+    let best = TEXT_Y, bv = Infinity;
+    for (const c of TEXT_SPOTS) {
+      const j0 = Math.max(1, Math.floor((c - SPOT_HALF) * h)), j1 = Math.min(h - 1, Math.ceil((c + SPOT_HALF) * h));
+      let e = 0, n = 0;
+      for (let j = j0; j < j1; j++) {
+        for (let i = 1; i < w - 1; i++) {
+          const k = j * w + i, l = 4 * lum(k) - lum(k - 1) - lum(k + 1) - lum(k - w) - lum(k + w);
+          e += l * l; n++;
+        }
+      }
+      const v = (n ? e / n : 0) * (c === TEXT_Y ? 0.85 : 1);  // esitlikte klasik yer
+      if (v < bv) { bv = v; best = c; }
+    }
+    return best;
+  }
+
+  // Kaydedilen kapak bilgisi (sonradan duzenlemek icin) dogrulanir
+  function readMeta(obj) {
+    if (!obj || typeof obj !== 'object' || typeof obj.frame !== 'string') return null;
+    const text = Array.isArray(obj.text) ? [String(obj.text[0] || ''), String(obj.text[1] || '')] : ['', ''];
+    const alts = Array.isArray(obj.alts) ? obj.alts.filter((x) => Array.isArray(x)).map((x) => [String(x[0] || ''), String(x[1] || '')]).slice(0, 6) : [];
+    const n = (v, d) => (Number.isFinite(+v) ? +v : d);
+    return { frame: obj.frame, t: n(obj.t, 0), text, alts, ty: n(obj.ty, TEXT_Y), size: Math.max(50, Math.min(160, n(obj.size, 100))),
+      tOff: { x: n(obj.tOff && obj.tOff.x, 0), y: n(obj.tOff && obj.tOff.y, 0) } };
+  }
+
+  const api = { splitLines, liveliness, frameScore, textSpot, readMeta, CW, CH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window === 'undefined' || !window.ACF) return;
 
@@ -56,11 +122,11 @@
     im.src = window.ACF.fileUrlOf(file) + '?' + Date.now();
   });
   function score(img) {
-    const c = document.createElement('canvas'), W = 36, H = 64;
+    const c = document.createElement('canvas'), W = 108, H = 192;
     c.width = W; c.height = H;
     const g = c.getContext('2d');
     g.drawImage(img, 0, 0, W, H);
-    return liveliness(g.getImageData(0, 0, W, H).data);
+    return frameScore(g.getImageData(0, 0, W, H).data, W, H);
   }
 
   function strokeText(g, t, x, y, fill, size) {
@@ -70,12 +136,14 @@
     g.lineWidth = size * 0.2; g.strokeStyle = '#000'; g.strokeText(t, x, y);
     g.fillStyle = fill; g.fillText(t, x, y);
   }
-  function fit(g, lines) {
+  function fit(g, lines, scale) {
     let size = SIZE_START;
     for (; size > SIZE_MIN; size -= 6) {
       g.font = `${size}px ${FONT}`;
       if (Math.max(...lines.map((l) => g.measureText(l).width)) <= TEXT_MAX_W) break;
     }
+    size = Math.round(size * (scale || 1));
+    g.font = `${size}px ${FONT}`;
     return size;
   }
   // d: {img, text: [satir1, satir2], tOff: {x, y}} -> d.cv (1080x1920) uzerine cizer
@@ -83,13 +151,13 @@
     const g = cv.getContext('2d');
     g.clearRect(0, 0, CW, CH);
     g.drawImage(d.img, 0, 0, CW, CH);
-    const ty = CH * TEXT_Y + d.tOff.y;
+    const ty = CH * (d.ty || TEXT_Y) + d.tOff.y;
     const gr = g.createLinearGradient(0, ty - CH * 0.2, 0, ty + CH * 0.2);
     gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(0, 0, CW, CH);
     const lines = d.text.map((l) => String(l || '').trim().toLocaleUpperCase('tr')).filter(Boolean);
     if (lines.length) {
-      const size = fit(g, lines), lh = size * 1.02;
+      const size = fit(g, lines, (d.size || 100) / 100), lh = size * 1.02;
       const c1 = val('th_c1', '#FFFFFF'), c2 = val('th_c2', '#FFD600');
       g.save();
       g.translate(CW / 2 + d.tOff.x, ty); g.rotate(TILT);
@@ -111,9 +179,30 @@
 
   // ---------- duzenlenebilir liste ----------
   let covers = [], selected = 0;
+  const metaOf = (out) => out.replace(/\.jpg$/i, '.json');
+  const rawOf = (out) => out.replace(/\.jpg$/i, '_kare.jpg');
   function save(d) {
     const url = d.cv.toDataURL('image/jpeg', 0.92);
     fs.writeFileSync(d.out, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+    try {
+      fs.writeFileSync(metaOf(d.out), JSON.stringify({ frame: path.basename(d.raw || ''), t: d.t, text: d.text, alts: d.alts || [], ty: d.ty, size: d.size, tOff: d.tOff }), 'utf8');
+    } catch (e) { /* bilgi yazilamazsa kapak yine kayitli */ }
+  }
+  // ham kareyi (yazisiz) kapagin yanina kaydet: sonradan acilip yazisi degistirilebilsin
+  function saveRaw(d) {
+    const c = document.createElement('canvas');
+    c.width = CW; c.height = CH;
+    c.getContext('2d').drawImage(d.img, 0, 0, CW, CH);
+    const url = c.toDataURL('image/jpeg', 0.92);
+    d.raw = rawOf(d.out);
+    fs.writeFileSync(d.raw, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+  }
+  function spotOf(img) {
+    const c = document.createElement('canvas'), W = 54, H = 96;
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, W, H);
+    return textSpot(g.getImageData(0, 0, W, H).data, W, H);
   }
   const timers = new Map();
   function saveSoon(d) { clearTimeout(timers.get(d)); timers.set(d, setTimeout(() => save(d), SAVE_DELAY)); }
@@ -122,7 +211,24 @@
     const d = covers[k];
     if (!d) return;
     $('vr_cl1').value = d.text[0] || ''; $('vr_cl2').value = d.text[1] || '';
+    if ($('vr_csize')) $('vr_csize').value = d.size || 100;
+    renderAlts(d);
+    $('vr_cprev').disabled = $('vr_cnext').disabled = !d.grab;
     covers.forEach((x, i) => x.cv.classList.toggle('on', i === k));
+  }
+  // modelin yazdigi diger secenekler: tikla, kapaga gelsin
+  function renderAlts(d) {
+    const box = $('vr_calts');
+    if (!box) return;
+    box.textContent = '';
+    for (const o of d.alts || []) {
+      const b = document.createElement('button');
+      b.className = 'sec';
+      b.textContent = o.filter(Boolean).join(' / ');
+      b.onclick = () => { d.text = [o[0] || '', o[1] || '']; $('vr_cl1').value = d.text[0]; $('vr_cl2').value = d.text[1]; render(d.cv, d); save(d); };
+      box.appendChild(b);
+    }
+    box.style.display = (d.alts || []).length ? '' : 'none';
   }
   function startDrag(ev, k) {
     ev.preventDefault();
@@ -133,7 +239,8 @@
     const move = (e) => {
       const dx = (e.clientX - x0) * sc, dy = (e.clientY - y0) * sc;
       if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-      d.tOff = { x: Math.max(-CW / 2, Math.min(CW / 2, o0.x + dx)), y: Math.max(-CH * TEXT_Y, Math.min(CH * (1 - TEXT_Y), o0.y + dy)) };
+      const ty = d.ty || TEXT_Y;
+      d.tOff = { x: Math.max(-CW / 2, Math.min(CW / 2, o0.x + dx)), y: Math.max(-CH * ty, Math.min(CH * (1 - ty), o0.y + dy)) };
       render(d.cv, d);
     };
     const up = () => {
@@ -164,17 +271,35 @@
   }
 
   // frames: aday kare dosyalari (dikey) + zamanlari; en canlisi secilir. grab(t, file): o anin dikey karesini alir
-  async function make(frames, text, out, grab) {
-    let best = null, bv = -1;
+  // text: "cumle" ya da [satir1, satir2]; alts: modelin diger secenekleri
+  async function make(frames, text, out, grab, alts) {
+    let best = null, bv = -Infinity;
     for (const f of frames) {
       try { const im = await loadImg(f.file); const v = score(im); if (v > bv) { bv = v; best = { img: im, t: f.t }; } } catch (e) { /* aday atlanir */ }
     }
     if (!best) return null;
-    const ls = splitLines(text);
-    const d = { img: best.img, t: best.t, text: [ls[0] || '', ls[1] || ''], tOff: { x: 0, y: 0 }, out, grab };
+    const ls = Array.isArray(text) ? text : splitLines(text);
+    const d = { img: best.img, t: best.t, text: [ls[0] || '', ls[1] || ''], alts: alts || [], ty: spotOf(best.img), size: 100, tOff: { x: 0, y: 0 }, out, grab };
     show(d);
+    saveRaw(d);
     save(d);
     return out;
+  }
+  // Daha once cikarilmis Shorts kapaklarini klasorden ac (Hepsini yap'tan sonra da duzenlenebilsin)
+  async function load(dir) {
+    const names = fs.readdirSync(dir).filter((n) => /_kapak\.json$/i.test(n)).sort();
+    if (!names.length) throw new Error(T('Bu klasörde düzenlenebilir Shorts kapağı yok (eski sürümle çıkarılmış olabilir).'));
+    reset();
+    for (const n of names) {
+      try {
+        const m = readMeta(JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')));
+        if (!m) continue;
+        const raw = path.join(dir, m.frame);
+        const img = await loadImg(raw);
+        show(Object.assign(m, { img, raw, out: path.join(dir, n.replace(/\.json$/i, '.jpg')), grab: null }));
+      } catch (e) { window.ACF.log('⚠ ' + T('Kapak açılamadı: ') + n); }
+    }
+    return covers.length;
   }
 
   async function shift(dir) {
@@ -187,6 +312,7 @@
       if (!f) return;
       d.img = await loadImg(f);
       d.t = t;
+      saveRaw(d);
       render(d.cv, d);
       save(d);
     } catch (e) {
@@ -206,7 +332,21 @@
   $('vr_cl2').oninput = edit;
   $('vr_cprev').onclick = () => shift(-1);
   $('vr_cnext').onclick = () => shift(1);
-  $('vr_creset').onclick = () => { const d = covers[selected]; if (d) { d.tOff = { x: 0, y: 0 }; render(d.cv, d); save(d); } };
+  $('vr_creset').onclick = () => { const d = covers[selected]; if (d) { d.tOff = { x: 0, y: 0 }; d.size = 100; if ($('vr_csize')) $('vr_csize').value = 100; render(d.cv, d); save(d); } };
+  if ($('vr_csize')) $('vr_csize').oninput = () => { const d = covers[selected]; if (!d) return; d.size = +$('vr_csize').value || 100; render(d.cv, d); saveSoon(d); };
+  if ($('vr_cload')) {
+    $('vr_cload').onclick = async () => {
+      const st = $('vr_cloadstat');
+      try {
+        const start = path.join(window.ACF.exportDir(), 'Coliez AutoCut');
+        const r = window.cep.fs.showOpenDialogEx(false, true, T('Shorts klasörünü seç'), start, []);
+        const dir = r && r.data && r.data[0];
+        if (!dir) return;
+        const n = await load(dir);
+        st.className = 'jobstat ok'; st.textContent = `✔ ${n} ${T('kapak açıldı: birine tıkla, yazısını değiştir')}`;
+      } catch (e) { st.className = 'jobstat err'; st.textContent = e.message; }
+    };
+  }
   // Kapak sekmesindeki renk / cerceve degisince Shorts kapaklari da yenilenir
   ['th_c1', 'th_c2', 'th_frame', 'th_fcol', 'th_fw'].forEach((id) => {
     const e = $(id);
@@ -215,5 +355,5 @@
     e.addEventListener('input', re); e.addEventListener('change', re);
   });
 
-  window.ACSHCOVER = Object.assign({ make, reset }, api);
+  window.ACSHCOVER = Object.assign({ make, reset, load }, api);
 })();

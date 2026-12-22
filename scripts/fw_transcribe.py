@@ -1,13 +1,17 @@
 # Coliez AutoCut - faster-whisper / Silero VAD yardimcisi.
 #   vad    <wav> <out.json>                          -> {"speech": [[s, e], ...]}
-#   full   <wav> <out.json> <model> <dil>             -> {"speech": [...], "segs": [...]}
-#   refine <list.json> <out.json> <model> <dil>       -> {"windows": [{"lo", "words": [...]}, ...]}
+#   full   <wav> <out.json> <model> <dil>             -> {"speech": [...], "segs": [...], "lang": "tr"}
+#   refine <list.json> <out.json> <model> <dil>       -> {"windows": [{"lo", "words": [...]}, ...], "lang": "tr"}
 # wav: 16 kHz mono PCM. stdout: "P <saniye>" ilerleme satirlari, en sonda "DONE".
 # Not: initial_prompt BILEREK yok. Prompt'a yazilan kelimeler (ozellikle kufurler) Whisper'in
 # sessizlikte o kelimeleri uydurmasina yol aciyor; test edildi.
 import json
 import os
 import sys
+try:
+    sys.stdout.reconfigure(encoding='utf-8'); sys.stderr.reconfigure(encoding='utf-8')
+except Exception:
+    pass
 import wave
 
 import numpy as np
@@ -28,11 +32,24 @@ def speech_segments(audio):
     return [[round(t["start"] / SR, 3), round(t["end"] / SR, 3)] for t in get_speech_timestamps(audio, opts)]
 
 
-def ascii_path(p):
-    # Kullanici adinda Turkce harf varsa (C:\Users\Çağrı\...) model yolunu kisa (8.3) ASCII yola cevir;
-    # yerel model yukleyici ASCII disi yollarda sorun cikarabiliyor.
-    if os.name != "nt" or p.isascii():
-        return p
+def hf_home():
+    """Kurulum, kullanici klasoru ASCII degilse runtime\\hf_home.txt'ye ASCII bir model onbellegi yazar (yoksa None)."""
+    la = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    try:
+        with open(os.path.join(la, "ColiezAutoCut", "runtime", "hf_home.txt"), encoding="utf-8-sig") as fh:
+            d = fh.read().strip()
+        return d if d and os.path.isdir(d) else None
+    except OSError:
+        return None
+
+
+HF_HOME_DIR = hf_home()
+if HF_HOME_DIR:  # huggingface_hub (faster_whisper icinde) alinmadan once
+    os.environ.setdefault("HF_HOME", HF_HOME_DIR)
+    os.environ.setdefault("HF_HUB_CACHE", HF_HOME_DIR)
+
+
+def _short_path(p):
     try:
         import ctypes
 
@@ -42,7 +59,63 @@ def ascii_path(p):
             return buf.value
     except Exception:
         pass
+    return None
+
+
+def _junction_bases():
+    for env, sub in (("PUBLIC", "ColiezAutoCut"), ("ProgramData", "ColiezAutoCut"), ("SystemDrive", "ColiezAutoCut")):
+        base = os.environ.get(env)
+        if base:
+            yield os.path.join(base + ("\\" if base.endswith(":") else ""), sub, "ascii")
+
+
+def _ascii_junction(p):
+    """8.3 adi kapali ya da ASCII degilse: ASCII bir yerde modele isaret eden dizin baglantisi (junction, yonetici gerekmez)."""
+    import hashlib
+
+    name = "m_" + hashlib.sha1(os.path.normcase(os.path.abspath(p)).encode("utf-8")).hexdigest()[:12]
+    for base in _junction_bases():
+        if not base.isascii():
+            continue
+        link = os.path.join(base, name)
+        try:
+            if os.path.isdir(link) and os.path.samefile(link, p):
+                return link
+            os.makedirs(base, exist_ok=True)
+            if os.path.lexists(link):
+                os.rmdir(link)  # eski/bozuk baglanti (junction rmdir ile hedefe dokunmadan silinir)
+            import _winapi
+
+            _winapi.CreateJunction(os.path.abspath(p), link)
+            if os.path.isdir(link):
+                return link
+        except Exception as e:
+            print("ascii baglanti olmadi:", base, e, file=sys.stderr, flush=True)
+    return None
+
+
+def ascii_path(p):
+    # Kullanici adinda Turkce harf varsa (C:\Users\Çağrı\...) model yolunu ASCII yola cevir;
+    # yerel model yukleyici (CTranslate2) ASCII disi yollarda acilmayabiliyor. Once kisa (8.3) ad, o da ASCII
+    # degilse (8.3 kapali disklerde) ASCII bir klasorde junction. Hicbiri olmazsa sessizce gecmez, uyari yazar.
+    if os.name != "nt" or p.isascii() or not os.path.exists(p):
+        return p
+    return _short_path(p) or _ascii_junction(p) or _warn_non_ascii(p)
+
+
+NON_ASCII_MSG = ("Model klasörü yolu Türkçe karakter içeriyor ve kısaltılamadı, konuşma modeli açılamadı. "
+                 "Kurulumu yeniden çalıştır (model önbelleği Türkçe karaktersiz bir klasöre alınır) ya da "
+                 "Windows kullanıcı adında Türkçe karakter olmayan bir hesapla dene. Yol: %s")
+
+
+def _warn_non_ascii(p):
+    print("uyari: model yolu ASCII degil ve ASCII yola cevrilemedi:", p, file=sys.stderr, flush=True)
     return p
+
+
+def progress(**kw):
+    """Panelin okuyabilecegi durum satiri (stdout): PROGRESS {json}."""
+    print("PROGRESS " + json.dumps(kw, ensure_ascii=False), flush=True)
 
 
 def physical_cores():
@@ -70,15 +143,132 @@ def physical_cores():
         return logical
 
 
+def cuda_count():
+    """NVIDIA (CUDA) kart sayisi; AMD/Intel/hata -> 0 (CPU)."""
+    try:
+        import ctranslate2
+
+        return int(ctranslate2.get_cuda_device_count())
+    except Exception:
+        return 0
+
+
+CUDA_PROBE_TIMEOUT = 60                          # sn: eksik cuDNN/cuBLAS'ta surec asili kalabiliyor
+CUDA_COMPUTE_TYPES = ("float16", "int8_float16")  # sirayla denenir; ikisi de olmazsa CPU int8
+CUDA_PROBE_FILE = "cuda_probe.json"               # runtime klasorunde, ctranslate2 surumune gore onbellek
+
+# Deneme ayri bir python surecinde: cuDNN/cuBLAS eksikse surec cokup ya da asili kalabiliyor (yakalanamaz hata);
+# ana surec bundan etkilenmesin. Kucuk bir sessizlik taninir: uretec tuketilmezse hata ortaya cikmaz.
+CUDA_PROBE_CODE = (
+    "import sys\n"
+    "import numpy as np\n"
+    "from faster_whisper import WhisperModel\n"
+    "m = WhisperModel(sys.argv[1], device='cuda', compute_type=sys.argv[2])\n"
+    "segs, _ = m.transcribe(np.zeros(8000, dtype=np.float32), language='en', beam_size=1,\n"
+    "                       vad_filter=False, condition_on_previous_text=False)\n"
+    "list(segs)\n"
+    "print('CUDA_OK', flush=True)\n"
+)
+
+
+def _runtime_dir():
+    la = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    return os.path.join(la, "ColiezAutoCut", "runtime")
+
+
+def _ct2_version():
+    try:
+        import ctranslate2
+
+        return str(getattr(ctranslate2, "__version__", "?"))
+    except Exception:
+        return "?"
+
+
+def _read_probe_cache(version):
+    try:
+        with open(os.path.join(_runtime_dir(), CUDA_PROBE_FILE), encoding="utf-8") as fh:
+            d = json.load(fh)
+        if d.get("ct2") == version and "compute_type" in d:
+            return d
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def _write_probe_cache(version, compute_type):
+    path = os.path.join(_runtime_dir(), CUDA_PROBE_FILE)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"ct2": version, "compute_type": compute_type}, fh)
+        os.replace(tmp, path)
+    except OSError as e:
+        print("cuda deneme sonucu kaydedilemedi:", e, file=sys.stderr, flush=True)
+
+
+def _probe_one(src, compute_type):
+    import subprocess
+
+    try:
+        r = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", CUDA_PROBE_CODE, src, compute_type],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=CUDA_PROBE_TIMEOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        print("ekran karti denemesi zaman asimina ugradi:", compute_type, file=sys.stderr, flush=True)
+        return False
+    except OSError as e:
+        print("ekran karti denemesi baslatilamadi:", e, file=sys.stderr, flush=True)
+        return False
+    if r.returncode == 0 and "CUDA_OK" in (r.stdout or ""):
+        return True
+    tail = (r.stderr or "").strip().splitlines()[-1:] or ["kod %s" % r.returncode]
+    print("ekran karti denemesi olmadi (%s): %s" % (compute_type, tail[0][-300:]), file=sys.stderr, flush=True)
+    return False
+
+
+def cuda_compute_type(src):
+    """Kullanilacak CUDA hesap turu ('float16' / 'int8_float16') ya da None (CPU). Sonuc ctranslate2 surumune gore
+    onbellege yazilir: her calismada deneme sureci acilmaz."""
+    if cuda_count() <= 0:
+        return None
+    version = _ct2_version()
+    cached = _read_probe_cache(version)
+    if cached is not None:
+        return cached["compute_type"] if cached["compute_type"] in CUDA_COMPUTE_TYPES else None
+    found = next((ct for ct in CUDA_COMPUTE_TYPES if _probe_one(src, ct)), None)
+    if os.path.isdir(src):  # model yerelde yoksa deneme kartla ilgili bir sey soylemez: kaydedilmez
+        _write_probe_cache(version, found)
+    return found
+
+
+def load_model(src, threads, workers, extra):
+    """NVIDIA varsa ayri surecte dogrulanan CUDA hesap turu (float16, sonra int8_float16), olmazsa CPU int8."""
+    from faster_whisper import WhisperModel
+
+    ct = cuda_compute_type(src)
+    if ct:
+        try:
+            m = WhisperModel(src, device="cuda", compute_type=ct, num_workers=workers, **extra)
+            print("cihaz: cuda (%s)" % ct, file=sys.stderr, flush=True)
+            return m
+        except Exception as e:
+            print("ekran karti kullanilamadi, CPU ile devam:", e, file=sys.stderr, flush=True)
+    return WhisperModel(src, device="cpu", compute_type="int8", cpu_threads=threads, num_workers=workers, **extra)
+
+
 def make_model(name, workers=1):
-    from faster_whisper import WhisperModel, download_model
+    from faster_whisper import download_model
 
     threads = max(1, physical_cores() // workers) if workers > 1 else max(2, physical_cores())
+    extra = {"download_root": HF_HOME_DIR} if HF_HOME_DIR else {}
+    cache = {"cache_dir": HF_HOME_DIR} if HF_HOME_DIR else {}
     try:
-        src = download_model(name, local_files_only=True)  # once yerel kopya: her calismada internete gitmesin
+        src = download_model(name, local_files_only=True, **cache)  # once yerel kopya: her calismada internete gitmesin
     except Exception:
         try:
-            src = download_model(name)  # ilk kullanim: indir
+            src = download_model(name, **cache)  # ilk kullanim: indir
         except Exception as e:
             print("model indirilemedi:", e, file=sys.stderr, flush=True)
             src = None
@@ -87,16 +277,30 @@ def make_model(name, workers=1):
                 if alt == name:
                     continue
                 try:
-                    src = download_model(alt, local_files_only=True)
+                    src = download_model(alt, local_files_only=True, **cache)
                     print("yedek model kullaniliyor:", alt, file=sys.stderr, flush=True)
+                    progress(asama="uyari", mesaj=MODEL_DOWNGRADE_MSG % (name, alt), model=alt, istenen=name)
                     name = alt
                     break
                 except Exception:
                     pass
             if src is None:
                 src = name
+    local = src
     src = ascii_path(src)
-    return WhisperModel(src, device="cpu", compute_type="int8", cpu_threads=threads, num_workers=workers)
+    try:
+        return load_model(src, threads, workers, extra)
+    except Exception as e:
+        if os.name == "nt" and os.path.isdir(local) and not str(src).isascii():
+            # son care: anlasilmaz CTranslate2 hatasi yerine panelde gosterilecek acik mesaj (en son satir)
+            print("model acilamadi:", e, file=sys.stderr, flush=True)
+            print(NON_ASCII_MSG % local, file=sys.stderr, flush=True)
+            sys.exit(2)
+        raise
+
+
+MODEL_DOWNGRADE_MSG = ("%s konuşma modeli indirilemedi (internet yok ya da indirme bozuk), elde olan daha küçük "
+                       "%s modeliyle devam ediliyor; altyazı doğruluğu biraz düşebilir.")
 
 
 def words_of(seg, off=0.0):
@@ -156,11 +360,12 @@ def run_full(audio, model_name, lang, speech):
     parts = len(bounds) - 1
     model = make_model(model_name, parts)
     done = [0.0] * parts
+    langs = [None] * parts
     lock = threading.Lock()
 
     def one(k):
         lo, hi = bounds[k], bounds[k + 1]
-        segments, _ = model.transcribe(
+        segments, info = model.transcribe(
             audio[int(lo * SR):int(hi * SR)],
             language=lang_arg(lang),
             beam_size=5,
@@ -169,6 +374,7 @@ def run_full(audio, model_name, lang, speech):
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 300},
         )
+        langs[k] = (getattr(info, "language", None), hi - lo)
         res = []
         for seg in segments:
             res.append({"s": round(seg.start + lo, 3), "e": round(seg.end + lo, 3), "t": seg.text.strip(),
@@ -185,7 +391,16 @@ def run_full(audio, model_name, lang, speech):
     for s in segs:
         if s["words"]:
             s["e"] = max(s["e"], s["words"][-1]["e"])
-    return segs
+    return segs, main_language(langs)
+
+
+def main_language(langs):
+    """Parcalarin Whisper'in buldugu dilleri: en uzun sureyi kaplayan dil (bulunamadiysa None)."""
+    total = {}
+    for item in langs:
+        if item and item[0]:
+            total[item[0]] = total.get(item[0], 0.0) + item[1]
+    return max(total, key=total.get) if total else None
 
 
 def run_refine(items, model_name, lang):
@@ -199,33 +414,39 @@ def run_refine(items, model_name, lang):
     lock = threading.Lock()
     count = [0]
 
+    langs = []
+
     def one(it):
         audio = load_wav(it["wav"])
-        segments, _ = model.transcribe(
+        segments, info = model.transcribe(
             audio, language=lang_arg(lang), beam_size=5, word_timestamps=True,
             condition_on_previous_text=False, vad_filter=False,
         )
         ws = pad_tails([w for seg in segments for w in words_of(seg, it["lo"])], TAIL_PAD.get(model_name, 0))
         with lock:
             count[0] += 1
+            langs.append((getattr(info, "language", None), len(audio) / SR))
             print(f"P {count[0]}", flush=True)
         return {"lo": it["lo"], "words": ws}
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        return list(ex.map(one, items))  # sira korunur
+        windows = list(ex.map(one, items))  # sira korunur
+    return windows, main_language(langs)
 
 
 def main():
     mode = sys.argv[1]
     if mode == "refine":
         items = json.load(open(sys.argv[2], encoding="utf-8"))
-        result = {"windows": run_refine(items, sys.argv[4], sys.argv[5])}
+        windows, lang = run_refine(items, sys.argv[4], sys.argv[5])
+        result = {"windows": windows, "lang": lang}
     else:
         audio = load_wav(sys.argv[2])
         result = {"speech": speech_segments(audio)}
         print("V", flush=True)
         if mode == "full":
-            result["segs"] = run_full(audio, sys.argv[4], sys.argv[5], result["speech"])
+            # lang: Whisper'in buldugu dil ('tr', 'en'...); dil 'auto' secildiyse panel harf kurallarini buna gore uygular
+            result["segs"], result["lang"] = run_full(audio, sys.argv[4], sys.argv[5], result["speech"])
     with open(sys.argv[3], "w", encoding="utf-8") as fh:
         json.dump(result, fh, ensure_ascii=False)
     print("DONE", flush=True)

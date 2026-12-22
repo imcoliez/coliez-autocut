@@ -70,16 +70,23 @@
   }
 
   // ---------- ag ----------
+  const BODY_MAX = 10 * 1024 * 1024;
   function request(url, redirects) {
     return new Promise((resolve, reject) => {
       const req = https.get(url, { headers: { 'User-Agent': UA, Accept: '*/*' }, timeout: TIMEOUT }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
-          if ((redirects || 0) >= MAX_REDIRECT) return reject(new Error('cok fazla yonlendirme'));
+          if ((redirects || 0) >= MAX_REDIRECT) return reject(new Error('çok fazla yönlendirme'));
           return resolve(request(new URL(res.headers.location, url).toString(), (redirects || 0) + 1));
         }
+        // govde siniri: beklenmedik dev yanit bellegi doldurmasin
         const chunks = [];
-        res.on('data', (c) => chunks.push(c));
+        let size = 0;
+        res.on('data', (c) => {
+          size += c.length;
+          if (size > BODY_MAX) { req.destroy(new Error('yanıt çok büyük')); return; }
+          chunks.push(c);
+        });
         res.on('end', () => resolve({ status: res.statusCode, type: String(res.headers['content-type'] || ''), body: Buffer.concat(chunks) }));
         res.on('error', reject);
       });

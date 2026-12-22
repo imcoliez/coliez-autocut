@@ -2,14 +2,15 @@
 # 1) Eklentiyi Premiere'nin eklenti klasörüne kopyalar
 # 2) setup-runtime.ps1 ile Python + faster-whisper + modeller + ffmpeg'in en güncelini kurar
 # Tekrar çalıştırmak = güncelleme. Yönetici izni gerekmez.
-param([string]$Lang = '')
+# -Panel: kurulum exe'sinden çağrıldı (kayıt dosyasını exe tutar, ilerleme satırları sade)
+param([string]$Lang = '', [switch]$Panel)
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 if (-not $Lang) { $Lang = $(if ((Get-UICulture).Name -like 'tr*') { 'tr' } else { 'en' }) }
 function Say([string]$tr, [string]$en) { Write-Host $(if ($Lang -eq 'tr') { $tr } else { $en }) }
 
 $logDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ColiezAutoCut'
-try { New-Item -ItemType Directory -Force -Path $logDir | Out-Null; Start-Transcript -Path (Join-Path $logDir 'kurulum_log.txt') -Force | Out-Null } catch { }
+try { New-Item -ItemType Directory -Force -Path $logDir | Out-Null; if (-not $Panel) { Start-Transcript -Path (Join-Path $logDir 'kurulum_log.txt') -Force | Out-Null } } catch { }
 
 $src = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path.TrimEnd('\')
 $appData = $env:APPDATA
@@ -32,14 +33,36 @@ if ($pp.Count -eq 0) {
 }
 $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Adobe Premiere Pro*' })
 
+# Kur.bat ile çalıştırıldıysa açılan paket imzalı dosya listesiyle doğrulanır (değiştirilmiş paket kurulmaz).
+# Geliştirici klasörü (.git) ve zaten kurulu klasörden çalıştırma hariç.
+if ($src -ine $dst -and -not (Test-Path (Join-Path $src '.git'))) {
+  . (Join-Path $src 'scripts\common.ps1')
+  $bad = Test-PackageFiles $src
+  if ($bad) {
+    Say "⚠ Paket doğrulanamadı ($bad). Bu paket değiştirilmiş ya da eksik inmiş olabilir: kurulum yapılmadı. Kurulumu yalnızca resmi GitHub sayfasından (github.com/imcoliez/coliez-autocut/releases) indir." "⚠ The package could not be verified ($bad). It may have been modified or downloaded incompletely: nothing was installed. Download the setup only from the official GitHub page (github.com/imcoliez/coliez-autocut/releases)."
+    try { Stop-Transcript | Out-Null } catch { }
+    exit 6
+  }
+  Say '• Paket imzası doğrulandı.' '• Package signature verified.'
+}
+
 if ($src -ine $dst) {
   Say "• Eklenti kopyalanıyor: $dst" "• Copying the extension: $dst"
   New-Item -ItemType Directory -Force -Path $dst | Out-Null
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  & robocopy.exe $src $dst /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XF .debug Kur.bat *.zip .gitignore /XD tests .git dist tools docs | Out-Null
+  $Robocopy = Join-Path $env:WINDIR 'System32\robocopy.exe'   # yalnızca System32 (sahte robocopy çalışmasın)
+  & $Robocopy $src $dst /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XF .debug Kur.bat *.zip .gitignore package.sig.json /XD tests .git dist tools docs | Out-Null
   $rc = $LASTEXITCODE
   $ErrorActionPreference = $old
   if ($rc -ge 8) { throw "Kopyalama hatası (robocopy $rc). Premiere'yi kapatıp tekrar dene." }
+  # eski sürümden kalan, yeni sürümde olmayan kod dosyaları silinir (yalnızca eklentinin kendi kod klasörlerinde;
+  # geliştirici klasörüne (.git) ve indirilen parçalara (whisper\ vb.) dokunulmaz)
+  if (-not (Test-Path (Join-Path $dst '.git'))) {
+    foreach ($d in @('js', 'jsx', 'scripts', 'CSXS')) {
+      $sd = Join-Path $src $d; $dd = Join-Path $dst $d
+      if ((Test-Path $sd) -and (Test-Path $dd)) { & $Robocopy $sd $dd /E /PURGE /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XF .debug | Out-Null }
+    }
+  }
   Say '  ✔ kopyalandı' '  ✔ copied'
 } else {
   Say '• Eklenti zaten yerinde.' '• The extension is already in place.'
@@ -50,7 +73,7 @@ Write-Host ''
 # eklentinin kendisi: GitHub'da daha yeni sürüm varsa onu kur (zip eski kalmış olabilir)
 try { & (Join-Path $dst 'scripts\update-extension.ps1') -Lang $Lang -ExtDir $dst } catch { Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_.Exception.Message)" }
 Write-Host ''
-& (Join-Path $dst 'scripts\setup-runtime.ps1') -Mode update -Lang $Lang
+& (Join-Path $dst 'scripts\setup-runtime.ps1') -Mode update -Lang $Lang -Panel:$Panel
 $code = $LASTEXITCODE
 
 Write-Host ''

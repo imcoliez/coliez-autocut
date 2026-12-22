@@ -1,0 +1,83 @@
+{
+ "note": "setup-runtime.ps1 / get-whisper.ps1 icin sabit surumler: her dosya SHA256 ile dogrulanir; resmi adres olmazsa ai-1 yedegi (tools/core_backup.py ile yuklenir).",
+ "mirror": "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/",
+ "uv": {
+  "version": "0.13.13",
+  "dest": "uv-download.zip",
+  "size": 15732878,
+  "sha256": "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a",
+  "urls": [
+   "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip",
+   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__uv-0.13.13-x86_64-pc-windows-msvc.zip"
+  ]
+ },
+ "ffmpeg": {
+  "version": "9.1",
+  "dest": "ffmpeg-download.zip",
+  "size": 119467219,
+  "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+  "urls": [
+   "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__ffmpeg-9.1-essentials_build.zip"
+  ]
+ },
+ "whisper_cpp": {
+  "version": "b5907",
+  "dest": "coliez-whisper.zip",
+  "size": 9168428,
+  "sha256": "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+  "urls": [
+   "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__whisper-bin-x64-b5907.zip"
+  ]
+ },
+ "ggml_medium": {
+  "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+  "dest": "ggml-medium.bin",
+  "size": 1533763059,
+  "sha256": "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+  "urls": [
+   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin",
+   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__ggml-medium-5359861c.bin"
+  ]
+ },
+ "ggml_small": {
+  "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+  "dest": "ggml-small.bin",
+  "size": 487601967,
+  "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+  "urls": [
+   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin",
+   "https://github.com/imcoliez/coliez-autocut/releases/download/ai-1/core__ggml-small-5359861c.bin"
+  ]
+ },
+ "faster_whisper": {
+  "version": "1.2.1",
+  "lock": "ai/fw-lock.txt",
+  "python": [
+   "3.14",
+   "3.13",
+   "3.12"
+  ]
+ },
+ "whisper_models": {
+  "small": {
+   "repo": "Systran/faster-whisper-small",
+   "rev": "536b0662742c02347bc0e980a01041f333bce120",
+   "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+   "size": 483546902
+  },
+  "medium": {
+   "repo": "Systran/faster-whisper-medium",
+   "rev": "08e178d48790749d25932bbc082711ddcfdfbc4f",
+   "sha256": "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae",
+   "size": 1527906378
+  },
+  "large-v3-turbo": {
+   "repo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+   "rev": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+   "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+   "size": 1617884929
+  }
+ }
+}

@@ -6,7 +6,7 @@
 #
 # Her şey kullanıcı klasörüne kurulur, yönetici izni gerekmez:
 #   %LOCALAPPDATA%\ColiezAutoCut\runtime\
-#     uv\uv.exe              Python + paket yöneticisi (her güncellemede en son sürüm)
+#     uv\uv.exe              Python + paket yöneticisi (sabit sürüm, SHA256: ai\core.json)
 #     python\                uv'nin indirdiği Python sürümleri
 #     env-<zaman>\           faster-whisper ortamı (yenisi test edilmeden eskisi silinmez)
 #     ffmpeg-<sürüm>\        ffmpeg.exe (libass testi geçmeden kullanılmaz)
@@ -14,6 +14,8 @@
 #     status.json            son kurulum bilgisi
 #
 # Kural: yeni sürüm indirilemezse ya da testi geçemezse çalışan eski sürüm olduğu gibi kalır.
+# Güvenlik: indirilen her program/arşiv sabit sürüm + SHA256 ile (ai\core.json), Python paketleri --require-hashes ile
+# (ai\fw-lock.txt) kurulur; "en son sürüm" adresleri kullanılmaz.
 param(
   [ValidateSet('update', 'ensure')] [string]$Mode = 'update',
   [string]$Lang = '',
@@ -23,27 +25,24 @@ param(
 $Problems = New-Object System.Collections.ArrayList
 
 
-# ---------------------------------------------------------------- 1) uv
+# ---------------------------------------------------------------- 1) uv (sabit sürüm + SHA256)
 function Get-Uv {
   $dir = Join-Path $RT 'uv'
   $exe = Join-Path $dir 'uv.exe'
-  $have = Test-Path $exe
-  if ($have -and $Mode -eq 'ensure') { return $exe }
-  Say '• uv (Python yöneticisi) kontrol ediliyor...' '• Checking uv (Python manager)...'
-  $asset = 'uv-x86_64-pc-windows-msvc.zip'   # ARM64 Windows'ta da x64 öykünmesiyle çalışır
-  $urls = @()
-  $rel = Get-Json 'https://api.github.com/repos/astral-sh/uv/releases/latest'
-  if ($rel) {
-    $tag = $rel.tag_name
-    if ($have -and (Test-Path (Join-Path $dir 'version.txt')) -and ((Get-Content (Join-Path $dir 'version.txt') -Raw).Trim() -eq $tag)) {
-      Say "  uv güncel ($tag)" "  uv is up to date ($tag)"; return $exe
-    }
-    $a = $rel.assets | Where-Object { $_.name -eq $asset } | Select-Object -First 1
-    if ($a) { $urls += $a.browser_download_url }
+  $pin = (Get-Core).uv
+  $vf = Join-Path $dir 'version.txt'
+  if ((Test-Path $exe) -and (Test-Path $vf) -and ((Get-Content $vf -Raw).Trim() -eq $pin.version)) {
+    if ($Mode -ne 'ensure') { Say "  uv güncel ($($pin.version))" "  uv is up to date ($($pin.version))" }
+    return $exe
   }
-  $urls += "https://github.com/astral-sh/uv/releases/latest/download/$asset"
-  $zip = Join-Path $RT 'uv-download.zip'
-  if (Get-Url $urls $zip) {
+  # sürüm dosyası kaybolmuş ama uv.exe çalışıyor ve sabit sürümde: yeniden indirme
+  if ((Test-Path $exe) -and (Run $exe @('--version') -TimeoutMs 30000) -eq 0 -and $script:Out -match ('\b' + [regex]::Escape($pin.version) + '\b')) {
+    Write-Ptr 'uv\version.txt' $pin.version
+    return $exe
+  }
+  Say "• uv (Python yöneticisi) $($pin.version) kuruluyor..." "• Installing uv (Python manager) $($pin.version)..."
+  $zip = Join-Path $RT $pin.dest
+  if (Get-Url @($pin.urls) $zip -Sha256 $pin.sha256) {
     $tmp = Join-Path $RT 'uv-tmp'
     try {
       Expand-Zip $zip $tmp
@@ -52,7 +51,7 @@ function Get-Uv {
         $ver = $script:Out.Trim()
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         Copy-Item (Join-Path $new.DirectoryName '*.exe') $dir -Force
-        if ($rel) { Write-Ptr 'uv\version.txt' $rel.tag_name }
+        Write-Ptr 'uv\version.txt' $pin.version
         Say "  ✔ $ver" "  ✔ $ver"
       }
     } catch { Say "  uv açılamadı: $($_.Exception.Message)" "  could not unpack uv: $($_.Exception.Message)" }
@@ -69,17 +68,7 @@ function Test-Fw([string]$Py) {
   return ((Run $Py @('-I', '-c', $FwTest)) -eq 0 -and $script:Out -match 'FWOK')
 }
 
-function Get-PyVersions([string]$Uv) {
-  $found = @()
-  if ((Run $Uv @('python', 'list', '--only-downloads')) -eq 0) {
-    foreach ($m in [regex]::Matches($script:Out, '(?m)^cpython-(\d+)\.(\d+)\.\d+-windows-')) {
-      $v = "$($m.Groups[1].Value).$($m.Groups[2].Value)"
-      if ([version]$v -ge [version]'3.9' -and $found -notcontains $v) { $found += $v }
-    }
-  }
-  foreach ($v in @('3.13', '3.12', '3.11', '3.10')) { if ($found -notcontains $v) { $found += $v } }
-  return @($found | Sort-Object { [version]$_ } -Descending | Select-Object -First 7)
-}
+function Get-FwLock { return (Join-Path $PSScriptRoot (Get-Core).faster_whisper.lock) }
 
 function New-FwEnv([string]$Uv) {
   $env:UV_PYTHON_INSTALL_DIR = Join-Path $RT 'python'
@@ -89,26 +78,21 @@ function New-FwEnv([string]$Uv) {
   $env:UV_PYTHON_PREFERENCE = 'only-managed'
   $env:UV_NO_CONFIG = '1'
   $env:UV_LINK_MODE = 'copy'
-  $spec = 'faster-whisper'
-  $bad = @(Get-Bad 'python')
-  if ($bad.Count) { $spec += ($bad | ForEach-Object { "!=$_" }) -join ',' }
-  $tries = @()
-  foreach ($v in (Get-PyVersions $Uv)) { $tries += , @($v, $spec) }
-  $tries += , @('3.12', 'faster-whisper==1.2.1')   # test edilmiş bilinen-iyi sürüm
-  foreach ($t in $tries) {
-    $v = $t[0]; $pkg = $t[1]
+  $fw = (Get-Core).faster_whisper
+  $lock = Get-FwLock
+  # Python'u uv indirir ve kendi içindeki SHA256 ile doğrular; paketler kilit dosyasındaki SHA256'larla
+  foreach ($v in @($fw.python)) {
     $envDir = Join-Path $RT ('env-' + (Get-Date -Format 'yyyyMMddHHmmss'))
-    Say "  Python $v + $pkg deneniyor..." "  Trying Python $v + $pkg..."
+    Say "  Python $v + faster-whisper $($fw.version) deneniyor..." "  Trying Python $v + faster-whisper $($fw.version)..."
     if ((Run $Uv @('venv', '--python', "cpython-$v-windows-x86_64-none", $envDir)) -ne 0) {
       $why = (($script:Out -split "`n") | Where-Object { $_ -match 'error' } | Select-Object -Last 1)
       Say "    Python $v kurulamadı. $why" "    Could not set up Python $v. $why"
       Remove-Item $envDir -Recurse -Force -ErrorAction SilentlyContinue; continue
     }
     $py = Join-Path $envDir 'Scripts\python.exe'
-    $code = Run $Uv @('pip', 'install', '--python', $py, '--upgrade', $pkg)
+    $code = Run $Uv @('pip', 'install', '--python', $py, '--require-hashes', '-r', $lock)
     if ($code -ne 0) {
-      # cozumleme hatasi cok uzun: sadece ilk anlamli satiri goster
-      $why = (($script:Out -split "`n") | Where-Object { $_ -match 'error|cause' } | Select-Object -First 2) -join ' '
+      $why = (($script:Out -split "`n") | Where-Object { $_ -match 'error|cause|hash' } | Select-Object -First 2) -join ' '
       Say "    paket kurulamadı: $why" "    package install failed: $why"
     }
     if ($code -eq 0 -and (Test-Fw $py)) {
@@ -121,18 +105,30 @@ function New-FwEnv([string]$Uv) {
   return $null
 }
 
-# uv hiç indirilemezse: bilgisayardaki Python ile klasik venv + pip
+# Bilgisayardaki Python (3.12+): yalnızca Windows kayıt defterindeki kurulumlar (PATH'teki 'python' adına güvenilmez)
+function Find-SystemPython {
+  $c = @()
+  foreach ($root in @('HKCU:\Software\Python\PythonCore', 'HKLM:\Software\Python\PythonCore', 'HKLM:\Software\WOW6432Node\Python\PythonCore')) {
+    foreach ($k in @(Get-ChildItem $root -ErrorAction SilentlyContinue)) {
+      if ($k.PSChildName -notmatch '^3\.(\d+)$' -or [int]$Matches[1] -lt 12) { continue }
+      $ip = Get-ItemProperty (Join-Path $k.PSPath 'InstallPath') -ErrorAction SilentlyContinue
+      if (-not $ip) { continue }
+      $exe = $ip.ExecutablePath
+      if (-not $exe -and $ip.'(default)') { $exe = Join-Path $ip.'(default)' 'python.exe' }
+      if ($exe -and (Test-Path -LiteralPath $exe -PathType Leaf)) { $c += $exe }
+    }
+  }
+  return @($c | Select-Object -Unique)
+}
+# uv hiç indirilemezse: bilgisayardaki Python ile klasik venv + pip (yine --require-hashes)
 function New-FwEnvSystem {
-  foreach ($cand in @(@('py', '-3'), @('python'), @('python3'))) {
-    $exe = $cand[0]; $pre = @($cand | Select-Object -Skip 1)
-    if (-not (Get-Command $exe -ErrorAction SilentlyContinue)) { continue }
-    if ((Run $exe ($pre + @('-c', 'import sys;assert sys.version_info>=(3,9);print(sys.executable)'))) -ne 0) { continue }
+  foreach ($exe in (Find-SystemPython)) {
+    if ((Run $exe @('-I', '-c', 'import sys;assert sys.version_info>=(3,12);print(sys.executable)')) -ne 0) { continue }
     $envDir = Join-Path $RT ('env-' + (Get-Date -Format 'yyyyMMddHHmmss'))
     Say "  Bilgisayardaki Python kullanılıyor ($exe)..." "  Using the Python on this PC ($exe)..."
-    if ((Run $exe ($pre + @('-m', 'venv', $envDir))) -ne 0) { continue }
+    if ((Run $exe @('-I', '-m', 'venv', $envDir)) -ne 0) { continue }
     $py = Join-Path $envDir 'Scripts\python.exe'
-    Run $py @('-m', 'pip', 'install', '--upgrade', 'pip') | Out-Null
-    if ((Run $py @('-m', 'pip', 'install', '--upgrade', 'faster-whisper') -Show:(-not $Panel)) -eq 0 -and (Test-Fw $py)) { return $py }
+    if ((Run $py @('-I', '-m', 'pip', 'install', '--require-hashes', '-r', (Get-FwLock)) -Show:(-not $Panel)) -eq 0 -and (Test-Fw $py)) { return $py }
     Remove-Item $envDir -Recurse -Force -ErrorAction SilentlyContinue
   }
   return $null
@@ -145,20 +141,11 @@ function Install-Fw {
   if ($curOk) { $curVer = $script:Out.Trim() }
   if ($curOk -and $Mode -eq 'ensure') { Say "  ✔ hazır ($curVer)" "  ✔ ready ($curVer)"; return $cur }
   if ($curOk) {
-    # Güncelleme: PyPI'deki son sürüm zaten kuruluysa yeni ortam kurmaya gerek yok
-    $latest = $null
-    try { $latest = (Invoke-RestMethod -Uri 'https://pypi.org/pypi/faster-whisper/json' -UseBasicParsing -UserAgent $UA).info.version } catch { }
+    # sabit sürüm kuruluysa yeni ortam kurmaya gerek yok (PyPI'deki "en son" sürüme bakılmaz)
     $curNum = ($curVer -replace '^FWOK\s*', '').Trim()
-    if (-not $latest) {
-      Say "  Güncel sürüm kontrol edilemedi (internet?), çalışan sürüm korunuyor ($curNum)." "  Could not check for a newer version (internet?), keeping the working one ($curNum)."
-      return $cur
-    }
-    if ($curNum -eq $latest) { Say "  ✔ güncel ($curNum)" "  ✔ up to date ($curNum)"; return $cur }
-    if ((Get-Bad 'python') -contains $latest) {
-      Say "  $latest sürümü bu bilgisayarda sorun çıkarmıştı, atlandı; $curNum kullanılmaya devam ediyor." "  Version $latest had problems on this PC and is skipped; keeping $curNum."
-      return $cur
-    }
-    if ($latest) { Say "  Yeni sürüm var: $latest (kurulu: $curVer)" "  New version available: $latest (installed: $curVer)" }
+    $pin = (Get-Core).faster_whisper.version
+    if ($curNum -eq $pin) { Say "  ✔ güncel ($curNum)" "  ✔ up to date ($curNum)"; return $cur }
+    Say "  Sabit sürüme geçiliyor: $pin (kurulu: $curNum)" "  Moving to the pinned version: $pin (installed: $curNum)"
   }
   $uv = Get-Uv
   $py = $null
@@ -193,14 +180,20 @@ function Get-Models([string]$Py) {
   $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'
   $env:HF_HUB_DISABLE_TELEMETRY = '1'
   if ($Panel) { $env:HF_HUB_DISABLE_PROGRESS_BARS = '1' }
-  $code = "from faster_whisper import download_model`nfor m in ('small', 'medium', 'large-v3-turbo'):`n    print('MODEL', m, download_model(m), flush=True)"
-  foreach ($endpoint in @('', 'https://hf-mirror.com')) {
-    if ($endpoint) { $env:HF_ENDPOINT = $endpoint; Say "  Yedek sunucu deneniyor: $endpoint" "  Trying mirror: $endpoint" }
+  [void](Set-HfHome)   # kullanıcı yolu ASCII değilse modeller ASCII klasöre iner (runtime\hf_home.txt)
+  $hf = Get-HfHub
+  # modeller sabit sürümde ve SHA256'ları doğruysa internete hiç çıkılmaz (çevrimdışı tekrar kurulum/güncelleme yanlış hata vermesin)
+  if (Test-WhisperPinned $hf) { Say '  ✔ modeller hazır' '  ✔ models ready'; return $true }
+  # her model sabit commit'ten iner (depo adı/sahibi değişse ya da içerik güncellense de aynı dosya)
+  $pairs = (@((Get-Core).whisper_models.PSObject.Properties | ForEach-Object { "('$($_.Name)', '$($_.Value.rev)')" }) -join ', ')
+  $code = "from faster_whisper import download_model`nfor m, rev in ($pairs):`n    print('MODEL', m, download_model(m, revision=rev), flush=True)"
+  # yalnızca resmi Hugging Face sunucusu (doğrulanmamış üçüncü taraf aynalar kullanılmaz); kopmaya karşı 2 deneme
+  for ($try = 1; $try -le 2; $try++) {
+    if ($try -gt 1) { Say '  tekrar deneniyor...' '  retrying...'; Start-Sleep -Seconds 10 }
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { & $Py -I -c $code | ForEach-Object { Write-Host ('    ' + $_) }; $ok = ($LASTEXITCODE -eq 0) } catch { $ok = $false } finally { $ErrorActionPreference = $old }
-    if ($ok) { Remove-Item Env:\HF_ENDPOINT -ErrorAction SilentlyContinue; Say '  ✔ modeller hazır' '  ✔ models ready'; return $true }
+    if ($ok -and (Test-WhisperPinned $hf)) { Say '  ✔ modeller hazır' '  ✔ models ready'; return $true }
   }
-  Remove-Item Env:\HF_ENDPOINT -ErrorAction SilentlyContinue
   return $false
 }
 
@@ -215,42 +208,14 @@ function Install-Ffmpeg {
   Say '• ffmpeg kontrol ediliyor...' '• Checking ffmpeg...'
   $cur = Read-Ptr 'ffmpeg.txt'
   $curOk = Test-Ff $cur
-  if ($curOk -and $Mode -eq 'ensure') { Say '  ✔ hazır' '  ✔ ready'; return $cur }
-  $remote = ''
-  try { $remote = (Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/release-version' -UseBasicParsing -UserAgent $UA).Content.Trim() } catch { }
-  if ($remote -notmatch '^[\w.\-]{1,40}$') { $remote = '' }
-  if ($remote -and (Get-Bad 'ffmpeg') -contains $remote) {
-    Say "  ffmpeg $remote bu bilgisayarda sorun çıkarmıştı, atlandı." "  ffmpeg $remote had problems on this PC and is skipped."
-    $remote = ''
-    if ($curOk) { return $cur }
-  }
-  if ($curOk -and $remote -and ($cur -like "*\ffmpeg-$remote\*")) { Say "  ✔ güncel ($remote)" "  ✔ up to date ($remote)"; return $cur }
-
-  $sources = @()
-  if ($remote) { $sources += , @("gyan-$remote", 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip') }
-  $gh = Get-Json 'https://api.github.com/repos/GyanD/codexffmpeg/releases/latest'
-  if ($gh) {
-    $a = $gh.assets | Where-Object { $_.name -match 'essentials_build\.zip$' } | Select-Object -First 1
-    if ($a) { $sources += , @("gyan-$($gh.tag_name)", $a.browser_download_url) }
-  }
-  if ($curOk -and $sources.Count -eq 0) {
-    # sürüm bilgisi alınamadı: çalışan ffmpeg'i günlük geliştirme sürümüyle değiştirme
-    Say '  Güncel sürüm kontrol edilemedi, çalışan ffmpeg korunuyor.' '  Could not check for a newer ffmpeg, keeping the working one.'
-    return $cur
-  }
-  if (-not $curOk) {
-    $sources += , @(('btbn-' + (Get-Date -Format 'yyyyMMdd')), 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip')
-  }
-
-  foreach ($s in $sources) {
-    $tag = $s[0] -replace '[^\w.\-]', '_'
-    $dir = Join-Path $RT "ffmpeg-$($tag -replace '^gyan-', '')"
-    $exe = Join-Path $dir 'ffmpeg.exe'
-    if ($curOk -and $cur -eq $exe) { Say '  ✔ güncel' '  ✔ up to date'; return $cur }
-    Say "  ffmpeg indiriliyor ($tag)..." "  Downloading ffmpeg ($tag)..."
-    $zip = Join-Path $RT 'ffmpeg-download.zip'
-    $tmp = Join-Path $RT 'ffmpeg-tmp'
-    if (-not (Get-Url @($s[1]) $zip)) { continue }
+  $pin = (Get-Core).ffmpeg
+  $dir = Join-Path $RT "ffmpeg-$($pin.version)"
+  $exe = Join-Path $dir 'ffmpeg.exe'
+  if ($curOk -and ($Mode -eq 'ensure' -or $cur -eq $exe)) { Say "  ✔ hazır ($($pin.version))" "  ✔ ready ($($pin.version))"; return $cur }
+  Say "  ffmpeg $($pin.version) indiriliyor..." "  Downloading ffmpeg $($pin.version)..."
+  $zip = Join-Path $RT $pin.dest
+  $tmp = Join-Path $RT 'ffmpeg-tmp'
+  if (Get-Url @($pin.urls) $zip -Sha256 $pin.sha256) {
     try {
       Expand-Zip $zip $tmp
       $f = Get-ChildItem $tmp -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1
@@ -264,10 +229,10 @@ function Install-Ffmpeg {
           Get-ChildItem $RT -Directory -Filter 'ffmpeg-*' | Where-Object { $_.FullName -ne $dir -and $_.FullName -ne $prevDir -and $_.Name -ne 'ffmpeg-tmp' } | ForEach-Object {
             Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
           }
-          Say "  ✔ ffmpeg hazır ($tag)" "  ✔ ffmpeg ready ($tag)"
+          Say "  ✔ ffmpeg hazır ($($pin.version))" "  ✔ ffmpeg ready ($($pin.version))"
           return $exe
         }
-      } else { Say '    bu paket testi geçemedi, sıradaki deneniyor.' '    this build failed the test, trying the next one.' }
+      } else { Say '    paket testi geçemedi.' '    the build failed the test.' }
     } catch { Say "    açılamadı: $($_.Exception.Message)" "    could not unpack: $($_.Exception.Message)" }
     finally { Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue }
   }
@@ -278,24 +243,71 @@ function Install-Ffmpeg {
 }
 
 # ---------------------------------------------------------------- 5) Premiere eklenti izni
+# Kurulu Premiere'lerin CEP (CSXS) sürümleri: CEPHtmlEngine.exe'nin ana sürümü; yoksa Premiere sürümünden tablo
+function Get-CepVersions {
+  $v = @()
+  $pfs = @($env:ProgramFiles, $env:ProgramW6432) | Where-Object { $_ } | Select-Object -Unique
+  foreach ($pf in $pfs) {
+    foreach ($d in @(Get-ChildItem (Join-Path $pf 'Adobe') -Directory -Filter 'Adobe Premiere Pro*' -ErrorAction SilentlyContinue)) {
+      $cep = Join-Path $d.FullName 'CEPHtmlEngine\CEPHtmlEngine.exe'
+      try {
+        if (Test-Path -LiteralPath $cep) { $m = (Get-Item -LiteralPath $cep).VersionInfo.FileMajorPart; if ($m -ge 6 -and $m -lt 100) { $v += $m }; continue }
+        $pp = Join-Path $d.FullName 'Adobe Premiere Pro.exe'
+        if (Test-Path -LiteralPath $pp) {
+          $maj = (Get-Item -LiteralPath $pp).VersionInfo.FileMajorPart
+          # Premiere 14 (2020) = CEP 9, 15 (2021) = CEP 10, 22-24 = CEP 11, 25+ = CEP 12
+          if ($maj -ge 25) { $v += 12 } elseif ($maj -ge 22) { $v += 11 } elseif ($maj -eq 15) { $v += 10 } elseif ($maj -ge 13) { $v += 9 }
+        }
+      } catch { }
+    }
+  }
+  if ($v.Count -eq 0) { $v = @(12) }   # Premiere bulunamadı: Premiere 2025 (CSXS.12) varsayılır
+  return @($v | Sort-Object -Unique)
+}
+function Read-CepRecord {
+  $f = Join-Path $RT 'cep_debug.json'
+  $rec = @{}
+  if (Test-Path $f) { try { (Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $rec[$_.Name] = $_.Value } } catch { } }
+  return $rec
+}
+# İmzasız (ZXP olmayan) eklentinin yüklenmesi için PlayerDebugMode=1, YALNIZCA kurulu Premiere'in CSXS sürümünde.
+# Önceki değer runtime\cep_debug.json'a yazılır; scripts\uninstall.ps1 eski hâline döndürür.
 function Enable-Cep {
   Say '• Premiere eklenti izni ayarlanıyor...' '• Enabling the Premiere extension...'
-  $nums = @(Get-ChildItem 'HKCU:\Software\Adobe' -ErrorAction SilentlyContinue |
-      Where-Object { $_.PSChildName -match '^CSXS\.(\d+)$' } | ForEach-Object { [int]$Matches[1] })
-  # Premiere 2025 = CSXS.12; ileriki sürümler için 30'a kadar hazırla (her çalıştırmada büyümesin diye sabit üst sınır)
-  $max = 30
-  foreach ($n in $nums) { if ($n -gt $max -and $n -lt 100) { $max = $n } }
-  for ($n = 6; $n -le $max; $n++) {
+  $need = Get-CepVersions
+  $rec = Read-CepRecord
+  foreach ($n in $need) {
     $k = "HKCU:\Software\Adobe\CSXS.$n"
-    if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }
+    $old = $null
+    if (Test-Path $k) { $old = (Get-ItemProperty $k -ErrorAction SilentlyContinue).PlayerDebugMode } else { New-Item -Path $k -Force | Out-Null }
+    if (-not $rec.ContainsKey("$n")) { $rec["$n"] = $old }   # ilk değer bir kez kaydedilir
     Set-ItemProperty -Path $k -Name 'PlayerDebugMode' -Value '1' -Type String
   }
-  Say "  ✔ CSXS.6 - CSXS.$max" "  ✔ CSXS.6 - CSXS.$max"
+  # diğer CSXS anahtarlarına dokunulmaz (başka Adobe uygulamaları ve eklentileri de kullanır);
+  # uninstall.ps1 yalnızca burada kaydedilen anahtarları eski hâline döndürür
+  Write-Ptr 'cep_debug.json' ([pscustomobject]$rec | ConvertTo-Json -Compress)
+  Say "  ✔ CSXS.$($need -join ', CSXS.')" "  ✔ CSXS.$($need -join ', CSXS.')"
 }
 
 # ---------------------------------------------------------------- akış
 $t0 = Get-Date
 Say "Coliez AutoCut bileşenleri ($Mode) — $RT" "Coliez AutoCut components ($Mode) — $RT"
+# disk ön kontrolü: eksik parçaların (ortam, ffmpeg, konuşma modelleri) sığacağı yer yoksa hiç başlama
+$coreNeed = Get-CoreNeed
+foreach ($d in @($coreNeed.Keys)) {
+  $free = Get-FreeGB $d
+  if ($free -ge 0 -and $free -lt $coreNeed[$d]) {
+    Say "YER YETMİYOR: $d sürücüsünde en az $([math]::Ceiling($coreNeed[$d])) GB boş yer gerekli (şu an $free GB). Yer açıp tekrar çalıştır." "NOT ENOUGH SPACE: drive $d needs at least $([math]::Ceiling($coreNeed[$d])) GB free (now $free GB). Free up space and run again."
+    exit 3
+  }
+}
+# eksik parça varken internet yoksa hemen söyle (çıkış 5); her şey yerindeyse internete hiç çıkılmaz
+$uvOk = Test-Path (Join-Path $RT 'uv\uv.exe')
+$needNet = (-not $uvOk) -or ((@($coreNeed.Values) | Measure-Object -Sum).Sum -gt 0.31)
+if ($needNet -and -not (Test-Online)) { Say-NoInternet; exit 5 }
+# VC++: altyazı motoru (ctranslate2, onnxruntime) de ister; temiz bilgisayarda ortam testinden önce kurulmalı
+Say '• Microsoft VC++ çalışma zamanı kontrol ediliyor...' '• Checking the Microsoft VC++ runtime...'
+if (-not (Install-Vc)) { [void]$Problems.Add('vcredist') }
 try { Enable-Cep } catch { [void]$Problems.Add('CEP'); Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_.Exception.Message)" }
 
 $py = $null
@@ -303,11 +315,11 @@ try { $py = Install-Fw } catch { Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_
 $modelsOk = $false
 if ($py) {
   try { $modelsOk = Get-Models $py } catch { Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_.Exception.Message)" }
-  if (-not $modelsOk) { [void]$Problems.Add('models') ; Say '  ⚠ Modeller şimdi indirilemedi; ilk altyazıda otomatik inecek.' '  ⚠ Models could not be downloaded now; they will download on first use.' }
+  if (-not $modelsOk) { [void]$Problems.Add('models') ; Say '  ⚠ KONUŞMA MODELLERİ İNDİRİLEMEDİ: altyazı, kesim ve sansür bunlar olmadan çalışmaz. İnterneti kontrol edip kurulumu tekrar çalıştır.' '  ⚠ SPEECH MODELS COULD NOT BE DOWNLOADED: subtitles, cuts and censoring need them. Check the internet and run the setup again.' }
 } else {
   [void]$Problems.Add('faster-whisper')
   Say '  ⚠ faster-whisper kurulamadı. Yedek motor (whisper.cpp) kuruluyor...' '  ⚠ faster-whisper could not be installed. Installing the backup engine (whisper.cpp)...'
-  try { & (Join-Path $PSScriptRoot 'get-whisper.ps1') -Dest (Join-Path $ExtDir 'whisper') -Model 'medium' } catch { Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_.Exception.Message)" }
+  try { & (Join-Path $PSScriptRoot 'get-whisper.ps1') -Dest (Join-Path $ExtDir 'whisper') -Model 'medium' -Lang $Lang -Panel:$Panel } catch { Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_.Exception.Message)" }
 }
 
 $ff = $null
@@ -319,12 +331,13 @@ $fwVer = ''
 if ($py -and (Test-Fw $py)) { $fwVer = ($script:Out.Trim() -replace '^FWOK\s*', '') }
 $status = [ordered]@{
   date = (Get-Date).ToString('s'); mode = $Mode; python = $py; faster_whisper = $fwVer
-  ffmpeg = $ff; models = $modelsOk; problems = @($Problems)
+  ffmpeg = $ff; models = $modelsOk; vc_reason = [string]$script:VcReason; problems = @($Problems)
 }
 try { Write-Ptr 'status.json' ($status | ConvertTo-Json) } catch { }
 
 $sec = [int]((Get-Date) - $t0).TotalSeconds
-if ($Problems.Count -eq 0 -or ($Problems.Count -eq 1 -and $Problems[0] -eq 'models')) {
+# konuşma modelleri inmediyse kurulum HAZIR sayılmaz (görünür sorun olarak bildirilir)
+if ($Problems.Count -eq 0) {
   Say "HAZIR ✔ ($sec sn)" "READY ✔ ($sec s)"
   exit 0
 }

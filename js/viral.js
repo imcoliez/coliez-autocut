@@ -157,6 +157,12 @@
     return `${T('Dikey sequence oluşturuldu')}: ${v[0]}`;
   }, 'vr_stat', null, T('Shorts oluşturuluyor'), true);
 
+  // Timeline degisim imzasi: kaynak kliplerin sayisi ve konumlari (kesim / ekleme / tasima ile degisir)
+  function clipSig(clips) {
+    let h = 0;
+    for (const c of clips || []) h = (h * 31 + Math.round(c.start * 100) * 7 + Math.round(c.end * 100) * 13 + Math.round(c.inPoint * 100)) % 2147483647;
+    return `${(clips || []).length}:${h}`;
+  }
   async function findVr(f, opts) {
     const tw = await timelineWords(f.clips, [], true, T('Viral anlar'));
     if (!tw.words.length) return null;
@@ -171,7 +177,8 @@
     };
     const flags = S.findProfane(tw.words, A.curseRules());
     const idx = new Map(tw.words.map((w, i) => [w, i]));
-    const items = X.highlights(tw.words, info.end, { len: (opts && opts.len) || +$('vr_len').value, n: (opts && opts.n) || +$('vr_n').value, loud, curse: (w) => !!flags[idx.get(w)] });
+    const len = (opts && opts.len) || +$('vr_len').value, n = (opts && opts.n) || +$('vr_n').value;
+    const items = X.highlights(tw.words, info.end, { len, n, loud, curse: (w) => !!flags[idx.get(w)] });
     if (!items.length) throw new Error(T('Video bu klip uzunluğu için çok kısa.'));
     // mutlak viral skor: en iyisi uste; zayif olanlar secili gelmez
     for (const it of items) {
@@ -181,7 +188,11 @@
     }
     items.sort((a, b) => b.vs.score - a.vs.score);
     if (!items.some((x) => x.on)) items[0].on = true;
-    vrState = { seqId: f.info.seqId, name: info.name, end: info.end, f, lv, loudThr, words: tw.words, flags: new Set(tw.words.filter((w, i) => flags[i])), items };
+    const st = { seqId: f.info.seqId, name: info.name, end: info.end, f, lv, loudThr, words: tw.words, flags: new Set(tw.words.filter((w, i) => flags[i])), items,
+      lang: tw.lang || (A.detectedLang ? A.detectedLang() : ''), len, n, sig: clipSig(f.clips) };
+    // detached: kapak gibi baska araclar kendi anlarini ister; Shorts listesi (vrState) degistirilmez, durum dondurulur
+    if (opts && opts.detached) return st;
+    vrState = st;
     renderVr();
     return items;
   }
@@ -201,7 +212,7 @@
   // Anin en vurucu kisa cumlesi (kufurlu / argo satirlar alinmaz): kapak yazisi ve Shorts ust yazisi
   function momentLine(vr, s, e, maxLen) {
     const ws = vr.words.filter((w) => w.s >= s && w.e <= e);
-    const lines = S.buildLines(ws, { maxChars: 40, maxDur: 6, gap: 0.6 });
+    const lines = S.buildLines(ws, { maxChars: 40, maxDur: 6, gap: 0.6, lang: $('sublang').value, detected: vr.lang });
     let i = 0;
     const cand = lines.map((l) => {
       const n = l.words.length, src = ws.slice(i, i + n);
@@ -230,6 +241,8 @@
   async function prepareSubs(items) {
     for (const it of items) { it.subWords = null; it.range = rangeOf(it); it.pieces = piecesOf(vrState.f.clips, it.range[0], it.range[1]); }
     if ($('vr_style').value === 'none' || !$('vr_relisten').checked || !A.relisten) return;
+    // Ana transkript zaten secili altyazi modeliyle alindiysa ayni modelle yeniden dinlemek yalnizca zaman kaybi
+    if (A.transcriptModel && A.transcriptModel() === $('submodel').value) return;
     const wins = [], owner = [];
     for (const it of items) {
       let off = 0;
@@ -243,7 +256,7 @@
     for (const it of items) it.subWords = [];
     res.forEach((ws, i) => {
       const { it, off, p } = owner[i];
-      const flat = S.flattenWords([{ t: ws.map((w) => w.w).join(' '), words: ws }], 0);
+      const flat = S.flattenWords([{ t: ws.map((w) => w.w).join(' '), words: ws }], 0, $('sublang').value, res.lang || vrState.lang);
       for (const w of flat) {
         if (w.e <= p.m0 + 0.02 || w.s >= p.m0 + p.d - 0.02) continue; // parca disi (kesilen yer)
         it.subWords.push({ ...w, media: p.media, stream: p.stream, s: off + Math.max(0, w.s - p.m0), e: off + Math.min(p.d, w.e - p.m0) });
@@ -284,10 +297,10 @@
     const masked = $('vr_mask').checked;
     const subsize = +$('vr_subsize').value || 100;
     const maxChars = Math.max(12, Math.min(32, Math.round((26 * 100) / subsize)));
-    const lines = S.buildLines(ws, { maxChars, maxDur: 3.5, gap: 0.5, minDur: 0.6, mask: masked ? (w) => flags(src[ws.indexOf(w)]) : null });
+    const lines = S.buildLines(ws, { maxChars, maxDur: 3.5, gap: 0.5, minDur: 0.6, mask: masked ? (w) => flags(src[ws.indexOf(w)]) : null, lang: $('sublang').value, detected: vrState.lang });
     const file = path.join(dir, `${tag}.ass`);
     const size = (SHORT_SUB_SIZE * subsize) / 100, pos = $('vr_subpos').value;
-    fs.writeFileSync(file, S.buildAss(lines, Object.assign({ w: SHORT_W, h: SHORT_H, color: $('vr_subcol').value, size, preset: style, pos }, safeMargins(pos))), 'utf8');
+    fs.writeFileSync(file, S.buildAss(lines, Object.assign({ w: SHORT_W, h: SHORT_H, color: $('vr_subcol').value, size, preset: style, pos, lang: $('sublang').value, detected: vrState.lang }, safeMargins(pos))), 'utf8');
     return file;
   }
   // Bitis yazisi altyaziyla ayni yerdeyse altyazinin ustune kaydirilir (yazilar ust uste binmesin)
@@ -367,7 +380,7 @@
     if ($('vr_mirror').checked) vf += ',hflip';
     const vivid = (+$('vr_vivid').value || 0) / 100;
     if (vivid > 0) vf += `,eq=saturation=${(1 + vivid * 0.6).toFixed(2)}:contrast=${(1 + vivid * 0.15).toFixed(3)}`;
-    if ($('vr_sharp').checked) vf += ',unsharp=5:5:0.7';
+    if ($('vr_sharp').checked) vf += ',unsharp=3:3:0.7'; // 3x3: 5x5 ile gozle ayni netlik, belirgin hizli
     // izleyiciyi tutan zoom: vurgu anlarinda ani yakinlasma, ritimli hafif zoom, yavas yakinlasma, sarsinti (altyazidan once: yazilar sabit kalir)
     const pz = (+$('vr_pz').value || 0) / 100;
     const zev = X.zoomPlan(punch || [], dur, { amount: pz || 1, shake: $('vr_shake').checked, rhythm: $('vr_rhythm').checked ? RHYTHM_SEC : 0, speed: sp });
@@ -392,7 +405,75 @@
     return videoChains(pieces, dur, subs, over, punch).concat(audioChains(pieces, dur, ln)).join(';');
   }
 
-  async function exportOne(it, k, dir, pos) {
+  // ---------- kodlayici: varsa ekran karti (NVENC / AMF / QSV), yoksa libx264 ----------
+  // Secim ffmpeg dosyasi (yol + boyut + tarih) ve ekran karti adina gore saklanir, 7 gunde bir yeniden denenir.
+  // Deneme gercek Shorts ayarlariyla (1080x1920) yapilir; kart kodlayicisi yalnizca baslatma hatasinda kalici birakilir.
+  const ENC_KEY = 'coliezautocut_h264enc2';
+  const ENC_TTL = 7 * 24 * 3600 * 1000, ENC_PROBE_MS = 8000;
+  // Kalite secimi (vr_q) kart kodlayicilarinda da gecerli: NVENC cq, AMF bit hizi, QSV global_quality
+  const HW_Q = {
+    high: { nv: ['p5', '19'], amf: ['quality', '12M', '18M'], qsv: '20' },
+    normal: { nv: ['p4', '21'], amf: ['balanced', '9M', '14M'], qsv: '22' },
+    fast: { nv: ['p2', '24'], amf: ['speed', '6M', '9M'], qsv: '25' }
+  };
+  const HW_ENC = {
+    h264_nvenc: (q) => ['-c:v', 'h264_nvenc', '-preset', q.nv[0], '-rc', 'vbr', '-cq', q.nv[1], '-b:v', '0', '-pix_fmt', 'yuv420p'],
+    h264_amf: (q) => ['-c:v', 'h264_amf', '-quality', q.amf[0], '-rc', 'vbr_peak', '-b:v', q.amf[1], '-maxrate', q.amf[2], '-pix_fmt', 'yuv420p'],
+    h264_qsv: (q) => ['-c:v', 'h264_qsv', '-global_quality', q.qsv, '-pix_fmt', 'nv12']
+  };
+  // ffmpeg'in "kodlayici baslatilamadi" hatalari: yalnizca bunlarda kart kodlayicisi kalici olarak birakilir
+  const HW_INIT_ERR = /OpenEncodeSession|No capable devices|AMF (?:runtime|library|context).*(?:fail|not found|error)|Failed to (?:create|initialize) AMF|MFX(?:Init|VideoENCODE_Init|_ERR)|Driver does not support|Cannot load|not supported/i;
+  const HW_PARALLEL = 2;
+  const qualityKey = () => (HW_Q[$('vr_q').value] ? $('vr_q').value : 'normal');
+  const lastLine = (t) => String(t || '').trim().split(/\r?\n/).filter(Boolean).pop() || '';
+  let gpuCache = null;
+  async function gpuName() {
+    if (gpuCache !== null) return gpuCache;
+    let r = { code: 1, text: '' };
+    try {
+      r = await A.runProc(((process.env.SystemRoot || process.env.windir || 'C:\\Windows') + '\\System32\\reg.exe'), ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}', '/s', '/v', 'DriverDesc'], { timeout: 3000 });
+    } catch (e) { r = { code: 1, text: '' }; }
+    const names = [];
+    String(r.text || '').replace(/DriverDesc\s+REG_SZ\s+([^\r\n]+)/g, (m, n) => { names.push(n.trim()); return m; });
+    gpuCache = names.sort().join(' + ') || '?';
+    return gpuCache;
+  }
+  async function encKey() {
+    const ff = A.ffmpegPath();
+    let sig = '';
+    try { const st = fs.statSync(ff); sig = `${st.size}:${Math.round(st.mtimeMs)}`; } catch (e) { sig = '?'; }
+    return `${ff}|${sig}|${await gpuName()}`;
+  }
+  const encStore = () => { try { const o = JSON.parse(localStorage.getItem(ENC_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+  function encSave(key, enc) {
+    const o = encStore();
+    o[key] = { enc, t: Date.now() };
+    const keep = Object.keys(o).sort((x, y) => (o[y].t || 0) - (o[x].t || 0)).slice(0, 8);
+    try { localStorage.setItem(ENC_KEY, JSON.stringify(keep.reduce((a, k) => ({ ...a, [k]: o[k] }), {}))); } catch (e) { /* bir dahaki sefere yeniden dener */ }
+  }
+  async function pickEncoder() {
+    const key = await encKey(), saved = encStore()[key];
+    if (saved && (saved.enc === 'libx264' || HW_ENC[saved.enc]) && Date.now() - (saved.t || 0) < ENC_TTL) return { enc: saved.enc, key };
+    let enc = 'libx264';
+    for (const e of Object.keys(HW_ENC)) {
+      let r = { code: 1, text: '' };
+      try {
+        r = await A.runProc(A.ffmpegPath(), ['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', `color=s=${SHORT_W}x${SHORT_H}:r=30:d=0.3`, ...HW_ENC[e](HW_Q.normal), '-f', 'null', '-'], { timeout: ENC_PROBE_MS });
+      } catch (err) { r = { code: 1, text: String(err && err.message) }; }
+      if (A.isCancelled()) return { enc: 'libx264', key };
+      if (r.code === 0) { enc = e; break; }
+      log(`ℹ ${e}: ${r.timedOut ? T('deneme zaman aşımına uğradı') : (lastLine(r.text) || `${T('çıkış kodu')} ${r.code}`)}`);
+    }
+    encSave(key, enc);
+    log(`ℹ ${T('Shorts kodlayıcısı')}: ${enc}`);
+    if (HW_ENC[enc] && !HW_Q[$('vr_q').value]) log(`ℹ ${T('Kart kodlayıcısında kalite sabit (normal) kullanılıyor.')}`);
+    return { enc, key };
+  }
+  const encArgs = (enc) => (HW_ENC[enc] ? HW_ENC[enc](HW_Q[qualityKey()]) : ['-c:v', 'libx264', ...(QUALITY[$('vr_q').value] || QUALITY.normal), '-pix_fmt', 'yuv420p']);
+  const rmQuiet = (f) => { try { if (f && fs.existsSync(f)) fs.unlinkSync(f); } catch (e) { /* kilitliyse kalir */ } };
+
+  // encRef: {enc, key} (isciler arasinda paylasilir; kart kodlayicisi baslatilamazsa hepsi libx264'e gecer)
+  async function exportOne(it, k, dir, pos, encRef) {
     if (!it.range) { it.range = rangeOf(it); it.pieces = piecesOf(vrState.f.clips, it.range[0], it.range[1]); }
     const pieces = it.pieces;
     if (!pieces.length) throw new Error(T('Bu aralıkta klip yok.'));
@@ -412,10 +493,10 @@
     const subs = shortAss(it, dir, tag), over = overlayFile(it, dir, tag);
     let graph = filterGraph(pieces, dur, subs, over, ln, it.punch);
     if ($('vr_norm').checked && !ln) graph = graph.replace(/\[oa\]$/, `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA},aresample=48000[oa]`);
-    const args = ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
-      '-c:v', 'libx264', ...(QUALITY[$('vr_q').value] || QUALITY.normal), '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out];
-    const r = await A.runProc(A.ffmpegPath(), args, {
+    // gecici dosyaya yazilir, basarida yeniden adlandirilir: iptal / hata eski saglam dosyayi yarim birakmaz
+    const tmp = path.join(dir, `${tag}.tmp.mp4`);
+    const encode = (e) => A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
+      ...encArgs(e), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', tmp], {
       spawn: { cwd: dir },
       onText: (t) => {
         const m = t.match(/out_time_us=(\d+)/g);
@@ -424,14 +505,36 @@
         $('info').textContent = `Shorts ${k + 1} (${T('sıra')} ${pos}): %${Math.min(99, Math.round((100 * sec) / dur))}`;
       }
     });
-    for (const f of [subs, over]) if (f) { try { fs.unlinkSync(f); } catch (err) { /* kalabilir */ } }
-    if (A.isCancelled()) throw new Error(T('İptal edildi.'));
-    if (r.code !== 0 || !fs.existsSync(out)) throw new Error(T('MP4 çıkarılamadı: ') + String(r.text).slice(-300));
+    let r;
+    const enc = (encRef && encRef.enc) || 'libx264';
+    try {
+      if (A.isCancelled()) throw new Error(T('İptal edildi.'));
+      r = await encode(enc);
+      if (r.code !== 0 && HW_ENC[enc] && !A.isCancelled()) {
+        // kart kodlayicisi bu klipte basarisiz: bu klip libx264 ile bir kez daha. Kodlayici yalnizca baslatma
+        // hatasinda (surucu / kart yok) kalici birakilir; baska hatada sonraki klipler yine kartta kodlanir.
+        const initErr = HW_INIT_ERR.test(String(r.text));
+        log(`⚠ ${enc} ${T('hata verdi, Shorts işlemciyle (libx264) yeniden kodlanıyor.')} ${lastLine(r.text).slice(0, 200)}`);
+        if (initErr && encRef) { encRef.enc = 'libx264'; if (encRef.key) encSave(encRef.key, 'libx264'); }
+        rmQuiet(tmp);
+        if (A.isCancelled()) throw new Error(T('İptal edildi.'));
+        r = await encode('libx264');
+      }
+    } catch (e) { rmQuiet(tmp); throw e; } finally {
+      for (const f of [subs, over]) if (f) { try { fs.unlinkSync(f); } catch (err) { /* kalabilir */ } }
+    }
+    if (A.isCancelled()) { rmQuiet(tmp); throw new Error(T('İptal edildi.')); }
+    if (r.code !== 0 || !fs.existsSync(tmp)) { rmQuiet(tmp); throw new Error(T('MP4 çıkarılamadı: ') + String(r.text).slice(-300)); }
+    // renameSync Windows'ta var olan dosyanin ustune yazar: once silinmez (basarisiz olursa eski saglam dosya kalir)
+    try { fs.renameSync(tmp, out); } catch (e) {
+      rmQuiet(tmp);
+      throw new Error(`${T('Shorts dosyası yerine konamadı (dosya başka bir programda açık olabilir)')}: ${out} (${e.code || e.message})`);
+    }
     it.file = out;
     return out;
   }
   function shortsDir() {
-    return A.videoDir(vrState.name, 'Shorts');
+    return A.videoDir(vrState.name, 'Shorts', ((vrState.f && vrState.f.clips) || []).map((c) => c.media).find(Boolean));
   }
   // Shorts altyazisini cikarmadan once kontrol ekrani (Altyazi > "Cikarmadan once kontrol edeyim")
   async function reviewSubs(items) {
@@ -447,6 +550,7 @@
   }
   // Shorts / Reels kapagi: klibin vurgu anlarindan dikey kadrajla (altyazisiz) 3 aday kare, en canlisina yazi
   const COVER_CANDS = 3;
+  const COVER_SPREAD = [-0.8, 0, 0.7];   // her vurgu aninin cevresinde: en net kare secilir
   // Klibin t anindaki dikey kare (Shorts kadraji, altyazisiz)
   async function grabVertical(t, file, clips) {
     const C = window.ACSHCOVER, p = piecesOf(clips || vrState.f.clips, t, t + 0.1)[0];
@@ -455,44 +559,90 @@
     const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', p.m0.toFixed(3), '-i', p.media, '-filter_complex', vf + '[o]', '-map', '[o]', '-frames:v', '1', '-q:v', '2', file]);
     return r.code === 0 && fs.existsSync(file) ? file : null;
   }
+  // Birden cok dikey kare TEK ffmpeg sureciyle (her kare ayri giris + cikis): kare basina surec acmaktan hizli
+  async function grabVerticalMany(list, clips) {
+    const C = window.ACSHCOVER, ins = [], fc = [], outs = [], got = [];
+    list.forEach((x) => {
+      const p = piecesOf(clips || vrState.f.clips, x.t, x.t + 0.1)[0];
+      if (!p) return;
+      const k = got.length;
+      ins.push('-ss', p.m0.toFixed(3), '-i', p.media);
+      fc.push(X.shortsFilter({ w: C.CW, h: C.CH, mode: $('vr_bg').value, zoom: (+$('vr_zoom').value || 100) / 100, fx: +$('vr_focus').value / 100, input: `${k}:v` }) + `[o${k}]`);
+      outs.push('-map', `[o${k}]`, '-frames:v', '1', '-q:v', '2', x.file);
+      got.push(x);
+    });
+    if (!got.length) return [];
+    const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', ...ins, '-filter_complex', fc.join(';'), ...outs]);
+    if (r.code !== 0) { // biri bozuksa tek tek (eski yol)
+      const res = [];
+      for (const x of got) { const f = await grabVertical(x.t, x.file, clips); if (f) res.push({ file: f, t: x.t }); }
+      return res;
+    }
+    return got.filter((x) => fs.existsSync(x.file)).map((x) => ({ file: x.file, t: x.t }));
+  }
   async function makeCover(it, dir, tag) {
     const C = window.ACSHCOVER;
     if (!C || !$('vr_cover').checked) return null;
     const [s, e] = it.range, clips = vrState.f.clips;
     const hits = (it.punch || []).map((p) => s + p.t).filter((t) => t > s + 0.5 && t < e - 0.5);
-    const times = (hits.length ? hits : [s + (e - s) * 0.35, s + (e - s) * 0.5, s + (e - s) * 0.65]).slice(0, COVER_CANDS);
-    const frames = [];
-    for (let i = 0; i < times.length; i++) {
-      const f = await grabVertical(times[i], path.join(dir, `${tag}_kare${i}.jpg`), clips);
-      if (f) frames.push({ file: f, t: times[i] });
-    }
-    const text = $('vr_hooktxt').value.trim() || momentLine(vrState, it.s, it.e, HOOK_MAX) || '';
-    const out = await C.make(frames, text, path.join(dir, `${tag}_kapak.jpg`), (t, f) => grabVertical(t, f, clips));
+    const base = (hits.length ? hits : [s + (e - s) * 0.35, s + (e - s) * 0.5, s + (e - s) * 0.65]).slice(0, COVER_CANDS);
+    const times = [];
+    for (const t of base) for (const o of COVER_SPREAD) { const x = t + o; if (x > s + 0.3 && x < e - 0.3) times.push(x); }
+    const frames = await grabVerticalMany(times.map((t, i) => ({ t, file: path.join(dir, `${tag}_kare${i}.jpg`) })), clips);
+    const own = $('vr_hooktxt').value.trim();
+    const opts = !own && it.coverOpts && it.coverOpts.length ? it.coverOpts : null;
+    const text = own || (opts ? opts[0] : momentLine(vrState, it.s, it.e, HOOK_MAX) || '');
+    const out = await C.make(frames, text, path.join(dir, `${tag}_kapak.jpg`), (t, f) => grabVertical(t, f, clips), opts);
     frames.forEach((f) => { try { fs.unlinkSync(f.file); } catch (e) { /* kalabilir */ } });
     return out;
   }
   async function exportList(items, review, hooks) {
     const dir = shortsDir(), t0 = Date.now();
+    // onceki iptal / cokmeden kalan yarim gecici dosyalar
+    try { for (const f of fs.readdirSync(dir)) if (/\.tmp\.mp4$/i.test(f)) rmQuiet(path.join(dir, f)); } catch (e) { /* klasor yoksa yapacak bir sey yok */ }
     await prepareSubs(items);
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
     if (window.ACSHCOVER) window.ACSHCOVER.reset();
-    for (let i = 0; i < items.length; i++) {
-      if (i > 0 && hooks && hooks.between) { await hooks.between(); if (A.isCancelled()) throw new Error(T('İptal edildi.')); }
-      const k = vrState.items.indexOf(items[i]);
-      A.setProgress(i / items.length);
-      const out = await exportOne(items[i], k, dir, `${i + 1}/${items.length}`);
-      try {
-        $('info').textContent = `Shorts ${k + 1}: ${T('kapak yapılıyor')}`;
-        await makeCover(items[i], dir, `viral_${k + 1}_${items[i].score}`);
-      } catch (e) { log('⚠ ' + T('Shorts kapağı yapılamadı: ') + e.message); }
-      log(`✔ Shorts ${k + 1} (${items[i].score}/100, ${ytTime(items[i].s)}): ${out}`);
-      renderVr();
+    // kapak yazilari: butun anlar icin tek seferde yerel model (olaya dayali, kalip degil)
+    if ($('vr_cover').checked && !$('vr_hooktxt').value.trim() && window.ACCOVERTEXT) {
+      const map = await window.ACCOVERTEXT.write(vrState, items.map((it, i) => ({ id: i, s: it.range[0], e: it.range[1] })), ($('th_game') && $('th_game').value.trim()) || '');
+      items.forEach((it, i) => { it.coverOpts = map ? map.get(String(i)) || null : null; });
     }
+    // ekran karti kodlayicisinda 2 Shorts ayni anda, libx264'te tek tek (x264 zaten tum cekirdekleri kullanir)
+    const encRef = await pickEncoder();
+    const conc = HW_ENC[encRef.enc] ? Math.min(HW_PARALLEL, items.length) : 1;
+    let next = 0, done = 0, firstErr = null, gateP = null;
+    // duraklatma noktasi tek: iki isci ayni anda beklerse ikisi de ayni "Devam et"i bekler
+    const between = () => {
+      if (!hooks || !hooks.between) return Promise.resolve();
+      if (!gateP) gateP = Promise.resolve(hooks.between()).finally(() => { gateP = null; });
+      return gateP;
+    };
+    const worker = async () => {
+      while (!firstErr && next < items.length) {
+        const i = next++;
+        if (i > 0) { await between(); if (A.isCancelled()) throw new Error(T('İptal edildi.')); }
+        if (firstErr) return;
+        const k = vrState.items.indexOf(items[i]);
+        A.setProgress(done / items.length);
+        const out = await exportOne(items[i], k, dir, `${i + 1}/${items.length}`, encRef);
+        try {
+          $('info').textContent = `Shorts ${k + 1}: ${T('kapak yapılıyor')}`;
+          await makeCover(items[i], dir, `viral_${k + 1}_${items[i].score}`);
+        } catch (e) { log('⚠ ' + T('Shorts kapağı yapılamadı: ') + e.message); }
+        done++;
+        log(`✔ Shorts ${k + 1} (${items[i].score}/100, ${ytTime(items[i].s)}): ${out}`);
+        renderVr();
+      }
+    };
+    // bir isci hata verirse digerleri yeni is almaz; calisan kodlama Durdur ile oldurulur, hepsi bitince hata iletilir
+    await Promise.all(Array.from({ length: conc }, () => worker().catch((e) => { if (!firstErr) firstErr = e; })));
+    if (firstErr) throw firstErr;
     A.setProgress(1);
     vrState.dir = dir;
     log(`✔ ${items.length} ${T('dikey Shorts çıkarıldı')} (${fmt((Date.now() - t0) / 1000)}): ${dir}`);
-    return `${items.length} ${T('Shorts MP4 hazır')} · ${T('klasörü aç ile bak')}`;
+    return `${items.length} ${T('Shorts MP4 hazır')} · ${T('klasörü aç düğmesiyle bak')}`;
   }
   const exportVr = (items) => sourceJob(async () => {
     if (!vrState) throw new Error(T('Önce anları bul.'));
@@ -526,7 +676,7 @@
     for (const p of picks) {
       const ws = vrState.words.filter((w) => w.s >= p.s - 0.05 && w.e <= p.e + 0.05)
         .map((w) => Object.assign({}, w, { s: Math.max(0, w.s - p.s) + off, e: Math.min(p.e - p.s, w.e - p.s) + off, _o: w }));
-      if (ws.length) lines.push(...S.buildLines(ws, { maxChars: Math.round(A.num('submax', 38, 10)), mask: flags ? (w) => flags.has(w._o) : null }));
+      if (ws.length) lines.push(...S.buildLines(ws, { maxChars: Math.round(A.num('submax', 38, 10)), mask: flags ? (w) => flags.has(w._o) : null, lang: $('sublang').value, detected: vrState.lang }));
       off += p.e - p.s;
     }
     return lines;
@@ -536,7 +686,7 @@
     if (!items) return false;
     // kisa videoya fragman anlamsiz (videonun kendisini basa koyar); uzunda da videonun ~%8'ini gecmez
     if (vrState.end < TEASER_MIN_VIDEO) { log('ℹ ' + T('Video 3 dakikadan kısa, fragman eklenmedi.')); return T('Video kısa, atlandı'); }
-    const target = Math.min(30, Math.max(10, (o && o.len) || 20), Math.max(10, vrState.end * 0.08));
+    const target = Math.min((o && o.maxLen) || 30, Math.max(10, (o && o.len) || 20), Math.max(10, vrState.end * ((o && o.maxShare) || 0.08)));
     const lv = vrState.lv, step = 1 / A.WIN, thr = vrState.loudThr;
     const loudAt = (t) => { const i = Math.round(t * step); return i < lv.length && lv[i] >= thr; };
     const range = (it) => X.teaserRange(vrState.words, it.s, it.e, { min: TEASER_PMIN, max: TEASER_PMAX, total: vrState.end, gap: SNAP_GAP, back: SNAP_BACK, fwd: SNAP_FWD, loudAt });
@@ -545,7 +695,7 @@
     const fr = (t) => Math.round(t * info.fps) / info.fps;
     picks.forEach((p) => { p.s = fr(p.s); p.e = fr(p.e); });
     const q = await jsx('toolTeaser', { seqId: info.seqId, ranges: picks.map((p) => [p.s, p.e]), fps: info.fps, name: `${info.name} - Fragman`,
-      flash: !!(o && o.flash), flashFrames: TEASER_FLASH, flashNames: ['Dip to White', 'Beyaza Dalma', 'Beyaza Geçiş', 'Beyaza Daldır'] });
+      flash: !!(o && o.flash), flashFrames: TEASER_FLASH, flashNames: ['Dip to White', 'Beyaza Dalma', 'Beyaza Geçiş', 'Beyaza Daldır', 'Weißblende', 'Fondu en blanc', 'Pasar a blanco', 'Fundido a blanco', 'Dissolvenza al bianco', 'Tuffo nel bianco', 'Mergulhar no branco', 'Transição para branco', 'ホワイトアウト', '흰색으로 물들이기', '흰색으로 디졸브'] });
     const dur = +q[0];
     let subs = '';
     if (o && o.subs) {
@@ -556,8 +706,9 @@
       }
     }
     log(`✔ ${T('Başa fragman eklendi')}: ${picks.map((p) => ytTime(p.s)).join(', ')} (${dur.toFixed(1)} ${T('sn')})`);
+    if (o && o.detail) return { picks, dur, seqId: info.seqId, fps: info.fps };
     return `${picks.length} ${T('an')} · ${dur.toFixed(1)} ${T('sn')}${subs}` + (+q[3] ? ` · ${T('beyaz flaş')}` : '');
   }
 
-  Object.assign(U, { addTeaser, findVr, exportList, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
+  Object.assign(U, { addTeaser, findVr, exportList, clipSig, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
 })();
