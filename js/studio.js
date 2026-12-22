@@ -58,18 +58,35 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     const isLlm = LLM_SCRIPTS.indexOf(path.basename(String(args[0] || ''))) >= 0, q = isLlm ? 'llm' : 'net', at = stops;
     const p = queues[q].then(() => {
       if (at !== stops) throw new Error(T('İptal edildi.'));
-      return start(py, args, statId, barId, isLlm);
+      return isLlm ? withModel(py, args, statId, barId, at) : start(py, args, statId, barId, false);
     });
     queues[q] = p.catch(() => {});
     return p;
   }
-  function start(py, args, statId, barId, isLlm) {
+  // Yazi modeli isler arasinda acik kalir (js/warm.js); acilamazsa betik kendisi acar
+  const host = window.ACWARM && window.ACWARM.enoughRam(require('os').totalmem()) ? window.ACWARM.makeHost({
+    StringDecoder, idleMs: window.ACWARM.IDLE_LLM_MS, kill: (p) => killTree(p), track: (p) => { if (window.ACPOWER) window.ACPOWER.track(p); },
+    spawn: () => spawn(P.mainPy(), ['-I', '-X', 'utf8', P.script('llm.py'), '--serve', P.llama(), P.llm()], { windowsHide: true, env: pyEnv() })
+  }) : null;
+  const hasModel = () => !!(P.mainPy() && P.llama() && P.llm());
+  function warm() { if (host && hasModel() && !host.isOpen()) { host.ready(); host.touch(); } }
+  async function withModel(py, args, statId, barId, at) {
+    if (!host || !hasModel()) return start(py, args, statId, barId, true);
+    host.begin();
+    try {
+      if (statId) { $(statId).className = 'jobstat'; $(statId).textContent = T('Yazı modeli yükleniyor'); }
+      const port = await host.ready();
+      if (at !== stops) throw new Error(T('İptal edildi.'));
+      return await start(py, args, statId, barId, true, port);
+    } finally { host.end(); }
+  }
+  function start(py, args, statId, barId, isLlm, port) {
     return new Promise((resolve, reject) => {
       if (!py) return reject(new Error(T('Python kurulu değil. Kurulumu çalıştır.')));
       if (isLlm) {
         try { needLlm(); } catch (e) { return reject(e); }
       }
-      const me = spawn(py, ['-I', '-X', 'utf8'].concat(args), { windowsHide: true, env: pyEnv() });
+      const me = spawn(py, ['-I', '-X', 'utf8'].concat(args), { windowsHide: true, env: Object.assign(pyEnv(), port ? { COLIEZ_LLM_PORT: port } : {}) });
       if (isLlm) proc = me; else net = me;
       const free = () => { if (proc === me) proc = null; if (net === me) net = null; };
       const at = stops;
@@ -109,7 +126,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     }
     catch (e) { try { p.kill(); } catch (e2) { /* zaten kapandi */ } }
   }
-  function stop() { stops++; killTree(proc); killTree(net); }
+  function stop() { stops++; killTree(proc); killTree(net); if (host) host.close(); }
 
   function fail(statId, e) {
     $(statId).className = 'jobstat err';
@@ -171,7 +188,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
 
   // Bagli kanal: kart bilgisi (coliez_channel_info) varsa kayitli adres
   const channelArg = () => (chInfo() ? C.normalizeChannel($('v_channel').value) : '');
-  window.ACSTUDIO = { run, stop, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, creator, subSettings, makePanel, channelArg,
+  window.ACSTUDIO = { run, stop, warm, cool: () => { if (host && !proc) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, creator, subSettings, makePanel, channelArg,
     hasChannel: () => !!channelArg(), channelName: () => { const c = chInfo(); return c ? (c.ad || c.kulp || '') : ''; } };
 
   // ---------- Kanalim: ara, sec, bagla (yalnizca herkese acik bilgi) ----------

@@ -258,7 +258,27 @@ def load_model(src, threads, workers, extra):
     return WhisperModel(src, device="cpu", compute_type="int8", cpu_threads=threads, num_workers=workers, **extra)
 
 
+_MODEL = {}  # serve kipinde acik kalan son model: {(ad, isci): model}
+
+
 def make_model(name, workers=1):
+    if (name, workers) in _MODEL:
+        return _MODEL[(name, workers)]
+    _MODEL.clear()  # ayni anda tek model: RAM
+    model = open_model(name, workers)
+    if SERVING:
+        _MODEL[(name, workers)] = model
+    return model
+
+
+SERVING = False
+
+
+def on_gpu():
+    return any(getattr(m.model, "device", "cpu") != "cpu" for m in _MODEL.values())
+
+
+def open_model(name, workers=1):
     from faster_whisper import download_model
 
     threads = max(1, physical_cores() // workers) if workers > 1 else max(2, physical_cores())
@@ -464,6 +484,31 @@ def run_score(items, model_name, lang):
         return list(ex.map(one, items))
 
 
+def serve():
+    """Her satir bir is: ["full", wav, out, model, dil]. Is bitince "JOB_END <kod>". Model isler arasinda acik kalir.
+    Ekran kartindaysa (NVIDIA) isten sonra kapanir: bellek yazi modeline lazim."""
+    global SERVING
+    SERVING = True
+    import traceback
+
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        code = 0
+        try:
+            sys.argv = [sys.argv[0]] + [str(x) for x in json.loads(line)]
+            main()
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 1
+        except Exception:
+            traceback.print_exc()
+            code = 1
+        sys.stderr.flush()
+        print("JOB_END %d" % code, flush=True)
+        if code or on_gpu():
+            return
+
+
 def main():
     mode = sys.argv[1]
     if mode == "score":
@@ -490,4 +535,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    serve() if sys.argv[1:2] == ["serve"] else main()

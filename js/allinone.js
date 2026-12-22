@@ -184,6 +184,7 @@
       // secilen akislar dosya basina uygulanir (fetchClips); tek akisli dosyalar 1. akista kalir
       if (pf.streams && pf.streams.size) restoreStream = () => A.setAutoStreams(null);
       stopCheck();
+      A.aiSoon(['srt', 'tlsubs', 'shorts', 'thumb', 'meta', 'teaser'].some((k) => want[k]));
       if (want.cut) {
         $('all_now').textContent = T('Sessizlikler kesiliyor');
         const t1 = Date.now(), parts = ['cut'].concat(want.cens ? 'cens' : [], want.tlsubs ? 'tlsubs' : []);
@@ -332,6 +333,7 @@
       if (!rep.length || rep[rep.length - 1].msg !== e.message) rep.push({ name: T('Durdu'), ok: false, msg: e.message, ms: 0 });
     } finally {
       running = false;
+      A.aiSoon(false);
       if (window.ACFOCUS) window.ACFOCUS.stop();
       restore();
       if (restoreSrc) restoreSrc();

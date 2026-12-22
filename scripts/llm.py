@@ -19,6 +19,7 @@ except Exception:  # noqa: BLE001
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import text_tools as st  # noqa: E402
+import vram  # noqa: E402
 
 CTX = 12288
 CTX_CPU = 8192               # CPU'da kucuk baglam: RAM ve hiz icin
@@ -122,8 +123,11 @@ class Llm:
 
     def __init__(self, exe, model, gpu_layers=-1):
         self.proc = None
+        self.shared = False
         self.exe, self.model = exe, model
         self.cpu = gpu_layers == 0
+        if self._attach():
+            return
         try:
             self._start_gpu(exe, model, gpu_layers)
         except Exception as first:  # noqa: BLE001 - surucu/bellek sorunu: CPU yedegi
@@ -134,12 +138,43 @@ class Llm:
             except Exception as second:  # noqa: BLE001
                 raise RuntimeError('%s CPU ile de olmadi: %s' % (first, second)) from second
 
+    def _attach(self):
+        """Panelin acik tuttugu sunucu (COLIEZ_LLM_PORT) calisiyorsa ona baglanir: model yeniden yuklenmez."""
+        port, _, kind = os.environ.get('COLIEZ_LLM_PORT', '').partition(':')
+        if not port.isdigit():
+            return False
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:%s/health' % port, timeout=5) as r:
+                if r.status != 200:
+                    return False
+        except Exception:  # noqa: BLE001 - kapanmis: kendi sunucusunu acar
+            return False
+        self.port, self.shared, self.cpu = int(port), True, kind == 'cpu'
+        return True
+
+    def _shared_gone(self):
+        """Ortak sunucu istek sirasinda kapandiysa bu is kendi sunucusuyla surer."""
+        if not self.shared:
+            return False
+        try:
+            urllib.request.urlopen('http://127.0.0.1:%d/health' % self.port, timeout=5).close()
+            return False
+        except Exception:  # noqa: BLE001
+            self.shared, self.cpu = False, False
+            progress(asama='model_yukleniyor')
+            try:
+                self._start_gpu(self.exe, self.model, -1)
+            except Exception:  # noqa: BLE001
+                self._to_cpu()
+            return True
+
     def _start_gpu(self, exe, model, gpu_layers):
         """Once sikistirilmis kisa sureli hafiza (KV_Q8) ile; kart/surucu desteklemezse duz ayarla."""
         if self.cpu:
             return self._start(exe, model, gpu_layers)
+        fit = vram.fit_args(exe) if gpu_layers < 0 else []
         try:
-            return self._start(exe, model, gpu_layers, KV_Q8)
+            return self._start(exe, model, gpu_layers, KV_Q8 + type(KV_Q8)(fit))
         except Exception:  # noqa: BLE001
             return self._start(exe, model, gpu_layers)
 
@@ -182,7 +217,7 @@ class Llm:
                     if r.status == 200:
                         return
             except Exception:  # noqa: BLE001 - model yuklenirken 503 / baglanti reddi
-                time.sleep(1)
+                time.sleep(0.2)
             now = time.monotonic()
             step, last = now - last, now
             waited += step if step < FROZEN_GAP_SEC else 1.0
@@ -214,7 +249,9 @@ class Llm:
                 with urllib.request.urlopen(req, timeout=REQ_TIMEOUT) as r:
                     return json.load(r)['choices'][0]
             except (TimeoutError, OSError):
-                if self.proc.poll() is not None:
+                if self._shared_gone():
+                    continue
+                if self.proc is not None and self.proc.poll() is not None:
                     # sunucu yazarken oldu (ekran karti bellegi/surucu): bir kez CPU'da yeniden acip ayni istegi dene
                     if self.cpu or fell_back:
                         raise
@@ -295,3 +332,18 @@ def extract_events(llm, lines, game, info, creator=''):
                 continue
     events.sort(key=lambda e: e['t'])
     return events
+
+
+def serve(argv):
+    """llm.py --serve <llama-server> <model>: sunucuyu acar, "PORT n" yazar, stdin kapanana (panel birakana) kadar acik tutar."""
+    os.environ.pop('COLIEZ_LLM_PORT', None)
+    llm = Llm(argv[0], argv[1])
+    try:
+        print('PORT %d%s' % (llm.port, ':cpu' if llm.cpu else ''), flush=True)
+        sys.stdin.read()
+    finally:
+        llm.close()
+
+
+if __name__ == '__main__' and sys.argv[1:2] == ['--serve']:
+    serve(sys.argv[2:4])

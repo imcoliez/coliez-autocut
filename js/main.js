@@ -37,6 +37,7 @@
   function killAll() {
     if (currentProc) { try { currentProc.kill(); } catch (e) { /* zaten bitti */ } }
     for (const p of procs) { try { p.kill(); } catch (e) { /* zaten bitti */ } }
+    if (asr) asr.w.close();
   }
 
   const PRESETS = {
@@ -1660,6 +1661,7 @@
       const lines = (carry + t).split(/\r?\n/);
       carry = lines.pop();
       for (const ln of lines) {
+        if (/^cihaz: cuda/.test(ln)) asrGpu = true;
         const m = ln.match(/^PROGRESS (\{.*\})\s*$/);
         if (!m) continue;
         try { const o = JSON.parse(m[1]); if (o.asama === 'uyari' && o.mesaj && !seen.has(o.mesaj)) { seen.add(o.mesaj); log('⚠ ' + o.mesaj); } } catch (e) { /* yarim satir */ }
@@ -1667,10 +1669,26 @@
       if (onText) onText(t);
     };
   }
+  // Konusma modeli isler arasinda kisa sure acik kalir (js/warm.js)
+  let asr = null, asrGpu = false;
+  const asrWorker = (py, sp) => window.ACWARM.makeWorker({
+    StringDecoder, idleMs: window.ACWARM.IDLE_ASR_MS, kill: (p) => { try { p.kill(); } catch (e) { /* zaten bitti */ } },
+    track: (p) => { if (window.ACPOWER) window.ACPOWER.track(p); },
+    spawn: () => spawn(py, ['-I', '-X', 'utf8', fwScript(), 'serve'], Object.assign({ windowsHide: true }, sp || {}))
+  });
   async function runFw(eng, args, opts, outFile) {
     opts = fwOpts(opts);
     opts.onText = fwWarnings(opts.onText);
-    const r = await runProc(eng.py, ['-I', '-X', 'utf8', fwScript(), ...args], opts);
+    let r = null;
+    // konusma modeli NVIDIA kartta calisiyorsa kart bellegi yalniz onun olsun: bosta bekleyen yazi modeli kapanir
+    if (asrGpu && window.ACSTUDIO) window.ACSTUDIO.cool();
+    if (window.ACWARM && window.ACWARM.enoughRam(os.totalmem())) {
+      if (!asr || asr.py !== eng.py) { if (asr) asr.w.close(); asr = { py: eng.py, w: asrWorker(eng.py, opts.spawn) }; }
+      r = await asr.w.run(args, opts.onText);
+    }
+    // isci acilamadi ya da yarida kapandiysa ayri surecte bastan
+    if (!cancel && !(r && fs.existsSync(outFile))) r = await runProc(eng.py, ['-I', '-X', 'utf8', fwScript(), ...args], opts);
+    if (!r) r = { code: 1, text: '' };
     if (cancel || fs.existsSync(outFile)) return r;
     const cur = runtimePtr('python.txt'), prev = runtimePtr('python.prev.txt');
     if (!cur || !prev || !samePath(eng.py, cur)) return r;
@@ -1693,6 +1711,8 @@
   }
 
   // Kelime zamanli transkript + VAD konusma araliklari (medya zamani)
+  const WARM_AHEAD_SEC = 15;
+  let llmNext = false, aiAhead = false; // dokumden sonra yazi modeli kullanilacak (aiAhead: Hepsini yap suresince)
   async function transcribeRange(eng, g, o, label) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coliez-'));
     const dur = g.hi - g.lo, t0 = Date.now();
@@ -1700,6 +1720,8 @@
     const prog = (sec) => {
       const pc = Math.min(99, Math.round((100 * sec) / Math.max(1, dur)));
       const el = (Date.now() - t0) / 1000;
+      const left = (el * (100 - pc)) / pc;
+      if (pc > 3 && left < WARM_AHEAD_SEC && (llmNext || aiAhead) && !asrGpu && window.ACSTUDIO) window.ACSTUDIO.warm(); // yazi modeli simdiden acilir
       show(`${label}: ${T('konuşma tanınıyor')} %${pc}${pc > 3 ? ` · ${T('kalan')} ~${fmt((el * (100 - pc)) / pc)}` : ''}`);
     };
     try {
@@ -1781,7 +1803,10 @@
   }
   // Dokumun denetlenmis hali: bir kez denetlenir, onbellege yazilir, butun adimlar ayni duzeltilmis metni kullanir
   async function checkedTranscript(g, label) {
-    const tr = await getTranscript(g, label), C = window.ACSUBCHECK;
+    const C = window.ACSUBCHECK;
+    llmNext = !!C && C.enabled();
+    let tr;
+    try { tr = await getTranscript(g, label); } finally { llmNext = false; }
     if (!C || !C.wants(tr, $('sublang').value)) return tr;
     const segs = await C.run(tr.segs, g.media, g.stream, label);
     if (!segs) return tr;
@@ -2950,7 +2975,7 @@
     generateSubtitles, styledSubtitles, relisten, scoreTexts, transcriptModel, detectedLang, D, S, WIN,
     VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, rootDir, runPs, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
-    isBusy: () => busy, isCancelled: () => cancel, preflight, setAutoStreams, backupOnce, procs, killAll
+    aiSoon: (on) => { aiAhead = !!on; }, isBusy: () => busy, isCancelled: () => cancel, preflight, setAutoStreams, backupOnce, procs, killAll
   };
 
   loadSettings();

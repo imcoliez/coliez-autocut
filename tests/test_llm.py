@@ -161,3 +161,13 @@ if __name__ == '__main__':
             fn()
             n += 1
     print('llm: %d test gecti' % n)
+
+# ortak sunucu: port yoksa, bozuksa ya da kapaliysa betik kendi sunucusunu acar
+import os  # noqa: E402
+import llm as _llm  # noqa: E402
+_o = object.__new__(_llm.Llm)
+for _p in ('', 'abc', '%d' % _llm.free_port()):
+    os.environ['COLIEZ_LLM_PORT'] = _p
+    assert _o._attach() is False
+os.environ.pop('COLIEZ_LLM_PORT')
+print('test_llm ortak sunucu: OK')

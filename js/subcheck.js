@@ -97,5 +97,5 @@
   }
   // Kurallar Turkce icin: baska dildeki dokume dokunulmaz
   const wants = (tr, lang) => enabled() && tr.chk !== VERSION && A.S.resolveLang(lang, tr.lang) === 'tr';
-  window.ACSUBCHECK = { run, wants, VERSION };
+  window.ACSUBCHECK = { run, wants, enabled, VERSION };
 })();
