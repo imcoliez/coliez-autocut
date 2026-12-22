@@ -133,6 +133,8 @@ Fragmanla aynı seçimi kullanır: yapay zekânın bulduğu en iyi anlara 100 ü
 - Vurgu zoom'u, sarsıntı, flaş ve ritimli hafif zoom.
 - Arka plan: tam ekran, bulanık ya da siyah bant.
 - Üstte başlık, kanal yazısı ve sonda bitiş yazısı.
+- Her Shorts'ta kanalının adı ve resmiyle abone paneli: konuşmada istediysen tam o anda, istemediysen klibin ortasında çıkar. İstemezsen kapatırsın.
+- Instagram Reels ile uyumlu: yazılar, panel ve kapak iki uygulamanın da düğmelerinin altında kalmaz. Panel düğmesinde "Abone ol" ya da "Takip et" seçersin.
 - Konuşmayı netleştirme ve sesi -14 LUFS'a eşitleme.
 - Her Shorts için oyun logolu 1080x1920 kapak. Yazıyı sonradan değiştirir, yazının ve logonun yerini sürükleyerek ayarlarsın.
 
@@ -230,7 +232,7 @@ Python, ffmpeg ya da model indirmekle uğraşmazsın. İnternet koparsa indirme 
 | **Premiere Pro** | 2020 (14.0) ve sonrası. 2025 sürümünde test edildi |
 | **Bellek** | 8 GB yeter; başlık, kapak yazısı ve an seçimi için 16 GB önerilir |
 | **Ekran kartı** | AMD, NVIDIA ve Intel Arc kartlar işi hızlandırır. Kart yoksa işlemciyle, daha yavaş çalışır |
-| **Disk ve indirme** | Yaklaşık 8 GB indirme, kurulumdan sonra yaklaşık 9 GB yer. Kurulum sırasında 15 GB boş alan olmalı. |
+| **Disk ve indirme** | Yaklaşık 9 GB indirme, kurulumdan sonra yaklaşık 10 GB yer. Kurulum sırasında 16 GB boş alan olmalı. |
 
 macOS, Premiere Elements ve Premiere Rush desteklenmiyor.
 
@@ -324,6 +326,7 @@ Mimari, klasör yapısı ve sürüm çıkarma adımları [geliştirici kılavuzu
 | Bileşen | Ne için | Lisans |
 |---|---|---|
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Whisper](https://github.com/openai/whisper) | Konuşma tanıma | MIT |
+| [ONNX Runtime DirectML](https://github.com/microsoft/onnxruntime), [Whisper ONNX](https://huggingface.co/onnx-community/whisper-large-v3-turbo) | Konuşma tanımayı ekran kartında hızlandırma | MIT |
 | [FFmpeg](https://ffmpeg.org) | Ses ve video işleme | GPL / LGPL |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | Yerel dil modelini çalıştırma | MIT |
 | [Gemma 4 12B](https://huggingface.co/unsloth/gemma-4-12b-it-GGUF) | An seçimi, kapak yazısı, başlık, açıklama | Apache-2.0 |

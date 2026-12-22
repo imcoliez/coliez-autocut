@@ -21,7 +21,7 @@
     'vr_vivid', 'vr_sharp', 'vr_mirror', 'vr_speed', 'vr_bar', 'vr_barcol', 'vr_lead', 'vr_tail', 'vr_snap', 'vr_relisten', 'vr_nofill', 'vr_clean',
     'vr_hook', 'vr_hooktxt', 'vr_hookdur', 'vr_hookcol', 'vr_hookbox', 'vr_wm', 'vr_end', 'vr_norm', 'vr_fade', 'vr_cover', 'vr_q', 'vr_fps',
     'vr_preset', 'vr_pz', 'vr_shake', 'vr_flash', 'vr_slowzoom', 'vr_rhythm',
-    'vr_endon', 'vr_endpre', 'vr_endcol', 'vr_endstyle', 'vr_endboxcol', 'vr_endpos', 'vr_endanim', 'vr_endsec', 'vr_enddim', 'vr_endsize'];
+    'vr_panel', 'vr_panelbtn', 'vr_endon', 'vr_endpre', 'vr_endcol', 'vr_endstyle', 'vr_endboxcol', 'vr_endpos', 'vr_endanim', 'vr_endsec', 'vr_enddim', 'vr_endsize'];
   // Hazir ayarlar: tek secimle bircok ayari birden degistirir (sonra istenen ayar tek tek degistirilebilir)
   const PRESETS = {
     viral: { vr_bg: 'crop', vr_zoom: '100', vr_vivid: '25', vr_sharp: true, vr_style: 'tiktok', vr_subpos: 'orta', vr_pz: '120', vr_shake: true, vr_flash: false,
@@ -325,11 +325,11 @@
     if ($('vr_nofill').checked) ws = ws.filter((w) => !S.isFillerWord(w.text));
     return { ws, flags };
   }
-  // Shorts guvenli alani: alttaki aciklama / sagdaki dugmeler altyazinin ustune binmesin
+  // Shorts ve Instagram Reels guvenli alani (ustte ~250, altta ~350 piksel, sagda dugmeler): yazilar uygulamanin altinda kalmasin
   function safeMargins(pos) {
     const m = { marginL: SHORT_W * 0.07, marginR: SHORT_W * 0.15 };
     if (pos === 'alt') m.marginV = SHORT_H * 0.24;
-    else if (pos === 'ust') m.marginV = SHORT_H * ($('vr_hook').checked ? 0.21 : 0.12);
+    else if (pos === 'ust') m.marginV = SHORT_H * ($('vr_hook').checked ? 0.265 : 0.14);
     return m;
   }
   function shortAss(it, dir, tag) {
@@ -377,6 +377,24 @@
     return file;
   }
 
+  // ---------- abone paneli ----------
+  // Bagli kanalin adi ve resmiyle her Shorts'a eklenir; ayni panel dosyasini iki isci birden yazmasin diye sirayla hazirlanir.
+  const MIX_FMT = 'aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000';
+  const PANEL_LIFT = 250;   // altyazi alttayken panel onun ustunde durur
+  let panelQueue = Promise.resolve();
+  async function panelOf(it, dur) {
+    const st = window.ACSTUDIO, C = window.ACSTUDIOCORE;
+    if (!$('vr_panel').checked || !st || !C || !window.ACSUBPANEL || !st.subSettings().name) return null;
+    const sp = speed(), words = clipWords(it).ws.map((w) => ({ ...w, s: w.s / sp, e: w.e / sp }));
+    const hook = $('vr_hook').checked ? +$('vr_hookdur').value || 0 : 0;
+    const spot = C.shortPanelSpot(words, { dur, after: hook, before: dur - (endText() ? +$('vr_endsec').value : FADE_OUT), plan: window.ACSUBPANEL.plan });
+    if (!spot) return null;
+    const lift = $('vr_style').value !== 'none' && $('vr_subpos').value === 'alt' ? PANEL_LIFT : 0;
+    const job = panelQueue.then(() => st.makePanel(spot.clicks, { w: SHORT_W, h: SHORT_H, fps: +$('vr_fps').value || 30, lift, follow: $('vr_panelbtn').value === 'follow' }));
+    panelQueue = job.catch(() => { /* hata asagida bildirilir */ });
+    return Object.assign({ at: spot.at }, await job);
+  }
+
   // ---------- ses ----------
   const JOIN_FADE = 0.012, LOUD_I = -14, LOUD_TP = -1.5, LOUD_LRA = 11;
   // Ses zinciri: parca birlesimlerinde tik onleme, hiz, ses netligi, gecis, ses eslestirme.
@@ -416,7 +434,8 @@
 
   // ---------- goruntu ----------
   const ffColor = (hex) => '0x' + String(hex || '#FFD600').replace('#', '').toUpperCase();
-  function videoChains(pieces, dur, subs, over, punch, pic) {
+  // panel: {input, at, dur, box} (panelOf + ffmpeg giris sirasi)
+  function videoChains(pieces, dur, subs, over, punch, pic, panel) {
     const fps = +$('vr_fps').value || 30, sp = speed();
     const out = X.pictureChains(pic ? pic.pieces : pieces, { fps, base: pic ? pic.base : 0, size: pic && pic.size });
     out.push(sp > 1.001 ? `[cv0]setpts=PTS/${sp.toFixed(3)}[cv]` : '[cv0]null[cv]');
@@ -433,6 +452,10 @@
     // ass filtresi Windows yolunda ':' ile bozulur: calisma klasoru + goreli ad
     if (subs) vf += `,ass=${path.basename(subs)}`;
     if (over) vf += `,ass=${path.basename(over)}`;
+    if (panel) {
+      out.push(vf + '[vs]', `[${panel.input}:v]crop=${SHORT_W}:${panel.box.h}:0:${panel.box.y},setpts=PTS-STARTPTS+${panel.at.toFixed(3)}/TB[pn]`);
+      vf = `[vs][pn]overlay=0:${panel.box.y}:eof_action=pass:enable='between(t,${panel.at.toFixed(3)},${(panel.at + panel.dur).toFixed(3)})'`;
+    }
     const vfade = $('vr_fade').checked && dur > 2 ? `,fade=t=in:st=0:d=${FADE_IN},fade=t=out:st=${(dur - FADE_OUT).toFixed(3)}:d=${FADE_OUT}` : '';
     if ($('vr_bar').value !== 'none') {
       const y = $('vr_bar').value === 'top' ? 0 : SHORT_H - BAR_H;
@@ -445,8 +468,8 @@
   }
   // DOM'suz test icin disari acik
   const RHYTHM_SEC = 3.5, SLOW_ZOOM = 0.07;
-  function filterGraph(pieces, dur, subs, over, ln, punch, pic) {
-    return videoChains(pieces, dur, subs, over, punch, pic).concat(audioChains(pieces, dur, ln)).join(';');
+  function filterGraph(pieces, dur, subs, over, ln, punch, pic, panel) {
+    return videoChains(pieces, dur, subs, over, punch, pic, panel).concat(audioChains(pieces, dur, ln)).join(';');
   }
 
   // ---------- kodlayici: varsa ekran karti (NVENC / AMF / QSV), yoksa libx264 ----------
@@ -553,11 +576,21 @@
     }
     it.punch = punchOf(it);
     const subs = shortAss(it, dir, tag), over = overlayFile(it, dir, tag);
-    let graph = filterGraph(pieces, dur, subs, over, ln, it.punch, pic);
+    let panel = null;
+    try { panel = await panelOf(it, dur); } catch (e) {
+      if (A.isCancelled()) throw e;
+      log(`⚠ Shorts ${k + 1}: ${T('abone paneli eklenemedi')}: ${e.message}`);
+    }
+    const panelIn = panel ? ['-i', panel.path] : [];
+    if (panel) panel.input = [...inputs, ...pic.inputs].filter((a) => a === '-i').length;
+    let graph = filterGraph(pieces, dur, subs, over, ln, it.punch, pic, panel);
     if ($('vr_norm').checked && !ln) graph = graph.replace(/\[oa\]$/, `,loudnorm=I=${LOUD_I}:TP=${LOUD_TP}:LRA=${LOUD_LRA},aresample=48000[oa]`);
+    // panelin hafif tik sesi: ses esitlemeden sonra, konusmanin seviyesini degistirmeden. Iki giris de ayni bicimde olmali:
+    // panelin s16 sesi loudnorm'un cikis bicimini degistirip tepe sinirini (-1,5 dB) bozuyordu (+1,6 dB olculdu)
+    if (panel && panel.sound) graph = graph.replace(/\[oa\]$/, `,${MIX_FMT}[om];[${panel.input}:a]${MIX_FMT},adelay=${Math.round(panel.at * 1000)}:all=1[pt];[om][pt]amix=inputs=2:duration=first:normalize=0[oa]`);
     // gecici dosyaya yazilir, basarida yeniden adlandirilir: iptal / hata eski saglam dosyayi yarim birakmaz
     const tmp = path.join(dir, `${tag}.tmp.mp4`);
-    const encode = (e) => A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, ...pic.inputs, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
+    const encode = (e) => A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-progress', 'pipe:1', ...inputs, ...pic.inputs, ...panelIn, '-filter_complex', graph, '-map', '[ov]', '-map', '[oa]', '-t', dur.toFixed(3),
       ...encArgs(e), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', tmp], {
       spawn: { cwd: dir },
       onText: (t) => {
@@ -687,6 +720,7 @@
     if (hooks && hooks.ready) hooks.ready();   // yazi modeli bosta: baska yazi isi Shorts kodlanirken yurur
     // ekran karti kodlayicisinda 2 Shorts ayni anda, libx264'te tek tek (x264 zaten tum cekirdekleri kullanir)
     const encRef = await pickEncoder();
+    if ($('vr_panel').checked && window.ACSTUDIO && !window.ACSTUDIO.subSettings().name) log('ℹ ' + T('Shorts abone paneli eklenmedi: Kanal sekmesinden kanalını bağla.'));
     const conc = HW_ENC[encRef.enc] ? Math.min(HW_PARALLEL, items.length) : 1;
     let next = 0, done = 0, firstErr = null, gateP = null;
     // duraklatma noktasi tek: iki isci ayni anda beklerse ikisi de ayni "Devam et"i bekler

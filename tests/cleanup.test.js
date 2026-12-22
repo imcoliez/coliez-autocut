@@ -40,3 +40,12 @@ test('cleanAll keeps everything the timeline uses', () => {
       'voice/anlatim/20261222_094021/satir/line_000.wav', 'voice/profil/lora/lora_weights.safetensors']) assert.ok(has(r), r);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('cleanPanels: only week-old Shorts panels go', () => {
+  const fs = require('fs'), path = require('path'), d = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cp-')), day = 86400;
+  const now = Date.now() / 1000, mk = (n, age) => { fs.writeFileSync(path.join(d, n), 'x'); fs.utimesSync(path.join(d, n), now - age * day, now - age * day); };
+  mk('abone_paneli_0123456789ab.mov', 8); mk('abone_paneli_0123456789ac.mov', 1); mk('baska.mov', 30);
+  require('../js/cleanup.js').cleanPanels(fs, path, d, Date.now());
+  assert.deepStrictEqual(fs.readdirSync(d).sort(), ['abone_paneli_0123456789ac.mov', 'baska.mov']);
+  fs.rmSync(d, { recursive: true });
+});

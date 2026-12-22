@@ -233,6 +233,12 @@
     "Kapsam": "Scope",
 
     "abone paneli": "subscribe panel(s)",
+    "Panel düğmesi": "Panel button", "Abone ol (YouTube)": "Subscribe (YouTube)", "Takip et (YouTube ve Instagram)": "Follow (YouTube and Instagram)",
+    "Takip et": "Follow", "Takip ediliyor": "Following",
+    "Aynı videoyu Instagram'da da paylaşıyorsan 'Takip et' iki yerde de doğru durur": "If you also post the same video on Instagram, 'Follow' fits both places",
+    "Abone paneli (her Shorts'ta)": "Subscribe panel (in every Short)",
+    "Bağlı kanalının adı ve resmiyle. Konuşmada abone, beğeni ya da yorum istediysen tam o anda, istemediysen klibin ortasında çıkar": "With the name and picture of your connected channel. Appears when you ask for a sub, like or comment, otherwise in the middle of the clip",
+    "Shorts abone paneli eklenmedi: Kanal sekmesinden kanalını bağla.": "No subscribe panel in the Shorts: connect your channel in the Channel tab.",
     "Sistem bilgilerimi ekle": "Add my PC specs",
     "Bilgisayar bilgileri okunamadı": "Could not read the PC specs",
 
@@ -474,7 +480,7 @@
     "Baştan sona yavaş yakınlaşma": "Slow push-in from start to end",
     "En sesli anda sarsıntı": "Shake at the loudest moment",
     "En sesli anda flaş": "Flash at the loudest moment",
-    "Yazılar (başlık, kanal, bitiş)": "Text (title, channel, ending)",
+    'Yazılar ve abone paneli': 'Texts and subscribe panel',
     "Sonda bitiş yazısı (her Shorts'ta)": "Ending text (on every Short)",
     "Devamı kanalda!": "More on the channel!",
     "Abone olmayı unutma!": "Don't forget to subscribe!",

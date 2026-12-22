@@ -30,6 +30,36 @@
    "parts": 0
   },
   {
+   "id": "speech-runtime",
+   "dest": "downloads/onnxruntime-directml-1.24.4-cp314.zip",
+   "size": 25571098,
+   "sha256": "51d86bb949488e572b00422f344990a4a81d982416d73b6c0e4ced2bcd423d19",
+   "urls": [
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__onnxruntime-directml-1.24.4-cp314.zip",
+    "https://files.pythonhosted.org/packages/b7/04/816932a3ade867a687e406716ca76e0774c6b921545b45818e3ebfcc54ce/onnxruntime_directml-1.24.4-cp314-cp314-win_amd64.whl"
+   ],
+   "kind": "zip:speech/pkg",
+   "group": "ai",
+   "parts": 0,
+   "vram_min": 4,
+   "card": true
+  },
+  {
+   "id": "speech-encoder",
+   "dest": "speech/encoder_turbo_fp16.onnx",
+   "size": 1274342603,
+   "sha256": "fdadc70836e6b028fd5e580417c312208dad073d2d01e509e2d127c1373399d8",
+   "urls": [
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/speech__encoder_turbo_fp16.onnx",
+    "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/encoder_model_fp16.onnx"
+   ],
+   "kind": "file",
+   "group": "ai",
+   "parts": 0,
+   "vram_min": 4,
+   "card": true
+  },
+  {
    "id": "gemma",
    "dest": "llm/models/gemma-4-12b-it-Q4_K_M.gguf",
    "size": 7121861440,

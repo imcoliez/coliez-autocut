@@ -54,12 +54,23 @@
       + list(fs, root).filter((d) => /^\d{8}_\d{6}$/.test(d)).reduce((n, d) => (fs.existsSync(path.join(root, d, 'seslendirme.wav')) ? n + remove(fs, path, path.join(root, d, 'satir')) : n), 0);
   }
 
+  // Shorts'a gomulen paneller MP4'un icindedir; hazir duran kopyalari bir hafta sonra silinir (timeline'dakiler bir ust klasorde)
+  const PANEL_AGE = 7 * 24 * HOUR;
+  function cleanPanels(fs, path, dir, now) {
+    return list(fs, dir).filter((f) => /^abone_paneli_[0-9a-f]{12}\.mov/.test(f)).reduce((n, f) => {
+      const p = path.join(dir, f);
+      let age = 0;
+      try { age = now - fs.lstatSync(p).mtimeMs; } catch (e) { return n; }
+      return age >= PANEL_AGE ? n + remove(fs, path, p) : n;
+    }, 0);
+  }
+
   function cleanAll(fs, path, o) {
-    return cleanTemp(fs, path, o.tmp, o.now) + cleanVoice(fs, path, o.voice);
+    return cleanTemp(fs, path, o.tmp, o.now) + cleanVoice(fs, path, o.voice) + (o.panels ? cleanPanels(fs, path, o.panels, o.now) : 0);
   }
 
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') {
-    module.exports = { tempMatch, cleanTemp, cleanVoice, cleanAll };
+    module.exports = { tempMatch, cleanTemp, cleanVoice, cleanPanels, cleanAll };
     return;
   }
 
@@ -69,7 +80,7 @@
   function run() {
     const la = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     try {
-      const freed = cleanAll(fs, path, { tmp: os.tmpdir(), voice: path.join(la, 'ColiezAutoCut', 'voice'), now: Date.now() });
+      const freed = cleanAll(fs, path, { tmp: os.tmpdir(), voice: path.join(la, 'ColiezAutoCut', 'voice'), panels: path.join(la, 'ColiezAutoCut', 'panel', 'shorts'), now: Date.now() });
       const mb = Math.round(freed / 1048576);
       if (mb >= 1) A.log(`✔ ${A.T('Geçici dosyalar silindi')}: ${mb} MB`);
       return freed;

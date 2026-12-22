@@ -16,7 +16,11 @@ import wave
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gpu_encoder  # noqa: E402
+
 SR = 16000
+CARD = None  # gpu_encoder.ready: ses kodlayici ekran kartinda calisabiliyorsa dosyalari
 
 
 def load_wav(path):
@@ -379,6 +383,7 @@ def run_full(audio, model_name, lang, speech):
     bounds = split_points(speech, total, parts) if parts > 1 else [0.0, total]
     parts = len(bounds) - 1
     model = make_model(model_name, parts)
+    release = gpu_encoder.attach(model, CARD) if CARD and model_name in (gpu_encoder.MODEL, "turbo") and model.model.device == "cpu" else None
     done = [0.0] * parts
     langs = [None] * parts
     lock = threading.Lock()
@@ -404,8 +409,12 @@ def run_full(audio, model_name, lang, speech):
                 print(f"P {sum(done):.2f}", flush=True)  # islenen toplam saniye
         return res
 
-    with ThreadPoolExecutor(max_workers=parts) as ex:
-        results = list(ex.map(one, range(parts)))
+    try:
+        with ThreadPoolExecutor(max_workers=parts) as ex:
+            results = list(ex.map(one, range(parts)))
+    finally:
+        if release:
+            release()  # kart bellegi siradaki yazi modeline kalsin
     segs = sorted((s for r in results for s in r), key=lambda s: s["s"])
     pad_tails([w for s in segs for w in s["words"]], TAIL_PAD.get(model_name, 0))
     for s in segs:
@@ -487,8 +496,9 @@ def run_score(items, model_name, lang):
 def serve():
     """Her satir bir is: ["full", wav, out, model, dil]. Is bitince "JOB_END <kod>". Model isler arasinda acik kalir.
     Ekran kartindaysa (NVIDIA) isten sonra kapanir: bellek yazi modeline lazim."""
-    global SERVING
+    global SERVING, CARD
     SERVING = True
+    CARD = gpu_encoder.ready(gpu_encoder.MODEL)
     import traceback
 
     for line in sys.stdin:
@@ -510,7 +520,10 @@ def serve():
 
 
 def main():
+    global CARD
     mode = sys.argv[1]
+    if mode == "full" and not SERVING:
+        CARD = gpu_encoder.ready(sys.argv[4])
     if mode == "score":
         with open(sys.argv[2], encoding="utf-8") as fh:
             items = json.load(fh)

@@ -126,6 +126,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     }
     catch (e) { try { p.kill(); } catch (e2) { /* zaten kapandi */ } }
   }
+  window.addEventListener('beforeunload', () => { if (host) host.close(); }); // panel yenilenirse / kapanirsa model acik kalmasin
   function stop() { stops++; killTree(proc); killTree(net); if (host) host.close(); }
 
   function fail(statId, e) {
@@ -139,23 +140,26 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   ['s_name', 's_avatar', 's_sound'].forEach((id) => { $(id).onchange = subSave; });
   const subSettings = () => ({ name: $('s_name').value.trim(), avatar: $('s_avatar').value, sound: $('s_sound').checked });
   // Ayni ayarlarla cizilen panel saklanir: ikinci kez aninda gelir. Donus {path, dur}
-  async function makePanel(kinds) {
+  // fmt: {w, h, fps, lift, follow ('Takip et' yazsin)} verilirse (Shorts) zaman cizelgesinin olcusu yerine o kullanilir. Donus.box: panelin bulundugu serit
+  async function makePanel(kinds, fmt) {
     const sub = subSettings(), c = chInfo();
     if (!sub.name) throw new Error(T('Abone paneli için ad yok: kanalını bağla ya da adını yaz.'));
-    let fm = {};
-    try { fm = JSON.parse(String(await A.evalJSX('getSeqFormat()'))); } catch (e) { /* varsayilan olcu */ }
+    let fm = fmt || {};
+    if (!fmt) try { fm = JSON.parse(String(await A.evalJSX('getSeqFormat()'))); } catch (e) { /* varsayilan olcu */ }
     const avatarFile = sub.avatar && fs.existsSync(sub.avatar) ? sub.avatar : '';
-    const o = { w: Math.round((fm.w || 1920) / 2) * 2, h: Math.round((fm.h || 1080) / 2) * 2, fps: fm.fps >= 47 ? 60 : 30, name: sub.name, sub: (c && c.ad === sub.name && /^@/.test(c.kulp || '') && c.kulp) || '',
-      kinds, sound: sub.sound, labels: { like: T('Beğen'), sub: T('Abone ol'), subbed: T('Abone olundu'), comment: T('Yorum') } };
+    const o = { w: Math.round((fm.w || 1920) / 2) * 2, h: Math.round((fm.h || 1080) / 2) * 2, fps: fm.fps >= 47 ? 60 : 30, lift: fm.lift || 0, name: sub.name, sub: (c && c.ad === sub.name && /^@/.test(c.kulp || '') && c.kulp) || '',
+      kinds, sound: sub.sound, labels: { like: T('Beğen'), sub: T(fm.follow ? 'Takip et' : 'Abone ol'), subbed: T(fm.follow ? 'Takip ediliyor' : 'Abone olundu'), comment: T('Yorum') } };
     const sig = JSON.stringify([PANEL_VER, o, avatarFile && [avatarFile, fs.statSync(avatarFile).mtimeMs]]);
-    const out = path.join(PANELS, 'abone_paneli_' + require('crypto').createHash('sha1').update(sig).digest('hex').slice(0, 12) + '.mov');
-    const dur = window.ACSUBPANEL.plan(kinds).dur;
-    if (fs.existsSync(out)) return { path: out, dur };
-    fs.mkdirSync(PANELS, { recursive: true });
+    const dir = fmt ? path.join(PANELS, 'shorts') : PANELS; // Shorts panelleri timeline'a girmez: js/cleanup.js eskilerini siler
+    const out = path.join(dir, 'abone_paneli_' + require('crypto').createHash('sha1').update(sig).digest('hex').slice(0, 12) + '.mov');
+    const dur = window.ACSUBPANEL.plan(kinds).dur, sc = window.ACSUBPANEL.scene(Object.assign({ avatar: null }, o));
+    const made = { path: out, dur, sound: o.sound, box: { y: sc.top, h: sc.height } };
+    if (fs.existsSync(out)) return made;
+    fs.mkdirSync(dir, { recursive: true });
     await window.ACSUBPANEL.render(Object.assign(o, { avatarFile, ffmpeg: A.ffmpegPath(), out, cancelled: A.isCancelled }));
-    return { path: out, dur };
+    return made;
   }
-  const PANEL_VER = 2;
+  const PANEL_VER = 3;
   $('s_pick').onclick = () => {
     const r = window.cep.fs.showOpenDialogEx(false, false, T('Profil resmi seç'), DATA, ['jpg', 'jpeg', 'png', 'webp']);
     if (r && r.data && r.data[0]) { $('s_avatar').value = r.data[0]; subSave(); preview(); }

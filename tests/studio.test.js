@@ -126,3 +126,16 @@ test('withPcInfo inserts the block before tags and updates existing lines', () =
   assert.equal(C.withPcInfo('x', null), 'x');
   assert.ok(C.withPcInfo('Merhaba', info).endsWith('RAM: 32 GB $1'));
 });
+
+test('shortPanelSpot: every Short gets a panel, at the call if there is one, never over the end text', () => {
+  const plan = require('../js/subpanel.js').plan, o = (dur) => ({ dur, after: 3, before: dur - 2.5, plan });
+  const none = C.shortPanelSpot([], o(30));
+  assert.strictEqual(none.at, 12);
+  assert.deepStrictEqual(none.clicks.map((c) => c.kind), ['like', 'sub', 'comment']);
+  const w = ['kanala', 'abone', 'olun'].map((text, i) => ({ s: 20 + i * 0.4, e: 20.3 + i * 0.4, text }));
+  const said = C.shortPanelSpot(w, o(30));
+  assert.ok(Math.abs(said.at - 19.95) < 0.5);
+  assert.deepStrictEqual(said.clicks.map((c) => c.kind), ['sub']);
+  for (const d of [6, 8, 15, 90]) { const s = C.shortPanelSpot([], o(d)); assert.ok(s.at >= 0.3 && s.at + s.dur <= d - 2.5, String(d)); }
+  assert.strictEqual(C.shortPanelSpot([], o(4)), null);
+});

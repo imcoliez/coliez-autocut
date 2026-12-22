@@ -7,6 +7,7 @@
 # Ne kurar (%LOCALAPPDATA%\ColiezAutoCut\runtime):
 #   llm\bin | llm\cpu  yazı modelini çalıştıran program (llama.cpp Vulkan: AMD, NVIDIA, Intel kartlarda; yoksa işlemci)
 #   llm\models\        Gemma 4 12B (fragman ve Shorts anları, kapak yazısı, başlık, açıklama)
+#   speech\            konuşma tanımanın ağır kısmını ekran kartında çalıştıran parça (4 GB+ kart)
 #   tools\             yt-dlp (kanal bağlama ve kanalın son başlıkları)
 #
 # Kurallar: her dosya scripts\ai\manifest.json'daki SHA256 ile doğrulanır; kaynak çalışmazsa sıradaki kaynak
@@ -387,6 +388,8 @@ function Get-Verified($f) { return [bool]((Get-Files @($f))[$f.id]) }
 # (ör. yazı modeli: 12 GB+ kartta büyük ve en kaliteli sürüm, daha küçük kartta Premiere ile birlikte sığan hızlı sürüm).
 function Use-File($f) {
   $v = [double]$script:Vram
+  # yalnızca ayrı ekran kartında işe yarayan dosyalar
+  if ($f.PSObject.Properties['card'] -and $f.card -and $kind -ne 'vulkan') { return $false }
   if ($f.PSObject.Properties['vram_min'] -and $v -lt [double]$f.vram_min) { return $false }
   if ($f.PSObject.Properties['vram_max'] -and $v -ge [double]$f.vram_max) { return $false }  # vram_max haric (sinir tek: 12)
   return $true

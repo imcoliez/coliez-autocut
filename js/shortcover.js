@@ -4,7 +4,7 @@
   'use strict';
 
   const CW = 1080, CH = 1920;
-  const TEXT_Y = 0.36;            // yazi bloku ortasi (yukseklige oran): 3:4 kirpmanin ve Shorts arayuzunun icinde
+  const TEXT_Y = 0.38;            // yazi bloku ortasi (yukseklige oran): 3:4 kirpmanin ve Shorts arayuzunun icinde
   const TEXT_MAX_W = 920;
   const FONT = 'Impact, "Arial Black", sans-serif';
   const SIZE_START = 250, SIZE_MIN = 70;
@@ -88,7 +88,7 @@
 
   // Yazinin konacagi yukseklik: aday bantlardan en az ayrintili olani (yazi karakterin / olayin ustune binmez).
   // Bantlar Instagram 3:4 kirpmasinin ve Shorts arayuzunun (alt kisim) icinde.
-  const TEXT_SPOTS = [0.24, 0.36, 0.62];
+  const TEXT_SPOTS = [0.25, TEXT_Y, 0.62];
   const SPOT_HALF = 0.07;
   function textSpot(data, w, h) {
     if (!w || !h || data.length < w * h * 4) return TEXT_Y;
@@ -136,7 +136,17 @@
       game: typeof obj.game === 'string' ? obj.game : '' };
   }
 
-  const api = { autoGrade, lineGap, splitLines, liveliness, frameScore, stillPenalties, textSpot, readMeta, CW, CH };
+  // Secilen klasorde kapak yoksa: videonun klasoru secilmistir (icindeki Shorts), ya da ust klasor (en yeni video)
+  const COVER_META = /_kapak\.json$/i;
+  function coverDir(fs, path, dir) {
+    const names = (d) => { try { return fs.readdirSync(d); } catch (e) { return []; } };
+    const has = (d) => names(d).some((n) => COVER_META.test(n));
+    const age = (d) => { try { return fs.statSync(d).mtimeMs; } catch (e) { return 0; } };
+    const near = [dir, path.join(dir, 'Shorts'), path.join(path.dirname(dir), 'Shorts')].find(has);
+    return near || names(dir).map((n) => path.join(dir, n, 'Shorts')).filter(has).sort((a, b) => age(b) - age(a))[0] || dir;
+  }
+
+  const api = { coverDir, autoGrade, lineGap, splitLines, liveliness, frameScore, stillPenalties, textSpot, readMeta, CW, CH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window === 'undefined' || !window.ACF) return;
 
@@ -180,7 +190,7 @@
   }
   // Oyun logosu yazinin hemen ustunde durur; ustte yer yoksa altina gecer. Suruklenince d.lOff kadar kayar.
   let gameLogo = null, gameName = '';
-  const LOGO_W = 460, LOGO_H = 170, LOGO_GAP = 26, LOGO_TOP = 60;
+  const LOGO_W = 460, LOGO_H = 170, LOGO_GAP = 26, LOGO_TOP = 215;   // Instagram profilindeki 3:4 kirpma ustten 240 piksel alir
   function drawLogo(g, d, ty, textH) {
     d.lBox = null;
     const on = $('vr_clogo');
@@ -347,8 +357,8 @@
     return out;
   }
   // Daha once cikarilmis Shorts kapaklarini klasorden ac (Hepsini yap'tan sonra da duzenlenebilsin)
-  async function load(dir) {
-    const names = fs.readdirSync(dir).filter((n) => /_kapak\.json$/i.test(n)).sort();
+  async function load(picked) {
+    const dir = coverDir(fs, path, picked), names = fs.readdirSync(dir).filter((n) => COVER_META.test(n)).sort();
     if (!names.length) throw new Error(T('Bu klasörde düzenlenebilir Shorts kapağı yok (eski sürümle çıkarılmış olabilir).'));
     reset();
     let logoOk = false;

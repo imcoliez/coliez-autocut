@@ -1662,6 +1662,7 @@
       carry = lines.pop();
       for (const ln of lines) {
         if (/^cihaz: cuda/.test(ln)) asrGpu = true;
+        if (/^cihaz: dml/.test(ln)) asrCard = true;
         const m = ln.match(/^PROGRESS (\{.*\})\s*$/);
         if (!m) continue;
         try { const o = JSON.parse(m[1]); if (o.asama === 'uyari' && o.mesaj && !seen.has(o.mesaj)) { seen.add(o.mesaj); log('⚠ ' + o.mesaj); } } catch (e) { /* yarim satir */ }
@@ -1670,7 +1671,10 @@
     };
   }
   // Konusma modeli isler arasinda kisa sure acik kalir (js/warm.js)
-  let asr = null, asrGpu = false;
+  // asrCard: ses kodlayici AMD/Intel kartta calisti (scripts/gpu_encoder.py); dokum bitince kart bellegi bosalir
+  let asr = null, asrGpu = false, asrCard = false;
+  const speechOnCard = () => fs.existsSync(path.join(runtimeDir(), 'speech', 'encoder_turbo_fp16.onnx.ok'));
+  window.addEventListener('beforeunload', () => { if (asr) asr.close(); });
   const asrWorker = (py, sp) => window.ACWARM.makeWorker({
     StringDecoder, idleMs: window.ACWARM.IDLE_ASR_MS, kill: (p) => { try { p.kill(); } catch (e) { /* zaten bitti */ } },
     track: (p) => { if (window.ACPOWER) window.ACPOWER.track(p); },
@@ -1681,7 +1685,7 @@
     opts.onText = fwWarnings(opts.onText);
     let r = null;
     // konusma modeli NVIDIA kartta calisiyorsa kart bellegi yalniz onun olsun: bosta bekleyen yazi modeli kapanir
-    if (asrGpu && window.ACSTUDIO) window.ACSTUDIO.cool();
+    if ((asrGpu || (args[0] === 'full' && speechOnCard())) && window.ACSTUDIO) window.ACSTUDIO.cool();
     if (window.ACWARM && window.ACWARM.enoughRam(os.totalmem())) {
       if (!asr || asr.py !== eng.py) { if (asr) asr.w.close(); asr = { py: eng.py, w: asrWorker(eng.py, opts.spawn) }; }
       r = await asr.w.run(args, opts.onText);
@@ -1721,7 +1725,7 @@
       const pc = Math.min(99, Math.round((100 * sec) / Math.max(1, dur)));
       const el = (Date.now() - t0) / 1000;
       const left = (el * (100 - pc)) / pc;
-      if (pc > 3 && left < WARM_AHEAD_SEC && (llmNext || aiAhead) && !asrGpu && window.ACSTUDIO) window.ACSTUDIO.warm(); // yazi modeli simdiden acilir
+      if (pc > 3 && left < WARM_AHEAD_SEC && (llmNext || aiAhead) && !asrGpu && !asrCard && window.ACSTUDIO) window.ACSTUDIO.warm(); // yazi modeli simdiden acilir
       show(`${label}: ${T('konuşma tanınıyor')} %${pc}${pc > 3 ? ` · ${T('kalan')} ~${fmt((el * (100 - pc)) / pc)}` : ''}`);
     };
     try {
@@ -1737,6 +1741,7 @@
         }, out);
         if (cancel) throw new Error(T('İptal edildi.'));
         if (!fs.existsSync(out)) throw new Error(T('faster-whisper çalışmadı: ') + r2.text.slice(-400));
+        if (asrCard && (llmNext || aiAhead) && window.ACSTUDIO) window.ACSTUDIO.warm(); // kart bosaldi: yazi modeli kesim surerken acilir
         const res = JSON.parse(fs.readFileSync(out, 'utf8'));
         return { speech: shiftSpeech(res.speech, g.lo), segs: (res.segs || []).map((sg) => shiftSeg(sg, g.lo)), lang: res.lang || '' };
       }

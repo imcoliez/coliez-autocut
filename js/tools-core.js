@@ -513,10 +513,10 @@
       '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
       '[V4+ Styles]',
       'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-      `Style: Hook,Impact,${hs},${assCol(o.hookColor)},&H00FFFFFF,${box ? '&H30000000' : '&H00000000'},&H30000000,-1,0,0,0,100,100,0,0,${box ? 3 : 1},${box ? Math.round(hs * 0.25) : Math.round(hs * 0.09)},0,8,${Math.round(W * 0.07)},${Math.round(W * 0.07)},${Math.round(H * 0.085)},1`,
+      `Style: Hook,Impact,${hs},${assCol(o.hookColor)},&H00FFFFFF,${box ? '&H30000000' : '&H00000000'},&H30000000,-1,0,0,0,100,100,0,0,${box ? 3 : 1},${box ? Math.round(hs * 0.25) : Math.round(hs * 0.09)},0,8,${Math.round(W * 0.07)},${Math.round(W * 0.07)},${Math.round(H * 0.14)},1`,
       endStyle(o, W, H, hs),
       `Style: Dim,Arial,10,&H00000000,&H00000000,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1`,
-      `Style: Wm,Arial,${ws},&H40FFFFFF,&H00FFFFFF,&H80000000,&H00000000,-1,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(ws * 0.08))},0,2,20,20,${Math.round(H * 0.23)},1`,
+      `Style: Wm,Arial,${ws},&H40FFFFFF,&H00FFFFFF,&H80000000,&H00000000,-1,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(ws * 0.08))},0,2,20,20,${Math.round(H * 0.205)},1`,
       '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
     ];
     const ev = [];
@@ -526,15 +526,15 @@
       ev.push(`Dialogue: 1,${assT(0)},${assT(he)},Hook,,0,0,0,,{\\fad(150,200)}${assEsc(hook)}`);
     }
     if (wm) ev.push(`Dialogue: 0,${assT(0)},${assT(end)},Wm,,0,0,0,,${assEsc(wm)}`);
-    if (endTxt) {
-      const es = Math.min(end, Math.max(1, +o.endSec || END_SEC)), t0 = Math.max(0, end - es);
-      // goruntuyu hafif karart: yazi one ciksin
-      // flas: vurgu anlarinda bir anlik beyaz parlama
+    // flas: vurgu anlarinda bir anlik beyaz parlama
     for (const t of o.flashes || []) {
       if (t < 0 || t >= end) continue;
       ev.push(`Dialogue: 3,${assT(t)},${assT(Math.min(end, t + 0.25))},Dim,,0,0,0,,{\\fad(0,220)\\1c&HFFFFFF&\\1a&H50&\\p1}m 0 0 l ${W} 0 ${W} ${H} 0 ${H}{\\p0}`);
     }
-    if (o.endDim) ev.push(`Dialogue: 1,${assT(t0)},${assT(end)},Dim,,0,0,0,,{\\fad(250,0)\\1a&H88&\\p1}m 0 0 l ${W} 0 ${W} ${H} 0 ${H}{\\p0}`);
+    if (endTxt) {
+      const es = Math.min(end, Math.max(1, +o.endSec || END_SEC)), t0 = Math.max(0, end - es);
+      // goruntuyu hafif karart: yazi one ciksin
+      if (o.endDim) ev.push(`Dialogue: 1,${assT(t0)},${assT(end)},Dim,,0,0,0,,{\\fad(250,0)\\1a&H88&\\p1}m 0 0 l ${W} 0 ${W} ${H} 0 ${H}{\\p0}`);
       const y = Math.round(H * (o.endY > 0 ? o.endY : END_Y_DEF[o.endPos] || END_Y_DEF.orta));
       const pos = `{\\an5\\pos(${Math.round(W / 2)},${y})}`;
       if (o.endStyle === 'serit') {

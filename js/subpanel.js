@@ -92,11 +92,12 @@
     return s.trim() + '…';
   }
 
+  // o.lift: panel bu kadar piksel (1080 genislikte) yukarida durur (altyazi alttaysa ustune binmesin)
   // o: {w, h, name, sub, avatar (Image|null), kinds, labels:{like, liked, sub, subbed, comment}}
   function scene(o) {
     const p = plan(o.kinds), tall = o.h > o.w, u = (tall ? o.w / 1080 : o.h / 1080);
-    const W = Math.round(1000 * u), H = Math.round((tall ? 250 : 136) * u), pad = 26 * u;
-    const X = Math.round((o.w - W) / 2), bottom = Math.round((tall ? 420 : 72) * u);
+    const W = Math.round((tall ? 860 : 1000) * u), H = Math.round((tall ? 250 : 136) * u), pad = 26 * u;
+    const X = Math.round((o.w - W) / 2), bottom = Math.round(((tall ? 500 : 72) + (o.lift || 0)) * u);
     const top = Math.max(0, o.h - bottom - H - Math.round(30 * u)), sh = (o.h - top) - ((o.h - top) % 2); // yalnizca alt serit cizilir
     const Y = o.h - bottom - H - top;
     const bw = { like: 158 * u, sub: 228 * u, comment: 158 * u }, bh = 62 * u, gap = 14 * u;

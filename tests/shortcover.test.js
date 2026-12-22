@@ -42,7 +42,7 @@ test('shorts cover: text goes to the emptiest band, not over the busy subject', 
   const W = 20, H = 100;
   const a = new Uint8ClampedArray(W * H * 4);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const busy = j < 50 && (i + j) % 2;          // ust yari (0.24 ve 0.36 bantlari) cok ayrintili
+    const busy = j < 50 && (i + j) % 2;          // ust yari (ilk iki bant) cok ayrintili
     const v = busy ? 230 : 90;
     a.set([v, v, v, 255], (j * W + i) * 4);
   }
@@ -69,4 +69,16 @@ test('shorts cover: saved logo position and game come back, old files still open
   assert.deepEqual(C.readMeta({ frame: 'a.jpg', lOff: { x: 5, y: -3 }, game: 'GTA 5' }).lOff, { x: 5, y: -3 });
   const old = C.readMeta({ frame: 'a.jpg' });
   assert.deepEqual([old.lOff, old.game], [{ x: 0, y: 0 }, '']);
+});
+
+test('coverDir: finds the covers from the Shorts, video or root folder', () => {
+  const fs = require('fs'), path = require('path'), root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kd-'));
+  const dir = require('../js/shortcover.js').coverDir, mk = (v, t) => { const d = path.join(root, v, 'Shorts'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'viral_1_50_kapak.json'), '{}'); fs.utimesSync(d, t, t); return d; };
+  const old = mk('eski', 1000), last = mk('yeni', 2000);
+  fs.mkdirSync(path.join(root, 'eski', 'Kapak'));
+  assert.strictEqual(dir(fs, path, old), old);
+  assert.strictEqual(dir(fs, path, path.join(root, 'eski')), old);
+  assert.strictEqual(dir(fs, path, path.join(root, 'eski', 'Kapak')), old);
+  assert.strictEqual(dir(fs, path, root), last);
+  fs.rmSync(root, { recursive: true });
 });

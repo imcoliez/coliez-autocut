@@ -177,7 +177,21 @@
     }, []);
   }
 
-  const api = { findCalls, groupCalls, panelSpots, parseProgress, errorText, describe, normalizeChannel, creatorName, isModelMissing, withPcInfo };
+  // Shorts'ta panel her zaman cikar: konusmada cagri varsa tam o anda, yoksa ust baslik ile bitis yazisi arasinda.
+  // o: {dur, after (basligin bittigi an), before (bitis yazisinin basladigi an), plan(clicks)}. Donus {at, clicks, dur} ya da null (klip cok kisa).
+  const SHORT_AT = 0.4, SHORT_EDGE = 0.3, SHORT_KINDS = [['like', 'sub', 'comment'], ['sub']];
+  function shortPanelSpot(words, o) {
+    const said = panelSpots(groupCalls(findCalls(words)), { taken: [], end: o.before, plan: o.plan })[0];
+    if (said) return said;
+    for (const kinds of SHORT_KINDS) {
+      const p = o.plan(kinds), last = o.before - SHORT_EDGE - p.dur;
+      if (last < SHORT_EDGE) continue;
+      return { at: +Math.min(last, Math.max(o.after + SHORT_EDGE, o.dur * SHORT_AT)).toFixed(3), clicks: p.clicks, dur: p.dur };
+    }
+    return null;
+  }
+
+  const api = { findCalls, groupCalls, panelSpots, shortPanelSpot, parseProgress, errorText, describe, normalizeChannel, creatorName, isModelMissing, withPcInfo };
   // CEP panelinde Node acik: 'module' de tanimli. Bu yuzden panele HER ZAMAN yazilir (else degil).
   root.ACSTUDIOCORE = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
