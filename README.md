@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/imcoliez/coliez-studio/releases/latest/download/ColiezStudioKurulum.exe"><img src="https://img.shields.io/badge/Coliez%20Studio-Windows%20i%C3%A7in%20indir-2F6BE6?style=for-the-badge" alt="Coliez Studio'yu Windows için indir" height="44"></a>
+  <a href="https://github.com/imcoliez/coliez-studio/releases/latest/download/ColiezStudioKurulum.exe"><img src="docs/img/indir-tr.svg" alt="Coliez Studio'yu Windows için indir" height="50"></a>
 </p>
 
 <p align="center">
