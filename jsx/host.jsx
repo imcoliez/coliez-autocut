@@ -124,10 +124,14 @@ function getSeqEnd() {
 function isOwnMedia(c) {
   try { return /[\\\/]ColiezAutoCut[\\\/](voice|panel)[\\\/]/i.test(String(c.projectItem.getMediaPath())); } catch (e) { return false; }
 }
+// Resim (sesi olamaz): konusma dinleyen isler atlar
+function isStill(c) {
+  try { return /\.(webp|png|jpe?g|gif|bmp|tiff?|psd|ai|svg|heic|avif|tga)$/i.test(String(c.projectItem.getMediaPath())); } catch (e) { return false; }
+}
 // Kullanicinin sectigi klipler. Premiere yeni konan klibi secili birakabiliyor; kendi dosyalarimiz ayiklanir
 function userSelection(seq) {
   var sel = seq.getSelection(), out = [], i;
-  for (i = 0; sel && i < sel.length; i++) if (!isOwnMedia(sel[i])) out.push(sel[i]);
+  for (i = 0; sel && i < sel.length; i++) if (!isOwnMedia(sel[i]) && !isStill(sel[i])) out.push(sel[i]);
   return out;
 }
 // Secili klipler (mode "sel") ya da bir ses track'i (mode "trk", ti 0 tabanli) - sayfa sayfa

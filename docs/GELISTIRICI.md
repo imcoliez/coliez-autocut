@@ -23,6 +23,7 @@ Python araçları ilerlemeyi satır satır `PROGRESS {json}` biçiminde yazar. `
 ```
 CSXS/manifest.xml        Eklenti bildirimi (sürüm burada, Premiere uyumluluk aralığı burada)
 index.html               Panel arayüzü (sekmeler: Ana, Kes, Altyazı, Shorts · Kapak, Yayın, Kanal, Araçlar, Ayarlar)
+js/icons.js              Çizgi simgeler (sekme, adım, kutu, araç başlığı); yeni araç eklersen adını buraya yaz
 js/
   boot.js                Açılış koruması: küçük ve bağımsız kalmalı (panel bozulursa kendini toparlar)
   main.js                Ana panel mantığı, const VERSION
@@ -84,6 +85,7 @@ Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de git deposudu
 - `python\`, `uv\`, `env-*\`: Whisper için Python ortamı. `python.txt` etkin yolu, `python.prev.txt` bir öncekini tutar; `bad.json` sorunlu sürümleri, `status.json` durumu kaydeder.
 - `ffmpeg-<sürüm>\` ve `ffmpeg.txt` (etkin yol, `*.prev.txt` geri dönüş).
 - `llm\bin` (Vulkan) ve `llm\cpu`: llama.cpp sunucusu; `llm\models\`: Gemma GGUF dosyası; `llama.txt`, `llm_model.txt` yolları tutar.
+- Yazı modeli ekran kartında önce sıkıştırılmış kısa süreli hafıza ile açılır (`llm.py` içindeki `KV_Q8`; 8 GB kartta ~1,7 kat hızlı), olmazsa düz ayarla, o da olmazsa CPU ile.
 - `tools\`: yt-dlp (`ytdlp.txt`).
 - `downloads\`, `cache\`: indirme ve geçici veri; `ai_status.json`: AI kurulum durumu.
 

@@ -39,11 +39,30 @@
     return () => { for (const [id, v] of Object.entries(old)) { const e = $(id); if (e.type === 'checkbox') e.checked = v; else e.value = v; } };
   }
 
+  // Adim listesinde canli durum (yalnizca gorunum): 'now' calisiyor, 'ok' bitti, 'bad' sorunlu
+  const STEP_KEYS = [['Kesim', 'cut'], ['Küfürler aranıyor', 'cens'], ['Sansür', 'cens'], ['Altyazı (timeline)', 'tlsubs'], ['Zoom', 'zoom'], ['Başa fragman', 'teaser'], ['Abone paneli', 'calls'],
+    ['Karartma', 'fade'], ['Tam altyazı', 'srt'], ['Shorts', 'shorts'], ['Kapak', 'thumb'], ['Başlık ve açıklama', 'meta']];
+  const keyOf = (name) => (STEP_KEYS.find((x) => T(x[0]) === name) || [])[1];
+  function mark(key, state) {
+    const i = key && $('all_' + key), row = i && i.closest('.stepx');
+    if (!row) return;
+    ['now', 'ok', 'bad'].forEach((s) => row.classList.toggle('st-' + s, s === state));
+    if (state === 'now') row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    showProgress();
+  }
+  function showProgress() {
+    const all = document.querySelectorAll('#all_box .stepx input:checked').length, done = document.querySelectorAll('#all_box .st-ok,#all_box .st-bad').length;
+    $('all_bar').style.transform = `scaleX(${all ? Math.min(1, done / all) : 0})`;
+    $('all_count').textContent = `${done} / ${all}`;
+  }
+  function clearMarks() { STEP_KEYS.forEach((x) => mark(x[1], '')); }
+
   // Tek adim: kaynak isi (sourceJob) olarak calisir; sonucu ve hatasi rapora yazilir
   async function step(rep, name, fn, noFetch) {
     const t0 = Date.now();
     let res, err = null;
     $('all_now').textContent = name;
+    mark(keyOf(name), 'now');
     if (noFetch) {
       // panelin kendi dugmesini cagiran adim: o dugme kendi isini (sourceJob) acar, ic ice acilmasin
       try { res = await fn(null); } catch (e) { err = e; log('⚠ ' + e.message); }
@@ -59,6 +78,7 @@
     const ok = !err && res !== false;
     rep.push({ name, ok, msg: err ? err.message : typeof res === 'string' ? res : ok ? T('Bitti.') : T('Konuşma bulunamadı.'), ms: Date.now() - t0 });
     renderReport(rep);
+    mark(keyOf(name), ok ? 'ok' : 'bad');
     return ok ? res : null;
   }
 
@@ -99,7 +119,9 @@
     const rep = [], t0 = Date.now();
     pausedMs = 0;
     renderReport(rep);
+    clearMarks();
     $('all_box').classList.add('run');
+    document.body.classList.add('allrun');
     $('all_stop').style.display = 'block';
     let stopped = false;
     const mask = $('all_submask').checked;
@@ -164,10 +186,12 @@
       stopCheck();
       if (want.cut) {
         $('all_now').textContent = T('Sessizlikler kesiliyor');
-        const t1 = Date.now();
+        const t1 = Date.now(), parts = ['cut'].concat(want.cens ? 'cens' : [], want.tlsubs ? 'tlsubs' : []);
+        parts.forEach((k) => mark(k, 'now'));
         const out = await A.runOneClick();
         A.closeModal();
         const ok = !!out && out.type === 'ok';
+        parts.forEach((k) => mark(k, ok ? 'ok' : 'bad'));
         const msg = !out ? T('Kesilecek yer bulunamadı ya da kaynak okunamadı (Kayıt sekmesine bak).')
           : out.type === 'ok' && out.none ? out.msg
           : out.type === 'ok' ? (out.stats ? `${fmt(out.stats.before)} → ${fmt(out.stats.after)} · ${out.stats.nS + out.stats.nF + out.stats.nB} ${T('kesim')}` : T('Kesim yapıldı.'))
@@ -271,6 +295,7 @@
           const ready = () => {
             if (!want.meta || !window.ACMETA || metaP || /[\\/]cpu[\\/]/i.test(window.ACSTUDIO.P.llama())) return;
             const m0 = Date.now();
+            mark('meta', 'now');
             metaP = seqName().then((n) => window.ACMETA.make(f, { name: n })).then((msg) => ({ msg, ms: Date.now() - m0 }), (e) => ({ err: e, ms: Date.now() - m0 }));
           };
           return U.exportList(items.filter((x) => x.on !== false), review, { between: () => pauseHook && pauseHook(), ready });
@@ -296,6 +321,7 @@
         if (m.err) log('⚠ ' + m.err.message);
         rep.push({ name: T('Başlık ve açıklama'), ok: !m.err, msg: m.err ? m.err.message : m.msg, ms: m.ms });
         renderReport(rep);
+        mark('meta', m.err ? 'bad' : 'ok');
       } else if (want.meta && window.ACMETA) {
         const mname = await seqName();
         await step(rep, T('Başlık ve açıklama'), async (f) => window.ACMETA.make(f, { name: mname }));
@@ -312,6 +338,8 @@
       if (restoreStream) restoreStream();
       if (restoreBk) restoreBk();
       $('all_box').classList.remove('run');
+      document.body.classList.remove('allrun');
+      clearMarks();
       $('all_stop').style.display = 'none';
       $('all_pause').style.display = 'none';
       pauseReq = false; resumeFn = null; pauseHook = null;

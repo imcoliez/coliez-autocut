@@ -137,6 +137,9 @@ def tried(errors, name, fn, empty):
         return empty
 
 
+TOP = 5  # en cok izlenenler listesinin kucuk resimleri (js/chstats.js TOP ile ayni)
+
+
 def collect(ch, ytdlp, out, lang):
     errors, path = [], os.path.join(out, 'istatistik.json')
     old = load(path)
@@ -152,9 +155,13 @@ def collect(ch, ytdlp, out, lang):
     same = old if old.get('id') == cid and cid else {}
     longs, shorts = merge(rss, longs) if longs or rss else (same.get('uzun', []), same.get('shorts', []))
     pic = lambda lst, n: ci.save_image('https://i.ytimg.com/vi/%s/mqdefault.jpg' % lst[0]['id'], os.path.join(out, n)) if lst else ''  # noqa: E731
+    top = sorted((v for v in longs if v.get('izlenme') is not None), key=lambda v: -v['izlenme'])[:TOP]
+    with ThreadPoolExecutor(max_workers=TOP) as ex:
+        jobs = {v['id']: ex.submit(pic, [v], 'cok_%d.jpg' % i) for i, v in enumerate(top, 1)}
+        top_pics = {k: f.result() for k, f in jobs.items()}
     total = {k: a.get(k) if a.get(k) not in (None, '') else same.get(k) for k in ('abone', 'izlenme', 'video', 'katilim')}
     d = dict(total, id=cid, t=int(time.time()), uzun=longs, shorts=shorts,
-             resim={'uzun': pic(longs, 'son_uzun.jpg'), 'shorts': pic(shorts, 'son_shorts.jpg')},
+             resim={'uzun': pic(longs, 'son_uzun.jpg'), 'shorts': pic(shorts, 'son_shorts.jpg'), 'top': top_pics},
              gecmis=add_history(same.get('gecmis', []), time.strftime('%Y-%m-%d'), a.get('abone'), a.get('izlenme')))
     with open(path + '.part', 'w', encoding='utf-8') as fh:
         json.dump(d, fh, ensure_ascii=False)

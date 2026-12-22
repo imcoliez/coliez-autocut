@@ -55,6 +55,7 @@
   function ago(t) {
     const d = Math.floor((Date.now() / 1000 - t) / DAY);
     if (d < 1) return T('bugün');
+    if (d < 2) return T('dün');
     if (d < 30) return `${d} ${T('gün önce')}`;
     return d < 365 ? `${Math.floor(d / 30)} ${T('ay önce')}` : `${Math.floor(d / 365)} ${T('yıl önce')}`;
   }
@@ -71,17 +72,49 @@
   function tile(label, value, sub) {
     const b = el('div', 'cs-tile');
     b.appendChild(el('b', '', value)); b.appendChild(el('span', '', label));
-    if (sub) b.appendChild(el('small', '', sub));
+    if (sub) b.appendChild(el('small', /^\+/.test(sub) ? 'up' : '', sub));
     return b;
   }
+  const picture = (file) => (file && fs.existsSync(file) ? A.fileUrlOf(file) + '?' + Math.floor(fs.statSync(file).mtimeMs) : '');
   function lastCard(title, v, img, mean) {
     const b = el('div', 'cs-last'), im = el('img'), t = el('div');
     im.alt = '';
-    if (img && fs.existsSync(img)) im.src = A.fileUrlOf(img) + '?' + Math.floor(fs.statSync(img).mtimeMs); else im.style.display = 'none';
+    const src = picture(img);
+    if (src) im.src = src; else im.style.display = 'none';
     t.appendChild(el('span', '', title)); t.appendChild(el('b', '', v.baslik));
     t.appendChild(el('small', '', [`${num(v.izlenme)} ${T('izlenme')}`, v.begeni != null ? `${num(v.begeni)} ${T('beğeni')}` : '', v.t ? ago(v.t) : ''].filter(Boolean).join(' · ')));
     if (mean) t.appendChild(el('small', '', `${T('Önceki videoların ortalaması')}: ${num(mean)} ${T('izlenme')}`));
     b.appendChild(im); b.appendChild(t);
+    return b;
+  }
+  // Sutun grafigi (eskiden yeniye); ustune gelinen videonun basligi altta yazar
+  function columns(title, list) {
+    const b = el('div', 'cs-bars'), cols = el('div', 'cs-cols'), cap = el('div', 'cs-cap');
+    const max = Math.max(1, ...list.map((v) => v.izlenme || 0)), all = [];
+    const pick = (c, v) => { all.forEach((x) => x.classList.toggle('on', x === c)); cap.textContent = v.baslik; };
+    list.slice().reverse().forEach((v) => {
+      const c = el('div', 'cs-col'), bar = el('i');
+      bar.style.height = Math.round(((v.izlenme || 0) / max) * 84) + 'px';
+      c.appendChild(el('b', '', num(v.izlenme))); c.appendChild(bar);
+      link(c, 'video', v.id); c.title = v.baslik;
+      c.onmouseenter = c.onfocus = () => pick(c, v);
+      all.push(c); cols.appendChild(c);
+    });
+    pick(all[all.length - 1], list[0]);
+    b.appendChild(el('h4', '', title)); b.appendChild(cols); b.appendChild(cap);
+    return b;
+  }
+  // En cok izlenenler: sira + kucuk resim + baslik + sayi
+  function topList(title, list, pics) {
+    const b = el('div', 'cs-bars');
+    b.appendChild(el('h4', '', title));
+    list.forEach((v, i) => {
+      const row = el('div', 'cs-top'), src = picture(pics && pics[v.id]), im = el(src ? 'img' : 'div', src ? '' : 'noimg');
+      if (src) { im.src = src; im.alt = ''; }
+      row.appendChild(el('em', '', String(i + 1))); row.appendChild(im); row.appendChild(el('span', '', v.baslik)); row.appendChild(el('b', '', num(v.izlenme)));
+      link(row, 'video', v.id); row.title = v.baslik;
+      b.appendChild(row);
+    });
     return b;
   }
   // Baslik + orantili cubuk + sayi
@@ -100,7 +133,6 @@
     return b;
   }
 
-  const videoRow = (v) => ({ name: v.baslik, n: v.izlenme, go: ['video', v.id] });
   function linkCard(id) {
     ['ch2_img', 'ch2_name'].forEach((x) => link($(x), 'channel', id));
   }
@@ -121,14 +153,31 @@
     box.appendChild(tiles);
     if (s.last) box.appendChild(link(lastCard(T('Son video'), s.last, d.resim && d.resim.uzun, s.avgLong), 'video', s.last.id));
     if (s.lastShort) box.appendChild(link(lastCard(T('Son Shorts'), s.lastShort, d.resim && d.resim.shorts, s.avgShort), 'shorts', s.lastShort.id));
-    if (s.recent.length) box.appendChild(bars(T('Son 10 uzun video'), s.recent.map(videoRow)));
-    if (s.top.length) box.appendChild(bars(T('En çok izlenenler'), s.top.map(videoRow)));
+    if (s.recent.length) box.appendChild(columns(T('Son 10 uzun video'), s.recent));
+    if (s.top.length) box.appendChild(topList(T('En çok izlenenler'), s.top, d.resim && d.resim.top));
     if (s.games.length > 1) box.appendChild(bars(T('Oyunlara göre ortalama izlenme'), s.games.map((x) => ({ name: `${x.game} (${x.n})`, n: x.avg, go: ['video', x.best] }))));
     const f = el('div', 'cs-foot'), b = el('button', 'sec tiny', T('Yenile'));
     b.onclick = () => refresh(true);
     f.appendChild(el('small', '', `${T('Son güncelleme')}: ${new Date(d.t * 1000).toLocaleString(en() ? 'en-GB' : 'tr-TR', { dateStyle: 'short', timeStyle: 'short' })}`));
     f.appendChild(b); box.appendChild(f);
   }
+
+  // Sekme acilinca kutulardaki sayilar kisaca sayarak gelir (hareketi azalt ayari aciksa durur)
+  const COUNT_MS = 450;
+  function countUp() {
+    if (window.matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    document.querySelectorAll('.cs-tile>b').forEach((b) => {
+      const end = b.dataset.n || (b.dataset.n = b.textContent), n = Number(end.replace(/\D/g, '')), t0 = performance.now();
+      if (!n) return;
+      const step = (t) => {
+        const k = Math.min(1, Math.max(0, (t - t0) / COUNT_MS));
+        b.textContent = k < 1 ? num(Math.round(n * (1 - Math.pow(1 - k, 3)))) : end;
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  document.querySelectorAll('[data-tab=chan],[data-go=chan]').forEach((b) => b.addEventListener('click', countUp));
 
   let busy = false;
   async function refresh(force) {

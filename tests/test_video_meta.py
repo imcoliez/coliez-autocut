@@ -88,7 +88,9 @@ def test_build_enforces_rules():
     assert m['ilk_satir'].startswith("Ben Coliez! PUBG'de")
     assert m['bolumler'][0]['ad'] == 'Giriş' and m['bolumler'][1]['ad'] == 'Final çatışması'
     assert 'pubg' in m['etiketler'] and 'coliez' in m['etiketler']
-    assert m['hashtagler'][0] == '#pubg' and '#battleroyale' in m['hashtagler']
+    assert m['hashtagler'] == ['#pubg']  # videoda gecmeyen 'battle royale' yazilmaz
+    assert vm.make_hashtags(['mount and blade warband', 'warband türkçe', 'warband bölüm 1', 'warband haydut kampı', 'coliez'],
+                            'Mount & Blade: Warband', ['Warband']) == ['#mountandbladewarband', '#warband', '#haydutkampı']
 
 
 

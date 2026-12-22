@@ -762,9 +762,9 @@
 
   // ---------- klipleri al (sayfa sayfa) ----------
   let fetchErr = '';
-  async function fetchClips() {
+  async function fetchClips(forceA1) {
     fetchErr = '';
-    const src = $('src').value;
+    const src = forceA1 ? 'a1' : $('src').value;
     let mode = src === 'sel' ? 'sel' : 'trk';
     const ti = mode === 'sel' ? 0 : parseInt(src.slice(1), 10) - 1;
     if (mode === 'sel') { // hicbir klip secili degilse butun video (A1) dinlenir, is hata vermeden calisir
@@ -796,6 +796,17 @@
       c.stream = (useAuto && autoStreams.get(c.media)) || stream;
       c.key = c.media + '#' + c.stream;
       clips.push(c);
+    }
+    // secimdeki sessiz dosyalar (ses akisi olmayan video) dinlenemez; hepsi sessizse tum video kullanilir
+    if (mode === 'sel' && clips.length) {
+      const silent = new Set();
+      for (const m of new Set(clips.map((c) => c.media))) {
+        const pr = await probeMedia(m);
+        if (!pr.audio.length && (pr.video || pr.duration > 0)) silent.add(m);
+      }
+      const heard = clips.filter((c) => !silent.has(c.media));
+      if (!heard.length) { log('ℹ ' + T('Seçili kliplerde ses yok: tüm video (A1) kullanılıyor.')); return fetchClips(true); }
+      if (heard.length < clips.length) { clips.length = 0; for (const c of heard) clips.push(c); }
     }
     const tw = num('testwin', 0, 0) * 60;
     if (tw > 0 && clips.length) {
@@ -1668,6 +1679,7 @@
     const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-ss', String(lo), '-t', String(dur),
       '-i', media, '-vn', '-map', '0:a:' + (stream - 1), '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]);
     if (cancel) throw new Error(T('İptal edildi.'));
+    if (r.code !== 0 && /matches no streams|'0:a:\d+' for option 'map'/.test(r.text)) throw new Error(`${path.basename(media)}: ${T('bu dosyada dinlenecek ses yok.')}`);
     if (r.code !== 0 || !fs.existsSync(wav)) throw new Error(T('Ses çıkarılamadı: ') + r.text.slice(-200));
   }
 

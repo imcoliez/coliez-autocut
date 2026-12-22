@@ -77,7 +77,7 @@ def test_llm_chat_falls_back_to_cpu_when_server_dies():
     orig_start, orig_open = sw.Llm._start, sw.urllib.request.urlopen
     starts, ports = [], []
 
-    def fake_start(self, exe, model, ngl):
+    def fake_start(self, exe, model, ngl, extra=()):
         starts.append((exe, ngl, self.cpu))
         self.port = 1000 + len(starts)
         self.proc = _Proc(False)
@@ -116,6 +116,21 @@ def test_llm_chat_falls_back_to_cpu_when_server_dies():
             assert len(starts) == 1
     finally:
         sw.Llm._start, sw.urllib.request.urlopen = orig_start, orig_open
+
+
+def test_gpu_start_tries_compressed_memory_first_then_plain_then_cpu():
+    orig, calls = sw.Llm._start, []
+
+    def fake_start(self, exe, model, ngl, extra=()):
+        calls.append((ngl, tuple(extra)))
+        if ngl != 0:
+            raise RuntimeError('acilmadi')
+    sw.Llm._start = fake_start
+    try:
+        assert sw.Llm('gpu.exe', 'm.gguf', -1).cpu
+        assert calls == [(-1, tuple(sw.KV_Q8)), (-1, ()), (0, ())]
+    finally:
+        sw.Llm._start = orig
 
 
 def test_wait_has_absolute_cap():

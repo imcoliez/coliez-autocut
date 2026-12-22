@@ -22,6 +22,8 @@ import text_tools as st  # noqa: E402
 
 CTX = 12288
 CTX_CPU = 8192               # CPU'da kucuk baglam: RAM ve hiz icin
+# 8 GB kartta hafiza (KV) sikistirilmazsa modelin bir kismi islemciye tasiyor: RX 7600'de yazma 19 -> 32, okuma 192 -> 787 birim/sn
+KV_Q8 = ('-ctk', 'q8_0', '-ctv', 'q8_0')
 SERVER_WAIT_SEC = 300        # ekran kartinda modelin acilmasi icin duvar saati siniri
 SERVER_WAIT_CPU_SEC = 900    # CPU'da buyuk model RAM'e yavas yuklenir
 FROZEN_GAP_SEC = 10          # tek turda bundan uzun gecen sure: surec (nazik mod) dondurulmus, sayilmaz
@@ -123,7 +125,7 @@ class Llm:
         self.exe, self.model = exe, model
         self.cpu = gpu_layers == 0
         try:
-            self._start(exe, model, gpu_layers)
+            self._start_gpu(exe, model, gpu_layers)
         except Exception as first:  # noqa: BLE001 - surucu/bellek sorunu: CPU yedegi
             if self.cpu:
                 raise
@@ -132,6 +134,15 @@ class Llm:
             except Exception as second:  # noqa: BLE001
                 raise RuntimeError('%s CPU ile de olmadi: %s' % (first, second)) from second
 
+    def _start_gpu(self, exe, model, gpu_layers):
+        """Once sikistirilmis kisa sureli hafiza (KV_Q8) ile; kart/surucu desteklemezse duz ayarla."""
+        if self.cpu:
+            return self._start(exe, model, gpu_layers)
+        try:
+            return self._start(exe, model, gpu_layers, KV_Q8)
+        except Exception:  # noqa: BLE001
+            return self._start(exe, model, gpu_layers)
+
     def _to_cpu(self):
         """Ekran kartindaki sunucuyu birakip CPU derlemesiyle yeniden acar."""
         self.close()
@@ -139,13 +150,14 @@ class Llm:
         progress(asama='model_yukleniyor', cpu=True)
         self._start(cpu_server(self.exe), self.model, 0)
 
-    def _start(self, exe, model, gpu_layers):
+    def _start(self, exe, model, gpu_layers, extra=()):
         self.port = free_port()
         env = dict(os.environ, GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM='1')
         ctx = CTX_CPU if self.cpu else CTX
         cmd = [exe, '-m', model, '--port', str(self.port), '--host', '127.0.0.1', '-c', str(ctx), '-np', '1', '--no-webui']
         if gpu_layers >= 0:  # verilmezse llama.cpp ekran kartinin bos bellegine gore katmanlari kendisi sigdirir
             cmd += ['-ngl', str(gpu_layers)]
+        cmd += list(extra)
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
         self.proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      creationflags=flags)

@@ -288,6 +288,17 @@ def make_tags(raw, game, aliases, evidence_text, channel, ep=None):
     return [t for i, t in enumerate(out) if t and t not in out[:i]]
 
 
+def make_hashtags(tags, game, aliases):
+    """En cok 3 hashtag: oyunun adi, kisa adi, videodaki olay. Yalnizca dogrulanmis etiketlerden (model '#haydutfighting' gibi uyduruyor)."""
+    full = plain(game)
+    names = [n for n in [full] + [plain(x) for x in aliases] if len(n) >= 3]
+    game_words = {w for n in names for w in n.split()}
+    events = [[w for w in t.split() if w not in game_words] for t in tags]
+    events = [w for w in events if len(w) == 2 and not any(x in TAG_COMMON or x.isdigit() for x in w)]
+    out = [full.replace(' ', ''), min(names, key=len, default='').replace(' ', '')] + [''.join(w) for w in events]
+    return ['#' + h for i, h in enumerate(out) if h and h not in out[:i]][:3]
+
+
 def plain_words(text):
     return re.findall(r'[0-9a-zçğıöşüâîû]+', low_tr(text))
 
@@ -353,7 +364,6 @@ Kanalın son video başlıkları (kalıbı buradan öğren: büyük harf kullan�
 {CHAPTERS}
 4) "etiketler": 18 arama etiketi. Bu videoyu arayan birinin YouTube'a yazacağı 1-3 kelimelik aramalar; yalnızca yukarıdaki olaylarda GEÇEN kişi, yer, eşya ve olaylardan ("haydut kampı", "kale kuşatması"). Videoda olmayan şey, genel tür adı ("rpg", "pvp") ve oyun adı YAZMA (oyun adını biz ekleriz).
 5) "soru": izleyiciye yorumlarda cevaplaması için videodaki en dikkat çekici olayla ilgili TEK kısa soru; "sen" diye seslen, soru işaretiyle bitir (ör. "Sen olsan o kaleye tek başına girer miydin?").
-6) "hashtagler": 3 hashtag (# ile, boşluksuz): oyun ve videodaki ana olay.
 Emoji, küfür, argo YOK. Sadece JSON döndür."""
 
 META_SCHEMA = {
@@ -365,9 +375,8 @@ META_SCHEMA = {
         'bolumler': {'type': 'array', 'items': {'type': 'object', 'properties': {'zaman': {'type': 'string'}, 'ad': {'type': 'string'}},
                                                  'required': ['zaman', 'ad']}},
         'etiketler': {'type': 'array', 'items': {'type': 'string'}},
-        'hashtagler': {'type': 'array', 'items': {'type': 'string'}},
     },
-    'required': ['basliklar', 'aciklama', 'soru', 'bolumler', 'etiketler', 'hashtagler'],
+    'required': ['basliklar', 'aciklama', 'soru', 'bolumler', 'etiketler'],
 }
 
 
@@ -483,17 +492,12 @@ def build(raw, chosen, a, ep, titles, evidence=''):
             tl.append(t)
     aliases = [x for x in str(getattr(a, 'aliases', '') or '').split('|') if x.strip()]
     tags = make_tags(d.get('etiketler', []), a.game, aliases, evidence, a.channel, ep)
-    hashtags = []
-    for h in d.get('hashtagler', []) + ['#' + re.sub(r'\s+', '', a.game)]:
-        h = '#' + re.sub(r'[^0-9A-Za-zÇĞİÖŞÜçğıöşü]', '', str(h))
-        if len(h) > 2 and h.lower() not in [x.lower() for x in hashtags]:
-            hashtags.append(h)
     tl = rank_titles(tl, a.game)
     fixed = series_title(titles, ep, a.game)
     if fixed:
         tl = [fixed] + [t for t in tl if t != fixed]
     return {'basliklar': tl[:TITLE_OPTIONS], 'ilk_satir': desc, 'bolumler': chapters, 'etiketler': tags,
-            'hashtagler': hashtags[:3]}
+            'hashtagler': make_hashtags(tags, a.game, aliases)}
 
 
 def progress(**kw):

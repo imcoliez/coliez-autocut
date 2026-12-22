@@ -121,7 +121,7 @@
   .subopts .row label{flex:0 0 52px}
   .subopts .row select{flex:1}
   body:not([data-tab=cut]) .stepper,body:not([data-tab=cut]) #oneclick,body:not([data-tab=cut]) #analyze,body:not([data-tab=cut]) #apply{display:none}
-  .hero.run .stepx,.hero.run .subopts{opacity:.5;pointer-events:none}
+  .hero.run .stepx,.hero.run .subopts{pointer-events:none}
   .now:empty,.report:empty{display:none}
   .tile:hover{border-color:var(--accent)}
   .seg button{flex:1;padding:6px}
@@ -397,6 +397,92 @@
   .tlist>.trow{content-visibility:auto;contain-intrinsic-size:auto 33px}
   .tlist>.vline{content-visibility:auto;contain-intrinsic-size:auto 29px}
   #cutlist>.cr,#censlist>.cr{content-visibility:auto;contain-intrinsic-size:auto 22px}
+  /* gorunum: simgeler, ust cubuk, adim listesi */
+  .ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  h1{height:48px;font-size:15px}
+  .logo{width:26px;height:26px}
+  .tabs{padding:0 4px}
+  .tab{display:flex;flex:1 0 auto;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:50px;padding:0 7px}
+  .tab .ic{width:18px;height:18px;transition:color .15s,transform .15s}
+  .tab:hover .ic{transform:translateY(-1px)}
+  .tab.on .ic{color:var(--accent-hi)}
+  .hero,details.tool,.tile,.credit,.group{box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .hero{padding:14px 14px 16px}
+  .herot b{font-size:18px}
+  .chip{display:flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border-radius:var(--r-lg);background:var(--hover);color:var(--muted);transition:background .18s,color .18s}
+  .stepx{align-items:center;padding:9px 0}
+  .stepx .chip{order:-1}
+  .stepx>span:not(.chip){flex:1}
+  .stepx input[type=checkbox]{order:2;margin-top:0}
+  .stepx input:checked~.chip{background:var(--accent-tint);color:var(--info)}
+  .stepx input:not(:checked)~span b{color:var(--muted)}
+  .stepx:hover .chip{color:var(--fg)}
+  .subopts{margin-left:40px}
+  button.big{min-height:42px;border-radius:var(--r-lg);font-size:14px}
+  .tile{display:grid;grid-template-columns:30px 1fr;align-content:center;gap:1px 10px;min-height:58px}
+  .tile .chip{grid-row:1/3;align-self:center}
+  .tile b{align-self:end}.tile small{align-self:start}
+  .tile:hover .chip{background:var(--accent-tint);color:var(--info)}
+  details.tool>summary{height:42px}
+  details.tool>summary .ic{order:0;color:var(--muted)}
+  details.tool>summary::before{order:2;margin-left:auto}
+  details.tool[open]>summary .ic,details.tool>summary:hover .ic{color:var(--info)}
+  /* kanal */
+  [data-pane=chan] #ch2_card{padding:12px;gap:12px}
+  [data-pane=chan] #ch2_card img{width:52px;height:52px}
+  [data-pane=chan] #ch2_card b{font-size:16px}
+  .cs-tile{padding:10px 12px;border-radius:var(--r-lg)}
+  .cs-tile b{font-size:21px;line-height:1.25}
+  .cs-tile small.up{color:var(--ok)}
+  .cs-last{border-radius:var(--r-lg)}
+  .cs-last img{width:128px;height:72px}
+  .cs-cols{position:relative;display:flex;align-items:flex-end;gap:5px;height:104px;margin-top:4px;border-bottom:1px solid var(--line-2)}
+  .cs-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer}
+  .cs-col b{font-size:10px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+  .cs-col i{display:block;width:100%;max-width:34px;min-height:2px;border-radius:3px 3px 0 0;background:#2c4f9c;transform-origin:bottom;animation:growy .45s ease-out backwards;transition:background .15s}
+  .cs-col.on i{background:var(--accent-hi)}
+  .cs-col.on b{color:var(--fg);font-weight:600}
+  .cs-col:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .cs-cap{margin-top:6px;font-size:11px;color:var(--fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cs-top{display:grid;grid-template-columns:14px 72px 1fr auto;align-items:center;gap:10px;padding:6px 4px;border-radius:var(--r);font-size:11px;transition:background .15s}
+  .cs-top.ytgo:hover{background:var(--surface-2)}
+  .cs-top em{font-style:normal;color:var(--faint);font-weight:600;text-align:center}
+  .cs-top img,.cs-top .noimg{width:72px;height:40px;object-fit:cover;border-radius:3px;background:var(--hover)}
+  .cs-top span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.35}
+  .cs-top b{font-variant-numeric:tabular-nums}
+  @keyframes growy{from{transform:scaleY(0)}to{transform:none}}
+  /* Hepsini yap calisirken canli adim listesi */
+  .runbar{display:none;align-items:center;gap:10px;margin-top:10px}
+  .hero.run .runbar{display:flex}
+  .runbar>div{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+  .runbar i{display:block;height:100%;border-radius:3px;background:var(--accent-hi);transform:scaleX(0);transform-origin:left;transition:transform .4s ease-out}
+  .runbar span{font-size:11px;font-weight:600;color:var(--fg-2);font-variant-numeric:tabular-nums}
+  .hero.run .stepx{opacity:.45;transition:opacity .25s}
+  .hero.run .subopts{display:none}
+  .hero.run .stepx.st-now,.hero.run .stepx.st-ok,.hero.run .stepx.st-bad{opacity:1}
+  .stepx.st-now .chip{position:relative;background:var(--accent);color:#fff}
+  .stepx.st-now .chip::after{content:'';position:absolute;inset:-4px;border:2px solid transparent;border-top-color:var(--accent-hi);border-right-color:var(--accent-hi);border-radius:50%;animation:spin 1s linear infinite}
+  .stepx.st-now .chip{border-radius:50%}
+  .hero.run .stepx.st-ok .chip{background:var(--ok-tint);color:var(--ok)}
+  .hero.run .stepx.st-bad .chip{background:var(--warn-tint);color:var(--warn)}
+  .hero.run .stepx input{visibility:hidden}
+  .stepx.st-ok{position:relative}
+  .hero.run .stepx.st-ok::after{content:'';position:absolute;right:11px;top:50%;width:5px;height:10px;margin-top:-8px;border:solid var(--ok);border-width:0 2px 2px 0;transform:rotate(45deg)}
+  /* Hepsini yap: islem karti altta serit olur, adim listesi gorunur kalir */
+  .allrun #busy{align-items:flex-end;background:linear-gradient(rgba(5,9,18,0) 55%,rgba(5,9,18,.8))}
+  .allrun #busy .card{width:100%;max-width:none;padding:12px 14px;border-width:1px 0 0;border-radius:0;box-shadow:0 -8px 24px rgba(0,0,0,.4)}
+  .allrun #busy .mt{margin-bottom:8px}
+  .allrun #busy #btime{margin-bottom:8px}
+  .allrun #busy .lockwarn{padding:5px 10px}
+  .allrun .tabpane{padding-bottom:210px}
+  h1,.badge{white-space:nowrap}
+  @media (max-width:400px){
+    h1 small{display:none}
+    h1{font-size:14px}
+    .tabs{padding:0}
+    .tab{padding:0 3px;font-size:10px}
+    .cs-last img{width:96px;height:54px}
+  }
   /* tiklanabilir kanal ogeleri */
   .ytgo{cursor:pointer}
   .cs-tile.ytgo,.cs-last.ytgo{transition:border-color .15s,background .15s,transform .15s}
@@ -439,6 +525,7 @@
 <script defer src="js/thumb.js"></script>
 <script defer src="js/studio-core.js"></script>
 <script defer src="js/studio.js"></script>
+<script defer src="js/icons.js"></script>
 <script defer src="js/credits.js"></script>
 <script defer src="js/chstats.js"></script>
 <script defer src="js/subpanel.js"></script>
@@ -468,7 +555,8 @@
   <!-- ===== ANA SAYFA ===== -->
   <div class="tabpane on" data-pane="home">
     <div id="all_box" class="hero">
-      <div class="herot"><b>Hepsini yap</b><small>Seç, bas, başka işine bak. Bitince her adımın sonucunu burada görürsün.</small></div>
+      <div class="herot"><b>Hepsini yap</b><small>Seç, bas, başka işine bak. Bitince her adımın sonucunu burada görürsün.</small>
+        <div class="runbar"><div><i id="all_bar"></i></div><span id="all_count"></span></div></div>
       <div class="grp">Kurgu</div>
       <label class="stepx"><input id="all_cut" type="checkbox" checked><span><b>Sessizlikleri kes</b><small>Kes sekmesindeki tempo ve ayarlarla</small></span></label>
       <label class="stepx"><input id="all_cens" type="checkbox" checked><span><b>Küfürleri sansürle</b><small>Ördek sesi + ses kısma</small></span></label>
