@@ -3,7 +3,7 @@
 #   (parametresiz)  yalnızca kayıt defteri ayarını geri alır (runtime\cep_debug.json'daki eski değerlere)
 #   -RemoveFiles    ayrıca eklenti klasörünü, çalışma ortamını (%LOCALAPPDATA%\ColiezAutoCut) ve ASCII model klasörünü siler
 #
-# Kullanıcının kendi videolarına, Masaüstü\Coliez Studio çıktılarına ve Belgeler\ColiezAutoCut kaydına dokunulmaz.
+# Projelerde kullanılan abone panellerine (%LOCALAPPDATA%\ColiezAutoCut\panel), kullanıcının kendi videolarına, Masaüstü\Coliez Studio çıktılarına ve Belgeler\ColiezAutoCut kaydına dokunulmaz.
 param(
   [string]$Lang = '',
   [switch]$Panel,
@@ -42,7 +42,11 @@ if ($RemoveFiles) {
   }
   $ext = [IO.Path]::GetFullPath($ExtDir)
   $root = Split-Path -Parent $RT   # %LOCALAPPDATA%\ColiezAutoCut
-  if ((Split-Path -Leaf $root) -eq 'ColiezAutoCut') { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+  # panel\ kalır: timeline'a konan abone panelleri oradan oynar, silinirse kullanıcının projelerinde "eksik ortam" çıkar
+  if ((Split-Path -Leaf $root) -eq 'ColiezAutoCut' -and (Test-Path -LiteralPath $root)) {
+    Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -ne 'panel' } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    if (-not (Get-ChildItem -LiteralPath $root -Force -Recurse -File -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+  }
   if ((Test-Path (Join-Path $ext 'CSXS\manifest.xml')) -and -not (Test-Path (Join-Path $ext '.git'))) {
     Remove-Item -LiteralPath $ext -Recurse -Force -ErrorAction SilentlyContinue
   }
