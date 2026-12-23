@@ -654,23 +654,20 @@
       }
       if (!ov.length) continue;
       ov.sort((a, b) => a.tStart - b.tStart);
-      let chain = ov;
+      // ayni an timeline'da birden cok yerde olabilir (kopyalanmis klip): her kopya kendi altyazisini alir
+      const chains = [[ov[0]]];
       for (let i = 1; i < ov.length; i++) {
-        if (ov[i].mStart < ov[i - 1].mStart - 1e-6) { chain = null; break; }
+        if (ov[i].mStart < ov[i - 1].mEnd - 1e-6) chains.push([ov[i]]); else chains[chains.length - 1].push(ov[i]);
       }
-      if (!chain) { // ayni medya baska yerde de kullanilmis: en cok ortuseni sec
-        let best = ov[0], bo = -1;
-        for (const p of ov) {
-          const o = Math.min(g.e, p.mEnd) - Math.max(g.s, p.mStart);
-          if (o > bo) { bo = o; best = p; }
-        }
-        chain = [best];
+      const share = (ch) => ch.reduce((a, p) => a + Math.min(g.e, p.mEnd) - Math.max(g.s, p.mStart), 0);
+      const most = Math.max(...chains.map(share));
+      for (const ch of chains) {
+        if (share(ch) < most / 2) continue;   // kopyanin ucunda kalan kirinti
+        const f = ch[0], l = ch[ch.length - 1];
+        const ns = f.tStart + (Math.max(g.s, f.mStart) - f.mStart);
+        const ne = l.tStart + (Math.min(g.e, l.mEnd) - l.mStart);
+        if (ne - ns >= minD) out.push(Object.assign({}, g, { s: ns, e: ne }));
       }
-      const f = chain[0], l = chain[chain.length - 1];
-      const ns = f.tStart + (Math.max(g.s, f.mStart) - f.mStart);
-      const ne = l.tStart + (Math.min(g.e, l.mEnd) - l.mStart);
-      if (ne - ns < minD) continue;
-      out.push(Object.assign({}, g, { s: ns, e: ne }));
     }
     return out;
   }

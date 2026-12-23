@@ -62,11 +62,13 @@
     if (done.size && done.size < items.length) log('ℹ ' + T('Bazı kapaklar çizilemedi, onlarda videodaki kare kullanıldı.'));
     return done.size;
   }
+  const active = new Set();   // suren cizimlerin klasorleri: ayni anda baslayan ikinci is onlari silmez
   async function paintOnce(items, o) {
-    const size = o.tall ? TALL : WIDE, base = root(), work = path.join(base, 'work'), id = 'k' + Date.now().toString(36), dir = path.join(work, id);
+    const size = o.tall ? TALL : WIDE, base = root(), work = path.join(base, 'work'), id = 'k' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), dir = path.join(work, id);
     fs.mkdirSync(dir, { recursive: true });
-    for (const d of fs.readdirSync(work)) if (d !== id) wipe(path.join(work, d)); // yarida kesilen isten kalanlar (ayni anda tek is calisir)
-    const got = [];
+    active.add(id);
+    for (const d of fs.readdirSync(work)) if (!active.has(d)) wipe(path.join(work, d)); // yarida kesilen isten kalanlar
+    const got = [], waits = [];
     try {
       const job = { game: o.game || '', w: size[0], h: size[1], items: items.map((it, i) => {
         writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.wish ? 1 : CS.zoomOf(it.look)));
@@ -84,7 +86,6 @@
           o.onDone(i, pic, mask);
         } catch (e) { log('⚠ ' + e.message); }
       };
-      const waits = [];
       await STUDIO().run(STUDIO().P.mainPy(), [STUDIO().P.script('paint.py'), '--root', base, '--work', 'work/' + id, '--input', input, '--llama', STUDIO().P.llama()], o.statId || null, o.barId || null,
         (ev) => {
           if (ev.asama !== 'kapak_resmi') return;
@@ -92,11 +93,10 @@
           if (e) e.textContent = `${T('Kapaklar yapay zekâyla çiziliyor')} ${ev.sira}/${ev.toplam}`;
           if (ev.sira > 0) waits.push(show(ev.sira - 1));
         });
-      await Promise.all(waits);
     } catch (e) {
       if (A.isCancelled && A.isCancelled()) throw e;
       log('⚠ ' + T('Kapak yapay zekâsı çalışmadı, videodaki kareler kullanılıyor: ') + e.message);
-    } finally { wipe(dir); }
+    } finally { await Promise.all(waits); active.delete(id); wipe(dir); }   // yarida kalsa da biten son resim kaybolmaz
     return got.length;
   }
 
@@ -104,7 +104,7 @@
   async function understand(wish, text) {
     const plain = { resim: wish, yazi: null, fx: '', yer: -1 };
     if (!STUDIO().P.llama() || !STUDIO().P.llm()) return plain;
-    const dir = path.join(A.outDir(), 'kapak_yazi'), inp = path.join(dir, 'dilek.json'), out = path.join(dir, 'dilek_sonuc.json');
+    const dir = path.join(A.outDir(), 'kapak_yazi'), id = Date.now().toString(36), inp = path.join(dir, `dilek_${id}.json`), out = path.join(dir, `dilek_${id}_sonuc.json`);
     fs.mkdirSync(dir, { recursive: true });
     try { fs.unlinkSync(out); } catch (e) { /* yok */ }
     fs.writeFileSync(inp, JSON.stringify({ wish, text }), 'utf8');
@@ -126,6 +126,7 @@
     if (e) e.textContent = s ? `${T('Öğrendiği tarzın')}: ${T(CS.nameOf(CS.LOOKS, s.look))} + ${T(CS.nameOf(CS.FXS, s.fx))} (${s.n} ${T('seçim')})` : T('Henüz tarzını öğrenmedi: beğendiğin kapağa tıkla.');
   }
   const fill = (sel, list) => { sel.textContent = ''; for (const [v, t] of list) { const o = document.createElement('option'); o.value = v; o.textContent = T(t); sel.appendChild(o); } };
+  let drawing = false;   // iki duzenleyici (uzun video, Shorts) ayni anda cizdirmez
   function editor(p, h) {
     const $ = (n) => document.getElementById(p + n), look = $('look'), fx = $('fx'), wish = $('wish');
     if (!look) return { sync() {}, grab: () => '', part() {} };
@@ -145,14 +146,14 @@
     const push = (d) => { d.past = (d.past || []).concat({ pic: d.pic, mask: d.mask, look: d.look }).slice(-6); };
     // tek kapagi cizdirir; wish verilirse elde olan resmi degistirir
     async function one(d, o) {
-      if (A.isBusy()) return stat(T('Önce çalışan iş bitsin.'), 'err');
+      if (A.isBusy() || drawing) return stat(T('Önce çalışan iş bitsin.'), 'err');
       if (!ready()) return stat(T('Kapak yapay zekâsı kurulu değil. Kurulumu çalıştır.'), 'err');
-      busy = true; sync(); stat(T('Çiziliyor, yaklaşık yarım dakika sürer.'));
+      busy = drawing = true; sync(); stat(T('Çiziliyor, yaklaşık yarım dakika sürer.'));
       try {
         const src = o.wish && d.pic ? d.pic : d.frame, n = await paint([{ img: src, look: o.look || d.look, wish: o.wish, zoom: o.wish && !d.pic ? CS.zoomOf(d.look) : undefined }], { game: h.game(), tall: h.tall,
           onDone: (i, pic, mask) => { push(d); Object.assign(d, { pic, mask, look: o.look || d.look, subject: undefined, grade: null }); h.redraw(d); h.save(d); } });
         stat(n ? '✔ ' + T('Kapak yenilendi') : T('Çizilemedi, kapak olduğu gibi kaldı.'), n ? 'ok' : 'err');
-      } catch (e) { stat(e.message, 'err'); } finally { busy = false; sync(); }
+      } catch (e) { stat(e.message, 'err'); } finally { busy = drawing = false; sync(); }
     }
     fx.onchange = () => { const d = h.cur(); if (!d) return; d.fx = fx.value; h.redraw(d); h.save(d); learn(h.video(), d); };
     look.onchange = async () => {

@@ -43,7 +43,8 @@
   // o: {words, clips, loud(t0,t1), game, covers, bad} -> [{s, hit, hitEnd, e, score, event, kind, yazi}] | null
   async function find(o) {
     const st = window.ACSTUDIO, sig = sigOf(o.words);
-    if (cache && cache.sig === sig) {
+    const need = Math.max(whys, o.whys || 0);
+    if (cache && cache.sig === sig && cache.whys >= need) {   // aciklamasi yazilmamis liste, aciklama istenince yeniden cikarilir
       const got = place(o.clips, cache.items);
       if (got.length && got.length >= cache.items.length * KEEP) return got;
     }
@@ -57,7 +58,7 @@
     try {
       fs.mkdirSync(dir, { recursive: true });
       try { fs.unlinkSync(out); } catch (e) { /* yok */ }
-      fs.writeFileSync(inp, JSON.stringify({ game: o.game || '', lines, covers: Math.max(covers, o.covers || 0), neden: Math.max(whys, o.whys || 0), bad: o.bad || [] }), 'utf8');
+      fs.writeFileSync(inp, JSON.stringify({ game: o.game || '', lines, covers: Math.max(covers, o.covers || 0), neden: need, bad: o.bad || [] }), 'utf8');
       const info = document.getElementById('info');
       if (info) info.textContent = T('En iyi anlar seçiliyor (yerel yapay zekâ)');
       await st.run(py, [st.P.script('moments.py'), '--input', inp, '--out', out, '--llama', llama, '--model', model], 'info', null);
@@ -67,7 +68,7 @@
         notes: m.notlar ? Object.assign({}, m.notlar, { paylas: m.paylas }) : null, why: String(m.neden || ''), tip: String(m.oneri || '')
       }));
       if (!items.length) return null;
-      cache = { sig, items: store(o.clips, items) };
+      cache = { sig, whys: need, items: store(o.clips, items) };
       return items;
     } catch (e) {
       if (A.isCancelled && A.isCancelled()) throw e;

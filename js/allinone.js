@@ -118,6 +118,7 @@
     const review = $('all_review').checked;
     const rep = [], t0 = Date.now();
     pausedMs = 0;
+    A.resetCancel();   // onceki isin Durdur'u bu calismayi durdurmasin
     renderReport(rep);
     clearMarks();
     $('all_box').classList.add('run');
@@ -278,7 +279,7 @@
           const flags = $('submask').checked ? S.findProfane(words, A.curseRules()) : null;
           const idx = new Map(words.map((w, i) => [w, i]));
           const lines = S.buildLines(words, Object.assign({ mask: flags ? (w) => flags[idx.get(w)] : null, lang: $('sublang').value, detected: tw.lang }, FULL_SUB));
-          const dir = A.videoDir(name, 'Altyazı', srcOf(f)), base = `${name || 'video'} altyazi`;
+          const dir = A.videoDir(raw, 'Altyazı', srcOf(f)), base = `${name || 'video'} altyazi`;
           fs.writeFileSync(path.join(dir, base + '.srt'), D.buildSrt(D.tidySubtitles(lines)), 'utf8');
           const txt = S.buildLines(words, { maxChars: 110, maxDur: 15, gap: 1.2, lang: $('sublang').value, detected: tw.lang }).map((l) => `[${ytTime(l.s)}] ${l.text}`).join('\r\n') + '\r\n';
           fs.writeFileSync(path.join(dir, base + '.txt'), txt, 'utf8');
@@ -353,7 +354,7 @@
       renderReport(rep, `${bad ? '⚠ ' + bad + ' ' + T('adımda sorun var') : '✔ ' + T('Hepsi bitti')} · ${T('toplam süre')} ${fmt((Date.now() - t0 - pausedMs) / 1000)}` + (srtFile ? ` · ${srtFile}` : ''));
       log(`${bad ? '⚠' : '✔'} ${T('Hepsini yap')}: ${rep.length - bad}/${rep.length} ${T('adım tamam')} (${fmt((Date.now() - t0 - pausedMs) / 1000)})`);
       if (window.ACCLEAN) window.ACCLEAN.run(); // edit bitti: eklentinin gecici dosyalari silinir
-      if (window.ACREMIND) window.ACREMIND.check();   // Shorts ya da kapak yapilmadiysa render oncesi hatirlat
+      if (window.ACREMIND && !stopped && rep.some((r) => r.ok)) window.ACREMIND.check();   // Shorts ya da kapak yapilmadiysa render oncesi hatirlat
       if (A.playDone) A.playDone(!bad);
     }
   }

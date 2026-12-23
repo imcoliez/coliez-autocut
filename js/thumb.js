@@ -446,7 +446,7 @@
     const n = thumbs.filter((d) => d.exp).length;
     thumbs.forEach((d) => { if (d.tick) { d.tick.checked = !!d.exp; d.tick.closest('.thpick').classList.toggle('sel', !!d.exp); } });
     $('th_save').textContent = n ? `${T('Seçtiklerimi kaydet')} (${n})` : T('Seçtiklerimi kaydet');
-    $('th_save').disabled = !n;
+    $('th_save').disabled = !n && !thumbs.some((d) => d.saved);   // son isaret kalkinca kayitli dosya da silinebilsin
   }
   function select(k) {
     selected = k;
@@ -465,7 +465,7 @@
       const b = document.createElement('button');
       b.className = 'sec';
       b.textContent = o.filter(Boolean).join(' / ');
-      b.onclick = () => { d.text = [o[0] || '', o[1] || '']; $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1]; render(d.cv, d); saveThumb(d, thumbs.indexOf(d)); };
+      b.onclick = () => { d.text = [o[0] || '', o[1] || '']; $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1]; render(d.cv, d); saveThumb(d); };
       box.appendChild(b);
     }
     box.style.display = (d.alts || []).length ? '' : 'none';
@@ -494,44 +494,65 @@
     const up = () => {
       document.removeEventListener('mousemove', move);
       document.removeEventListener('mouseup', up);
-      if (moved && thDir) saveThumb(d, k);
+      if (moved) saveThumb(d);
     };
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', up);
   }
   // PNG ya da JPG; YouTube kapak siniri 2 MB
   // Bir kez disa aktarilan kapak sonraki degisikliklerde kendiliginden yenilenir; aktarilmayanlar dosyaya yazilmaz
-  function saveThumb(d, k) { return d.saved && d.exp ? writeThumb(d, k) : ''; }
-  function writeThumb(d, k) {
+  function saveThumb(d) {
+    if (!d.saved || !d.exp) return '';
+    try { return writeThumb(d); } catch (e) { log('⚠ ' + T('Kapak dosyaya yazılamadı') + ': ' + e.message); return ''; }
+  }
+  // Kapagin dosya numarasi ilk kayitta verilir ve degismez: onceki turda kaydedilen kapagin ustune yazilmaz
+  const fileOf = (d, ext) => path.join(d.dir, `kapak_${d.no}.${ext}`);
+  function numberOf(d) {
+    const taken = (n) => thumbs.some((x) => x !== d && x.no === n && x.dir === d.dir) || ['png', 'jpg'].some((x) => fs.existsSync(path.join(d.dir, `kapak_${n}.${x}`)));
+    let n = Math.max(1, thumbs.indexOf(d) + 1);
+    while (taken(n)) n++;
+    return n;
+  }
+  function writeThumb(d) {
+    if (!d.no) d.no = numberOf(d);
     const jpg = $('th_fmt').value === 'jpg';
     const url = jpg ? d.cv.toDataURL('image/jpeg', JPG_QUALITY) : d.cv.toDataURL('image/png');
-    const file = path.join(thDir, `kapak_${k + 1}.${jpg ? 'jpg' : 'png'}`);
+    const file = fileOf(d, jpg ? 'jpg' : 'png');
     const buf = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
     fs.writeFileSync(file, buf);
-    const other = path.join(thDir, `kapak_${k + 1}.${jpg ? 'png' : 'jpg'}`);
+    const other = fileOf(d, jpg ? 'png' : 'jpg');
     if (fs.existsSync(other)) { try { fs.unlinkSync(other); } catch (e) { /* kalabilir */ } }
     d.big = buf.length > YT_MAX_BYTES;
     return file;
   }
   function saveAll() {
     if (!thDir || !thumbs.length) return [];
-    const files = thumbs.map((d, k) => saveThumb(d, k)).filter(Boolean);
+    const files = thumbs.map(saveThumb).filter(Boolean);
     if (thumbs.some((d) => d.big)) log('⚠ ' + T('Bazı kapaklar 2 MB\'tan büyük (YouTube sınırı): Kayıt biçimini JPG yap.'));
     return files;
   }
   function exportPicked() {
     if (!thDir) return [];
-    thumbs.forEach((d, k) => {
-      if (d.exp) { d.saved = true; return; }
+    thumbs.forEach((d) => {
+      if (d.exp) { writeThumb(d); d.saved = true; return; }
       if (!d.saved) return;
       d.saved = false;   // secimden cikarilan: bu calismada yazilan dosyasi da kalkar
-      for (const x of ['png', 'jpg']) { try { fs.unlinkSync(path.join(thDir, `kapak_${k + 1}.${x}`)); } catch (e) { /* yok */ } }
+      for (const x of ['png', 'jpg']) { try { fs.unlinkSync(fileOf(d, x)); } catch (e) { /* yok */ } }
     });
+    pickUi();
     return saveAll();
   }
   let saveTimer = null;
   const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveAll, 700); };
-  const rerenderAll = () => { readSettings(); thumbs.forEach((d) => render(d.cv, d)); saveSoon(); };
+  // Kaydirici surerken yalnizca secili kapak cizilir, digerleri durunca: 10 kapak her adimda bastan cizilmez
+  let restTimer = null;
+  const REST_WAIT = 160;
+  const rerenderAll = () => {
+    readSettings();
+    if (thumbs[selected]) render(thumbs[selected].cv, thumbs[selected]);
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => { thumbs.forEach((d, k) => { if (k !== selected) render(d.cv, d); }); saveSoon(); }, REST_WAIT);
+  };
   // step: 0 = kayitli secim, 1 = siradaki aday. Son secenek her zaman yazi logosu.
   let logoState = null;
   async function setLogo(game, step, fresh, pick) {
@@ -555,7 +576,8 @@
       try {
         const img = await loadImg(logoState.files[i]);
         // otomatik secimde arka plani dolu (seffaf olmayan) logo atlanir; elle gezilirken gosterilir
-        if (auto && tries < n - 2 && i + 1 < logoState.files.length && opaqueCorners(img)) { logoState.idx = i + 1; continue; }
+        const mine = i === 0 && logoState.files[0] === logoMap()[gameKey(game)];   // kendi sectigi dosya oldugu gibi kullanilir
+        if (auto && !mine && tries < n - 2 && i + 1 < logoState.files.length && opaqueCorners(img)) { logoState.idx = i + 1; continue; }
         $('th_logo').textContent = `${i + 1}/${n} · ${logoState.src[i] || T('bulundu')}`;
         rememberIdx(game, i);
         return img;
@@ -612,21 +634,23 @@
   }
   function rememberIdx(game, i) {
     const k = gameKey(game), m = candMap();
-    if (m[k]) { m[k].idx = logoMap()[k] ? Math.max(0, i - 1) : i; saveCand(m); }
+    if (m[k]) { m[k].idx = i; saveCand(m); }
   }
   async function applyLogo(step, fresh, pick) {
     const game = $('th_game').value.trim();
     if (!game) { log('⚠ ' + T('Önce oyunun adını yaz.')); return; }
     const logo = await setLogo(game, step, fresh, pick);
     thumbs.forEach((d) => { d.logo = logo; render(d.cv, d); });
-    if (window.ACSHCOVER) window.ACSHCOVER.setLogo(logo, game);
+    if (window.ACSHCOVER) await window.ACSHCOVER.setLogo(logo, game);
     if (thumbs.length) saveSoon();
   }
 
   const checkCancel = () => { if (A.isCancelled()) throw new Error(T('İptal edildi.')); };
   const TH_LEN = 30; // kapak anlari 30 sn'lik pencerelerle aranir
   let coverVr = null; // kapak anlari kendi durumunda: Shorts sekmesindeki an listesi degistirilmez
-  $('th_go').onclick = () => sourceJob(async (f) => {
+  const dropFrames = () => { if (thDir && fs.existsSync(thDir)) for (const n of fs.readdirSync(thDir)) if (/^_kare_/.test(n)) { try { fs.unlinkSync(path.join(thDir, n)); } catch (e) { /* kalabilir */ } } };
+  $('th_go').onclick = () => sourceJob(async (f) => { try { return await makeCovers(f); } finally { dropFrames(); } }, 'th_stat', null, T('Kapaklar hazırlanıyor'));
+  async function makeCovers(f) {
     const count = +$('th_n').value || N_DEF, N = CS.momentCount(count);
     // eski an listesi yalnizca ayni sequence, ayni klip uzunlugu (fragman 6 sn'lik anlarla arar), yeterli sayi ve
     // degismemis timeline icin kullanilir; yoksa yeniden hesaplanir
@@ -644,7 +668,7 @@
     $('info').textContent = T('Oyun logosu aranıyor...');
     const logo = game ? await setLogo(game, 0) : null;
     thDir = A.videoDir(vr.name, 'Kapak', (f.clips || []).map((c) => c.media).find(Boolean));
-    thumbs = [];
+    const next = [];   // hazir olana kadar ekrandaki eski kapaklar calismaya devam eder
     const items = vr.items.slice(0, N);
     // yazilar: her anin konusmasindan yerel model (olaya dayali); olmazsa eski yontem
     const opts = window.ACCOVERTEXT ? await window.ACCOVERTEXT.write(vr, items.map((it, k) => ({ id: k, s: it.s, e: it.e, it })), game) : null;
@@ -664,21 +688,21 @@
     // once her an bir kez, sonra en iyi anlar baska kare, baska yazi ve baska tarzla
     for (let k = 0; k < count && shots.length; k++) {
       const m = k % shots.length, again = Math.floor(k / shots.length), s = (again % 2 && shots[m].second) || shots[m], alts = opts ? opts.get(String(m)) || [] : [];
-      thumbs.push(Object.assign({ t: s.t, frame: s.img, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));
+      next.push(Object.assign({ dir: thDir, t: s.t, frame: s.img, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));
     }
-    selected = 0;
+    if (!next.length) return false;
+    thumbs = next; selected = 0;
     $('th_l1').value = thumbs[0].text[0]; $('th_l2').value = thumbs[0].text[1];
     renderList();
     select(0);
     const painted = await paintAll(game);
-    for (const n of fs.readdirSync(thDir)) if (/^_kare_/.test(n)) { try { fs.unlinkSync(path.join(thDir, n)); } catch (e) { /* kalabilir */ } }
     if (ST.ep && !episodeNo()) log('ℹ ' + T('Bölüm numarası bulunamadı: Kapak > Bölüm numarası bölümüne elle yaz.'));
     log(`✔ ${thumbs.length} ${T('kapak önerisi hazır')} (1280x720${painted ? `, ${painted} ${T('yapay zekâ çizimi')}` : ''}). ${T('Beğendiklerine tıkla, sonra Seçtiklerimi kaydet\'e bas.')}`);
     return `${thumbs.length} ${T('kapak önerisi hazır')} · ${T('beğendiklerine tıkla ve kaydet')}`;
-  }, 'th_stat', null, T('Kapaklar hazırlanıyor'));
+  }
 
   // Secili kapagin yapay zeka satirlari: resim tarzi, yazi malzemesi, istek kutusu, yeniden ciz, geri al
-  const ed = P.editor('th_', { cur: () => thumbs[selected], redraw: (d) => render(d.cv, d), save: (d) => { if (thDir) saveThumb(d, thumbs.indexOf(d)); }, game: () => $('th_game').value.trim(), tall: false,
+  const ed = P.editor('th_', { cur: () => thumbs[selected], redraw: (d) => render(d.cv, d), save: saveThumb, game: () => $('th_game').value.trim(), tall: false,
     video: () => curVideo.media || curVideo.name, texts: (d) => { $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1]; } });
   // Kapaklari sirayla cizdirir; biten kapak listede hemen degisir
   async function paintAll(game) {
@@ -692,7 +716,7 @@
       const d = list[i];
       waiting(d, false);
       Object.assign(d, { pic, mask, subject: undefined });
-      render(d.cv, d); saveThumb(d, thumbs.indexOf(d));
+      render(d.cv, d); saveThumb(d);
       if (thumbs[selected] === d) ed.sync();
       } });
     } finally { list.forEach((d) => waiting(d, false)); }
@@ -713,7 +737,7 @@
   };
   $('th_posreset').onclick = () => {
     const d = thumbs[selected];
-    if (d) { d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; d.mOff = { x: 0, y: 0 }; d.eOff = { x: 0, y: 0 }; CP.unmove(d); render(d.cv, d); if (thDir) saveThumb(d, selected); }
+    if (d) { d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; d.mOff = { x: 0, y: 0 }; d.eOff = { x: 0, y: 0 }; CP.unmove(d); render(d.cv, d); saveThumb(d); }
   };
   // 1.1.0'daki tek logo boyutu ayari yeni ayar kaydina tasinir
   if (!localStorage.getItem(SET_KEY) && localStorage.getItem(LOGO_SIZE_KEY)) $('th_logosize').value = localStorage.getItem(LOGO_SIZE_KEY);
@@ -756,7 +780,7 @@
       Object.assign(d, { frame: img, pic: null, mask: null, subject: undefined, grade: null });
       d.t = t;
       render(d.cv, d);
-      saveThumb(d, selected);
+      saveThumb(d);
       $('th_stat').className = 'jobstat ok'; $('th_stat').textContent = `${T('Kare')}: ${A.ytTime(t)}` + ($('th_ai').checked && P.ready() ? ' · ' + T('Beğendiysen Yeniden çiz\'e bas.') : '');
       ed.sync();
     } catch (e) {
@@ -770,7 +794,7 @@
   $('th_save').onclick = () => {
     try {
       const files = exportPicked();
-      if (!files.length) return;
+      if (!files.length) { $('th_stat').className = 'jobstat'; $('th_stat').textContent = T('Seçili kapak kalmadı, kaydedilenler klasörden silindi.'); if (window.ACREMIND) window.ACREMIND.refresh(); return; }
       log(`✔ ${files.length} ${T('kapak kaydedildi')}: ${thDir}`);
       $('th_stat').className = 'jobstat ok'; $('th_stat').textContent = `✔ ${files.length} ${T('kapak kaydedildi')}: ${files.map((f) => path.basename(f)).join(', ')}`;
       if (window.ACREMIND) window.ACREMIND.refresh();
@@ -785,7 +809,7 @@
     const m = logoMap(); m[gameKey(game)] = r.data[0];
     localStorage.setItem(LOGO_KEY, JSON.stringify(m));
     logoState = null;
-    await applyLogo(0);
+    await applyLogo(0, false, 0);
   };
   $('th_logonext').onclick = () => applyLogo(1);
   $('th_logoretry').onclick = () => applyLogo(0, true);
@@ -800,5 +824,5 @@
     if (!logoState || logoState.game !== gameKey(typedGame)) { logoState = null; searchNow(false); }
   });
   $('th_game').value = localStorage.getItem(GAME_KEY) || '';
-  window.ACTHUMB = { waiting: () => thumbs.length > 0 && !thumbs.some((d) => d.saved), gameOf, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
+  window.ACTHUMB = { waiting: (name) => thumbs.length > 0 && !thumbs.some((d) => d.saved) && (!name || A.baseVideoName(name) === A.baseVideoName(curVideo.name)), gameOf, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
 })();

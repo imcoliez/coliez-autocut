@@ -152,9 +152,18 @@
   }
 
   let gameLogo = null, gameName = '';
-  function setLogo(img, game) {
+  const keyOf = (g) => (window.ACLOGO && window.ACLOGO.gameKey ? window.ACLOGO.gameKey(g || '') : String(g || '').trim().toLowerCase());
+  // Panelde acik kapaklar su an acik videonun mu (oyun adi elle duzeltilince onlar da degissin, baska videonunkilere dokunulmasin)
+  async function ofOpenVideo() {
+    try {
+      const A = window.ACF, name = JSON.parse(String(await A.evalJSX('getSeqFormat()'))).name, base = name && covers.length ? A.videoFound(name) : '';
+      return !!base && path.dirname(path.dirname(covers[0].out)).toLowerCase() === base.toLowerCase();
+    } catch (e) { return false; }
+  }
+  async function setLogo(img, game) {
     gameLogo = img || null; gameName = game || '';
-    covers.forEach((d) => { render(d.cv, d); saveSoon(d); });
+    const list = covers, mine = list.some((d) => d.game && keyOf(d.game) !== keyOf(game)) && await ofOpenVideo();
+    list.filter((d) => mine || !d.game || keyOf(d.game) === keyOf(game)).forEach((d) => { d.logo = gameLogo; d.game = gameName; render(d.cv, d); saveSoon(d); });
   }
   // d: {frame, pic, mask, text: [satir1, satir2], fx, spot, tOff, lOff} -> cv (1080x1920)
   function render(cv, d) {
@@ -168,7 +177,7 @@
     g.drawImage(src, 0, 0, CW, CH);
     g.filter = 'none';
     const r = SC.draw(g, { img: src, W: CW, H: CH, subject: P.subjectFor(d, CW, CH), lines: d.text.map((l) => String(l || '').trim().toLocaleUpperCase('tr')), parts: d.parts, style: d.fx, scale: (d.size || 100) / 100,
-      spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, logo: gameLogo && (!on || on.checked) ? { img: gameLogo, scale: ((+val('vr_clogosize', 100) || 100) / 100) * CP.get(d, 'logo').s, off: d.lOff } : null });
+      spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, logo: d.logo && (!on || on.checked) ? { img: d.logo, scale: ((+val('vr_clogosize', 100) || 100) / 100) * CP.get(d, 'logo').s, off: d.lOff } : null });
     d.lBox = r.lBox; d.rBoxes = r.rows; d.at = r.spot;
     if (!$('th_frame') || $('th_frame').checked) {
       const B = Math.round((+val('th_fw', 14) || 0) * BORDER_SCALE);
@@ -196,7 +205,7 @@
       } catch (e) { /* kapagin kendisi kayitli */ }
     }
     try {
-      fs.writeFileSync(metaOf(d.out), JSON.stringify({ frame: path.basename(d.raw || ''), art: d.pic ? path.basename(artOf(d.out)) : '', mask: d.pic && d.mask ? path.basename(cutOf(d.out)) : '', look: d.look, fx: d.fx, spot: d.spot, seed: d.seed, t: d.t, text: d.text, alts: d.alts || [], size: d.size, tOff: d.tOff, lOff: d.lOff, parts: d.parts, game: gameName }), 'utf8');
+      fs.writeFileSync(metaOf(d.out), JSON.stringify({ frame: path.basename(d.raw || ''), art: d.pic ? path.basename(artOf(d.out)) : '', mask: d.pic && d.mask ? path.basename(cutOf(d.out)) : '', look: d.look, fx: d.fx, spot: d.spot, seed: d.seed, t: d.t, text: d.text, alts: d.alts || [], size: d.size, tOff: d.tOff, lOff: d.lOff, parts: d.parts, game: d.game || '' }), 'utf8');
     } catch (e) { /* bilgi yazilamazsa kapak yine kayitli */ }
   }
   // ham kareyi (yazisiz) kapagin yanina kaydet: sonradan acilip yazisi degistirilebilsin
@@ -208,7 +217,7 @@
     writeUrl(d.raw, c.toDataURL('image/jpeg', 0.92));
   }
   const timers = new Map();
-  function saveSoon(d) { clearTimeout(timers.get(d)); timers.set(d, setTimeout(() => save(d), SAVE_DELAY)); }
+  function saveSoon(d) { clearTimeout(timers.get(d)); timers.set(d, setTimeout(() => { try { save(d); } catch (e) { window.ACF.log('⚠ ' + T('Kapak dosyaya yazılamadı') + ': ' + e.message); } }, SAVE_DELAY)); }
   function select(k) {
     selected = k;
     const d = covers[k];
@@ -274,6 +283,7 @@
     cv.width = CW; cv.height = CH; cv.className = 'thumb';
     cv.title = path.basename(d.out);
     d.cv = cv;
+    d.logo = gameLogo; if (!d.game) d.game = gameName;
     render(cv, d);
     const k = covers.length;
     covers.push(d);
@@ -312,7 +322,7 @@
       if (covers[selected] === d) ed.sync();
     } });
   }
-  const ed = P.editor('vr_c', { cur: () => covers[selected], redraw: (d) => render(d.cv, d), save, game: () => gameName, tall: true, video: () => (covers[selected] ? video(covers[selected]) : ''),
+  const ed = P.editor('vr_c', { cur: () => covers[selected], redraw: (d) => render(d.cv, d), save, game: () => (covers[selected] && covers[selected].game) || gameName, tall: true, video: () => (covers[selected] ? video(covers[selected]) : ''),
     texts: (d) => { $('vr_cl1').value = d.text[0]; $('vr_cl2').value = d.text[1]; } });
   // Daha once cikarilmis Shorts kapaklarini klasorden ac (Hepsini yap'tan sonra da duzenlenebilsin)
   async function load(picked) {

@@ -22,7 +22,7 @@
   const list = (dir) => { try { return fs.readdirSync(dir); } catch (e) { return []; } };
   function state() {
     const base = shown && A.videoFound(shown.name, shown.source);
-    return plan({ shorts: base ? list(path.join(base, 'Shorts')) : [], covers: base ? list(path.join(base, 'Kapak')) : [] }, !!(root.ACTHUMB && root.ACTHUMB.waiting && root.ACTHUMB.waiting()));
+    return plan({ shorts: base ? list(path.join(base, 'Shorts')) : [], covers: base ? list(path.join(base, 'Kapak')) : [] }, !!(root.ACTHUMB && root.ACTHUMB.waiting && root.ACTHUMB.waiting(shown && shown.name)));
   }
   function hide() { shown = null; $('remind').style.display = 'none'; }
   function button(text, fn, cls) {
@@ -56,9 +56,13 @@
   async function check() {
     try {
       const name = JSON.parse(String(await A.evalJSX('getSeqFormat()'))).name || '';
-      const clips = JSON.parse(String(await A.evalJSX('toolTrackClips("a",0)'))).clips || [];
-      if (!name || !clips.length) return;
-      shown = { name, source: clips.map((c) => c.media).find(Boolean) };
+      // cikti klasoru dinlenen kaynagin adiyla acilir; ayri mikrofon A2 / A3'te olabilir
+      const sources = [];
+      for (let t = 0; t < 4; t++) {
+        try { for (const c of JSON.parse(String(await A.evalJSX(`toolTrackClips("a",${t})`))).clips || []) if (c.media && !sources.includes(c.media)) sources.push(c.media); } catch (e) { break; }
+      }
+      if (!name || !sources.length) return;
+      shown = { name, source: sources.find((s) => A.videoFound(name, s)) || sources[0] };
       draw(false);
     } catch (e) { /* sequence yok: hatirlatacak bir sey de yok */ }
   }

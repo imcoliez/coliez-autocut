@@ -195,6 +195,7 @@
     }
     busy = false;
     show();
+    if (st.channelArg() !== ch) refresh(true);   // bu arada kanal degistirildi
   }
   window.ACSTATS = { show, refresh };
   show();

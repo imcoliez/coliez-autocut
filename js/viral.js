@@ -189,12 +189,19 @@
     v.play().catch(() => { /* kullanici oynatir */ });
     v.scrollIntoView({ block: 'nearest' });
   }
+  // Anlar bulunduktan sonra kesim / fragman yapildiysa zamanlar kaymistir: yanlis yere marker ya da sequence konmaz
+  async function sameTimeline() {
+    const info = await seqInfo();
+    if (info.seqId !== vrState.seqId || Math.abs(info.end - vrState.end) > 0.05) throw new Error(T('Timeline anlar bulunduktan sonra değişmiş. "Sadece anları bul"a yeniden bas.'));
+    return info;
+  }
   const markVr = (items) => sourceJob(async () => {
+    await sameTimeline();
     const q = await jsx('toolMarkers', { seqId: vrState.seqId, items: items.map((x) => ({ s: x.s, e: x.e, name: `Viral ${x.score}/100 · ${T(VERDICT[x.vs.verdict])}`, comment: x.text })), color: 5 });
     return `${q[0]} ${T('marker eklendi')}`;
   }, 'vr_stat', null, T('Marker ekleniyor'), true);
   const shortsVr = (it, k) => sourceJob(async () => {
-    const info = await seqInfo();
+    const info = await sameTimeline();
     const base = `${info.name} - Viral ${k + 1}`;
     const [s, e] = rangeOf(it);
     const q = await jsx('toolSubseq', { seqId: vrState.seqId, s, e, name: base + ` (${T('yatay')})` });
@@ -828,14 +835,14 @@
   // Videonun farkli yerlerinden birkac komik / heyecanli an (ilk dakika haric), toplam ~20 sn; altyazili ve zaman sirasiyla
   const TEASER_MIN_VIDEO = 180, TEASER_PIECE = 6, TEASER_PMIN = 3.5, TEASER_PMAX = 8, TEASER_SKIP = 60, TEASER_SPREAD = 20, TEASER_FLASH = 6, TEASER_MAXN = 4,
     TEASER_TAIL = 0.92, TEASER_FLOOR = 50, TEASER_ZOOM = 112;   // videonun sonu fragmanda soylenmez; vurucu cumlede hafif yakinlasma
-  function teaserSubLines(picks) {
-    const flags = $('submask').checked ? vrState.flags : null;
+  function teaserSubLines(picks, vr) {
+    const flags = $('submask').checked ? vr.flags : null;
     const lines = [];
     let off = 0;
     for (const p of picks) {
-      const ws = vrState.words.filter((w) => w.s >= p.s - 0.05 && w.e <= p.e + 0.05)
+      const ws = vr.words.filter((w) => w.s >= p.s - 0.05 && w.e <= p.e + 0.05)
         .map((w) => Object.assign({}, w, { s: Math.max(0, w.s - p.s) + off, e: Math.min(p.e - p.s, w.e - p.s) + off, _o: w }));
-      if (ws.length) lines.push(...S.buildLines(ws, { maxChars: Math.round(A.num('submax', 38, 10)), mask: flags ? (w) => flags.has(w._o) : null, lang: $('sublang').value, detected: vrState.lang }));
+      if (ws.length) lines.push(...S.buildLines(ws, { maxChars: Math.round(A.num('submax', 38, 10)), mask: flags ? (w) => flags.has(w._o) : null, lang: $('sublang').value, detected: vr.lang }));
       off += p.e - p.s;
     }
     return lines;
@@ -843,20 +850,21 @@
   async function addTeaser(f, o) {
     const short = () => { log('ℹ ' + T('Video 3 dakikadan kısa, fragman eklenmedi.')); return T('Video kısa, atlandı'); };
     if ((await seqInfo()).end < TEASER_MIN_VIDEO) return short(); // dinleme ve an secimi bosuna yapilmasin
-    const items = await findVr(f, { len: TEASER_PIECE, n: 14, teaser: true });
-    if (!items) return false;
+    const vr = await findVr(f, { len: TEASER_PIECE, n: 14, teaser: true, detached: true });   // Shorts listesi oldugu gibi kalir
+    if (!vr) return false;
+    const items = vr.items;
     // kisa videoya fragman anlamsiz (videonun kendisini basa koyar); uzunda da videonun ~%8'ini gecmez
-    if (vrState.end < TEASER_MIN_VIDEO) return short();
-    const target = Math.min((o && o.maxLen) || 30, Math.max(10, (o && o.len) || 20), Math.max(10, vrState.end * ((o && o.maxShare) || 0.08)));
-    const lv = vrState.lv, step = 1 / A.WIN, thr = vrState.loudThr;
+    if (vr.end < TEASER_MIN_VIDEO) return short();
+    const target = Math.min((o && o.maxLen) || 30, Math.max(10, (o && o.len) || 20), Math.max(10, vr.end * ((o && o.maxShare) || 0.08)));
+    const lv = vr.lv, step = 1 / A.WIN, thr = vr.loudThr;
     const loudAt = (t) => { const i = Math.round(t * step); return i < lv.length && lv[i] >= thr; };
-    const lim = { min: TEASER_PMIN, max: TEASER_PMAX, total: vrState.end, gap: SNAP_GAP, loudAt };
-    const range = (it) => (it.hit != null ? X.teaserCut(vrState.words, it, lim) : X.teaserRange(vrState.words, it.s, it.e, Object.assign({ back: SNAP_BACK, fwd: SNAP_FWD }, lim)));
-    const picks = X.teaserPicks(items, { target, skip: Math.min(TEASER_SKIP, vrState.end * 0.1), spread: TEASER_SPREAD, maxN: TEASER_MAXN, until: vrState.end * TEASER_TAIL, floor: TEASER_FLOOR, range });
-    return placeTeaser(X.hookFirst(picks), o);
+    const lim = { min: TEASER_PMIN, max: TEASER_PMAX, total: vr.end, gap: SNAP_GAP, loudAt };
+    const range = (it) => (it.hit != null ? X.teaserCut(vr.words, it, lim) : X.teaserRange(vr.words, it.s, it.e, Object.assign({ back: SNAP_BACK, fwd: SNAP_FWD }, lim)));
+    const picks = X.teaserPicks(items, { target, skip: Math.min(TEASER_SKIP, vr.end * 0.1), spread: TEASER_SPREAD, maxN: TEASER_MAXN, until: vr.end * TEASER_TAIL, floor: TEASER_FLOOR, range });
+    return placeTeaser(X.hookFirst(picks), o, vr);
   }
   // picks: [{s, e}] timeline araliklari; verilen sirayla art arda basa konur
-  async function placeTeaser(picks, o) {
+  async function placeTeaser(picks, o, vr) {
     const info = await seqInfo();
     const fr = (t) => Math.round(t * info.fps) / info.fps;
     picks.forEach((p) => { p.s = fr(p.s); p.e = fr(p.e); });
@@ -877,7 +885,7 @@
     }
     let subs = '';
     if (o && o.subs) {
-      const lines = teaserSubLines(picks);
+      const lines = teaserSubLines(picks, vr);
       if (lines.length) {
         try { await A.styledSubtitles(lines, info.seqId, A.stamp() + '_fragman', info.fps, dur); subs = ` · ${T('altyazılı')}`; }
         catch (e) { log('⚠ ' + T('Fragman altyazısı') + ': ' + e.message); }

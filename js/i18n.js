@@ -16,6 +16,14 @@
 
   // ---- sabit metinler (tam eslesme, bosluklar kirpilarak) ----
   const EN = {
+    "Kapak dosyaya yazılamadı": "The cover could not be written to disk",
+    "Seçili kapak kalmadı, kaydedilenler klasörden silindi.": "No cover is selected any more; the saved ones were removed from the folder.",
+    "Timeline anlar bulunduktan sonra değişmiş. \"Sadece anları bul\"a yeniden bas.": "The timeline has changed since the moments were found. Press \"Only find the moments\" again.",
+    "Ses dosyanın sonuna kadar okunamadı": "The audio could not be read to the end of the file",
+    "Fısıltı dinlemesi yapılamadı (bellek yetmemiş olabilir): çok kısık konuşma varsa kesimleri kontrol et.": "The whisper check could not run (memory may have run out): if there is very quiet speech, check the cuts.",
+    "Premiere cevap vermedi, kesim yarıda durduruldu. Ctrl+Z ile geri al ya da yedek sequence'i aç, sonra yeniden analiz et.": "Premiere did not answer, so cutting stopped halfway. Undo with Ctrl+Z or open the backup sequence, then analyze again.",
+    "analiz edilmeyen klipler": "clips that were not analyzed",
+    "Timeline küfürler bulunduktan sonra değişmiş: yanlış yer susmasın diye \"Küfürleri bul\"a yeniden bas.": "The timeline has changed since the swear words were found: press \"Find profanity\" again so the wrong place is not muted.",
     "Logo": "Logo",
     "Numara yazısı": "Number text",
     "boş = kendi numarası": "empty = its own number",

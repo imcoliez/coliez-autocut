@@ -348,6 +348,7 @@
     if (window.ACPOWER) window.ACPOWER.track(p);
     let errTxt = '';
     p.stderr.on('data', (d) => { errTxt = (errTxt + d.toString()).slice(-1500); });
+    const closed = new Promise((res) => p.on('close', (code) => res(code)));
     const spawnFail = new Promise((_, rej) => p.on('error', () => rej(new Error('ffmpeg bulunamadı. Kur.bat dosyasını tekrar çalıştır.'))));
     let carry = null, samples = 0, t0 = Date.now(), lastUi = 0;
     try {
@@ -371,7 +372,8 @@
         if (now - t0 > 25) { await tick(); t0 = Date.now(); }
       })]);
     } finally { currentProc = null; }
-    return { samples, err: errTxt };
+    const code = await Promise.race([closed, spawnFail]);
+    return { samples, err: errTxt, code };
   }
 
   // ---------- ogrenen dolgu modeli (kullanicinin onay/ret kararlarindan) ----------
@@ -413,7 +415,7 @@
   function pruneCache(limit) {
     try {
       const dir = cacheDir();
-      const files = fs.readdirSync(dir).filter((n) => n.endsWith('.acf')).map((n) => {
+      const files = fs.readdirSync(dir).filter((n) => /\.(acf|trj|tmp)$/.test(n)).map((n) => {
         const st = fs.statSync(path.join(dir, n));
         return { f: path.join(dir, n), size: st.size, t: st.mtimeMs };
       }).sort((a, b) => a.t - b.t);
@@ -434,8 +436,8 @@
       }
       const hb = Buffer.from(JSON.stringify(head)), len = Buffer.alloc(4);
       len.writeUInt32LE(hb.length, 0);
-      fs.writeFileSync(f + '.tmp', Buffer.concat([len, hb, ...parts]));
-      fs.renameSync(f + '.tmp', f);
+      try { fs.writeFileSync(f + '.tmp', Buffer.concat([len, hb, ...parts])); fs.renameSync(f + '.tmp', f); }
+      catch (e) { try { fs.unlinkSync(f + '.tmp'); } catch (e2) { /* hic yazilamamis */ } throw e; }
       pruneCache(3 * 1024 * 1024 * 1024);
     } catch (e) { log('ℹ Önbellek yazılamadı: ' + e.message); }
   }
@@ -494,8 +496,25 @@
       flagCache.set(key, F);
       for (const k of [...statsCache.keys()]) if (k.startsWith(key + '|')) statsCache.delete(k);
     }
+    // Ses yarida kesildiyse (bozuk dosya, cikan disk) kisa olcum "tamami bu" diye saklanmaz
+    if (r.samples > 0 && r.code !== 0) {
+      cache.delete(key); flagCache.delete(key);
+      throw new Error(`${T('Ses dosyanın sonuna kadar okunamadı')}: ${path.basename(file)} (${fmt(r.samples / SR)}). ${(r.err || '').trim().slice(-200)}`);
+    }
     if (cache.has(key)) saveCache(file, stream, key);
     return cache.get(key) || new Float32Array(0);
+  }
+
+  // Ayni adla yeniden kaydedilen video: eski dosyanin olcumleri ve dokumu kullanilmaz
+  const stampOf = new Map();
+  function freshen(file) {
+    let sig = '';
+    try { const st = fs.statSync(file); sig = st.size + '|' + Math.round(st.mtimeMs); } catch (e) { return; }
+    const old = stampOf.get(file);
+    stampOf.set(file, sig);
+    if (!old || old === sig) return;
+    probeCache.delete(file);
+    for (const m of [cache, flagCache, transcripts, statsCache, localCache, protCache, floorCache]) for (const k of [...m.keys()]) if (k.startsWith(file + '#')) m.delete(k);
   }
 
   function getFillStats(key, thr) {
@@ -569,7 +588,8 @@
         };
         const whispers = D.quietSpeech(db, norm(cmS));
         const r = S.applyProtect(norm(cmS), norm(prot.all.concat(whispers)), peak, minPeak, Math.max(0.12, p.minSilence - 2 * p.pad));
-        cmS = r.cuts;
+        // fisilti kendi cevresindeki tabana gore bulundu: butun dosyanin tepe sinavina sokulmaz, dogrudan korunur
+        cmS = sub(norm(r.cuts), norm(whispers.concat(prot.quiet))).filter(([s, e]) => e - s >= 0.12);
         rescued += r.rescued;
       }
       const ctS = norm(cmS).map(([s, e]) => [c.start + (s - c.inPoint), c.start + (e - c.inPoint)]);
@@ -791,11 +811,12 @@
     const stream = Math.max(1, Math.round(num('astream', 1, 1)));
     const useAuto = stream === 1 && autoStreams.size > 0;
     // ayni klibin video+ses parcalari tek sayilsin
-    const seen = new Set(), clips = [];
+    const seen = new Set(), clips = [], stamped = new Set();
     for (const c of all) {
       const k = [c.media, c.start.toFixed(4), c.end.toFixed(4), c.inPoint.toFixed(4)].join('|');
       if (seen.has(k)) continue;
       seen.add(k);
+      if (!stamped.has(c.media)) { stamped.add(c.media); freshen(c.media); }
       c.stream = (useAuto && autoStreams.get(c.media)) || stream;
       c.key = c.media + '#' + c.stream;
       clips.push(c);
@@ -906,6 +927,14 @@
   };
 
   // ---------- kesme (dayanikli: yeniden dene / atla / devam et) ----------
+  // Premiere'in bolemedigi track yuzunden yapilmayan kesimler (senkron bozulmasin): atlananlara yazilir
+  function dropSkipped(job, chunk, list) {
+    for (const i of String(list || '').split(',').filter(Boolean)) {
+      const c = chunk[+i];
+      if (!c) continue;
+      job.dropped.push(c); job.doneCount--; job.savedDone -= c[1] - c[0];
+    }
+  }
   async function runCutJob(job) {
     let chunkSize = job.chunkSize || 8, fails = 0;
     const total = job.allCuts.length, startDone = job.doneCount, t0 = Date.now();
@@ -917,20 +946,27 @@
       let r;
       try {
         r = String(await evalJSXTimeout('applyChunk(' + JSON.stringify({ seqId: job.seqId, fps: job.fps, cuts: chunk, ripple: job.ripple }) + ')', 300000));
-      } catch (e) { r = 'ERR|' + e.message; }
+      } catch (e) {
+        // Premiere cevap vermedi: kac kesimin yapildigi bilinmiyor, ayni zamanlarla yeniden denemek konusma silebilir
+        job.fatal = true;
+        job.fatalMsg = T('Premiere cevap vermedi, kesim yarıda durduruldu. Ctrl+Z ile geri al ya da yedek sequence\'i aç, sonra yeniden analiz et.');
+        log('⚠ ' + e.message + ' ' + job.fatalMsg);
+        break;
+      }
       const parts = r.split('|');
       if (parts[0] === 'OK') {
         job.remaining.length -= n;
         job.doneCount += n;
         job.savedDone += chunk.reduce((a, [s, e]) => a + (e - s), 0);
+        dropSkipped(job, chunk, parts[6]);
         job.locked = Math.max(job.locked, parseInt(parts[2] || '0', 10) || 0);
         // Premiere "tamam" dedi ama hic klip silinmediyse kesim yerine dusmemis demektir (zaman kaymasi?)
-        if ((parseInt(parts[1], 10) || 0) === 0) job.noop = (job.noop || 0) + n;
+        if ((parseInt(parts[1], 10) || 0) === 0 && !parts[6]) job.noop = (job.noop || 0) + n;
         job.razorFail = (job.razorFail || 0) + (parseInt(parts[3] || '0', 10) || 0);
         // 60 fps ustu: razor'un hangi kare tabaniyla dogru yere dustugu, yanlis yere dusen kesimler, son razor hatasi
         if (parts[4] && +parts[4] > 0) job.razorBase = +parts[4];
         job.razorMiss = (job.razorMiss || 0) + (parseInt(parts[5] || '0', 10) || 0);
-        if (parts[6]) job.razorErr = parts.slice(6).join('|');
+        if (parts[7]) job.razorErr = parts.slice(7).join('|');
         fails = 0;
         job.consecBad = [];
         const dt = Date.now() - ts;
@@ -947,9 +983,17 @@
       } else {
         const msg = parts[1] || r;
         if (/sequence (degisti|değişti|changed)/i.test(msg)) { log('⚠ ' + msg); job.fatal = true; break; }
+        // hatadan once biten kesimler listeden duser: saglari kaydi, bir daha uygulanirsa konusma silinir
+        const did = Math.min(n, parseInt(parts[2], 10) || 0);
+        if (did) {
+          job.remaining.length -= did; job.doneCount += did; fails = 0;
+          job.savedDone += chunk.slice(n - did).reduce((a, [s, e]) => a + (e - s), 0);
+          dropSkipped(job, chunk, parts[3]);
+        }
         fails++;
         log(`⚠ Kesim hatası: ${String(msg).slice(0, 140)}`);
         if (fails <= 2) { log(`  Yeniden deneniyor (${fails}/2)...`); await sleep(1500 * fails); continue; }
+        if (did) continue;
         if (n > 1) { log('  Tek tek denenecek.'); chunkSize = 1; job.chunkSize = 1; fails = 0; continue; }
         const bad = chunk[0];
         job.dropped.push(bad);
@@ -987,6 +1031,18 @@
     const list = Object.keys(tx).filter((k) => r.reasons[k] > 0).map((k) => `${tx[k]} (${r.reasons[k]})`);
     if (list.length && Array.isArray(r.names) && r.names.length) log(`ℹ ${T('Hızlı modu engelleyen dosyalar')}: ${r.names.join(', ')}`);
     return { list, lockedClips: r.lockedClips || 0 };
+  }
+  // A1'de olup bu analizde olmayan (secilmemis / deneme araligi disinda) klip var mi
+  async function leavesOut(clips) {
+    const id = (c) => `${c.media}|${(+c.start).toFixed(2)}|${(+c.end).toFixed(2)}`, have = new Set(clips.map(id));
+    try {
+      for (let off = 0, total = 1; off < total; off += PAGE) {
+        const info = JSON.parse(await evalJSXTimeout(`getClipsPage("trk",0,${off},${PAGE})`, 300000));
+        if (info.error || info.clips.some((c) => !have.has(id(c)))) return true;
+        total = info.total;
+      }
+    } catch (e) { return true; }
+    return false;
   }
   // Yedek sequence her calismada degil, sequence basina BIR kez alinir (Project paneli "Copy" ile dolmasin)
   const BK_KEY = 'coliezautocut_backups';
@@ -1417,6 +1473,7 @@
     let forced = null;
     if (wantFast) {
       forced = await complexReasons();
+      if (await leavesOut(job.clips)) forced = { list: forced.list.concat(T('analiz edilmeyen klipler')), lockedClips: forced.lockedClips };
       if (forced && forced.list.length) {
         wantFast = false;
         log(`ℹ ${T('Hızlı mod (yeni sequence) şunları düşürürdü')}: ${forced.list.join(', ')}. ${T('Bu kesim Premiere\'de yerinde yapılıyor.')}`);
@@ -1429,12 +1486,14 @@
       busy = false; $('analyze').disabled = false; $('stop').style.display = 'none'; resume = null; setStage(2); setButtons();
       return;
     }
+    censorState = null; renderCensorList();   // kesimden onceki kufur listesinin zamanlari artik yanlis
     modalOpen(job, wantFast);
     let finished = false, outcome = { type: 'fail', msg: 'İşlem tamamlanamadı.' };
     try {
       mStepTo('Hazırlık');
       const endBefore = parseFloat(await evalJSX('getSeqEnd()'));
       if (job.expectedEnd >= 0 && endBefore >= 0 && Math.abs(endBefore - job.expectedEnd) > 0.001) {
+        if (!job.fresh) resume = job;   // yanlis sequence acikti: dogrusu acilinca kaldigi yerden surer
         log('⚠ Timeline analizden / önceki işlemden sonra değişmiş. Tekrar analiz et.');
         outcome = { type: 'fail', msg: 'Timeline analizden / önceki işlemden sonra değişmiş. Panelde tekrar "Analiz et".' };
         return;
@@ -1511,7 +1570,7 @@
         outcome = { type: 'paused', remaining: job.remaining.length };
         return;
       }
-      if (job.fatal) { outcome = { type: 'fail', msg: 'Aktif sequence değişti, işlem durduruldu. Doğru sequence\'i açıp tekrar analiz et.' }; return; }
+      if (job.fatal) { outcome = { type: 'fail', msg: job.fatalMsg || 'Aktif sequence değişti, işlem durduruldu. Doğru sequence\'i açıp tekrar analiz et.' }; return; }
 
       finished = true;
       const droppedSet = new Set(job.dropped);
@@ -1562,7 +1621,7 @@
 
   // ---------- konusma tanima (faster-whisper; yedek: whisper.cpp) ----------
   // Medya basina TEK transkript (kelime zamanli). Konusma korumasi, altyazi ve sansur ayni sonucu kullanir.
-  const TR_VER = 3; // 3: fisilti araliklari (quiet)
+  const TR_VER = 4; // 3: fisilti araliklari (quiet)
   const transcripts = new Map(); // anahtar -> {lo, hi, sig, segs, speech} (medya zamani)
   const protCache = new Map();
   let engine = null;
@@ -1746,7 +1805,7 @@
         if (!fs.existsSync(out)) throw new Error(T('faster-whisper çalışmadı: ') + r2.text.slice(-400));
         if (asrCard && (llmNext || aiAhead) && window.ACSTUDIO) window.ACSTUDIO.warm(); // kart bosaldi: yazi modeli kesim surerken acilir
         const res = JSON.parse(fs.readFileSync(out, 'utf8'));
-        return { speech: shiftSpeech(res.speech, g.lo), quiet: shiftSpeech(res.quiet, g.lo), segs: (res.segs || []).map((sg) => shiftSeg(sg, g.lo)), lang: res.lang || '' };
+        return { speech: shiftSpeech(res.speech, g.lo), quiet: shiftSpeech(res.quiet, g.lo), unheard: shiftSpeech(res.unheard, g.lo), quietOk: res.quiet_ok !== false, segs: (res.segs || []).map((sg) => shiftSeg(sg, g.lo)), lang: res.lang || '' };
       }
       // whisper.cpp yedek motor: -ml 1 ile her SRT satiri bir kelime
       show(`${label}: ${T('model yükleniyor')} (${o.model})...`);
@@ -1798,11 +1857,12 @@
     const t0 = Date.now();
     log(`${label}: ${path.basename(g.media)} (${fmt(g.hi - g.lo)}) ${T('yazıya dökülüyor, model')}: ${o.model}...`);
     const r = await transcribeRange(eng, g, o, label);
-    const x = { lo: g.lo, hi: g.hi, sig, segs: r.segs, speech: r.speech, quiet: r.quiet || [], lang: r.lang || '' };
+    const x = { lo: g.lo, hi: g.hi, sig, segs: r.segs, speech: r.speech, quiet: r.quiet || [], unheard: r.unheard || [], lang: r.lang || '' };
+    if (r.quietOk === false) log('⚠ ' + T('Fısıltı dinlemesi yapılamadı (bellek yetmemiş olabilir): çok kısık konuşma varsa kesimleri kontrol et.'));
     transcripts.set(g.key, x);
     protCache.clear();
-    if (cf) {
-      try { fs.writeFileSync(cf, JSON.stringify({ lo: g.lo, hi: g.hi, segs: r.segs, speech: r.speech, quiet: r.quiet || [], lang: r.lang || '' })); }
+    if (cf && r.quietOk !== false) {
+      try { fs.writeFileSync(cf, JSON.stringify({ lo: g.lo, hi: g.hi, segs: r.segs, speech: r.speech, quiet: r.quiet || [], unheard: r.unheard || [], lang: r.lang || '' })); }
       catch (e) { log('ℹ ' + T('Transkript önbelleğe yazılamadı: ') + e.message); }
     }
     const nw = r.segs.reduce((a, sg) => a + (sg.words ? sg.words.length : 0), 0);
@@ -1855,8 +1915,8 @@
     const k = `${key}|${p.protPad}|${p.fill ? 1 : 0}|${tr.sig}`;
     if (!protCache.has(k)) {
       const words = S.speechProtect(S.flattenWords(tr.segs, 0, $('sublang').value, tr.lang), p.protPad, p.fill);
-      const vad = (tr.speech || []).concat(tr.quiet || []).map(([a, b]) => [a - p.protPad / 2, b + p.protPad / 2]);
-      protCache.set(k, { all: norm(words.concat(vad)), words });
+      const vad = (tr.speech || []).concat(tr.unheard || []).map(([a, b]) => [a - p.protPad / 2, b + p.protPad / 2]);
+      protCache.set(k, { all: norm(words.concat(vad)), words, quiet: (tr.quiet || []).map(([a, b]) => [a - p.protPad / 2, b + p.protPad / 2]) });
     }
     return protCache.get(k);
   }
@@ -2210,7 +2270,7 @@
   async function censorFlow(seqId, fps, clips, tracks, tw) {
     const items = await findCurses(tw, T('Sansür'));
     const media = [...new Set(clips.map((c) => c.media))];
-    censorState = { seqId, fps, items, tracks: tracks || [], media, applied: false };
+    censorState = { seqId, fps, items, tracks: tracks || [], media, applied: false, endAt: parseFloat(await evalJSX('getSeqEnd()')) };
     renderCensorList();
     if (!items.length) { log('ℹ Küfür bulunamadı, sansür gerekmedi.'); return true; }
     log(`${items.length} küfür bulundu: ${items.slice(0, 12).map((w) => `${fmtT(w.s)} ${S.maskWord(w.text)}`).join(', ')}${items.length > 12 ? ' …' : ''}`);
@@ -2463,7 +2523,7 @@
   $('censfind').onclick = () => sourceJob(async (f) => {
     const tw = await timelineWords(f.clips, [], true, T('Sansür'), false);
     const items = await findCurses(tw, T('Sansür'));
-    censorState = { seqId: f.info.seqId, fps: f.info.fps, items, tracks: f.tracks, media: [...new Set(f.clips.map((c) => c.media))], applied: false };
+    censorState = { seqId: f.info.seqId, fps: f.info.fps, items, tracks: f.tracks, media: [...new Set(f.clips.map((c) => c.media))], applied: false, endAt: parseFloat(await evalJSX('getSeqEnd()')) };
     log(items.length ? `${items.length} küfür bulundu. Listeyi kontrol et, sonra "Seçilenleri sansürle".` : 'Küfür bulunamadı.');
     return items.length ? `${items.length} ${T('küfür bulundu')}` : T('Küfür bulunamadı.');
   }, 'censstat', null, T('Küfürler aranıyor'));
@@ -2472,6 +2532,8 @@
     busy = true; cancel = false; busyTitle = T('Sansür uygulanıyor'); setButtons(); $('stop').style.display = 'block';
     const js = jobStatus('censstat');
     try {
+      const endNow = parseFloat(await evalJSX('getSeqEnd()'));
+      if (Math.abs(endNow - censorState.endAt) > 0.02) { censorState = null; throw new Error(T('Timeline küfürler bulunduktan sonra değişmiş: yanlış yer susmasın diye "Küfürleri bul"a yeniden bas.')); }
       const ok = await applyCensor(censorState);
       js.end(ok, ok ? T('Sansür uygulandı.') : T('Sansür tamamlanamadı, Kayıt sekmesine bak.'));
     } catch (e) { log('⚠ ' + e.message); js.end(false, e.message); }
@@ -2998,7 +3060,7 @@
     generateSubtitles, styledSubtitles, relisten, scoreTexts, transcriptModel, detectedLang, D, S, WIN,
     VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, videoFound, rootDir, runPs, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
-    aiSoon: (on) => { aiAhead = !!on; if (window.ACSTUDIO && window.ACSTUDIO.hold) window.ACSTUDIO.hold(aiAhead); }, isBusy: () => busy, isCancelled: () => cancel, preflight, setAutoStreams, backupOnce, procs, killAll
+    aiSoon: (on) => { aiAhead = !!on; if (window.ACSTUDIO && window.ACSTUDIO.hold) window.ACSTUDIO.hold(aiAhead); }, isBusy: () => busy, isCancelled: () => cancel, resetCancel: () => { cancel = false; }, baseVideoName, preflight, setAutoStreams, backupOnce, procs, killAll
   };
 
   loadSettings();

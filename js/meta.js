@@ -81,7 +81,7 @@
   // Kanal basliklari: internet yoksa kayitli liste kalir, is durmaz. Donus { have, note }: note bos degilse kullaniciya gosterilir
   async function refreshTitles(st) {
     const ch = window.ACSTUDIOCORE ? window.ACSTUDIOCORE.normalizeChannel(($('v_channel') && $('v_channel').value) || '') : '';
-    if (!ch) return { have: fs.existsSync(TITLES), note: '' };
+    if (!ch) return { have: false, note: '' };   // kanal bagli degil: eski kanalin basliklari ornek alinmaz
     fs.mkdirSync(CHANNEL_DIR, { recursive: true });
     let fresh = false;
     try {

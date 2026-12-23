@@ -16,7 +16,8 @@ PAD_SEC = 0.2
 GAP_SEC = 0.6
 TARGET_RMS = 0.08
 MAX_GAIN = 100.0
-MAX_TOTAL_SEC = 420      # en fazla bu kadar ses yeniden dinlenir; fazlaysa once en kisik parcalar
+MAX_TOTAL_SEC = 420      # en az bu kadar, uzun kayitta sesin MAX_SHARE'i kadar yeniden dinlenir; once en kisik parcalar
+MAX_SHARE = 0.12
 MIN_PROB = 0.2
 
 
@@ -90,13 +91,16 @@ def pick(where, words):
 
 
 def find(audio, known, transcribe):
-    """transcribe(ses) -> [(s, e, olasilik)]. Donus: korunacak kisik konusma araliklari."""
-    found, total = [], 0.0
+    """transcribe(ses) -> [(s, e, olasilik)]. Donus: (kisik konusma araliklari, sira gelmeyip dinlenemeyenler)."""
+    found, rest, total = [], [], 0.0
+    limit = max(MAX_TOTAL_SEC, MAX_SHARE * len(audio) / SR)
     for s, e, _ in sorted(candidates(audio, known), key=lambda c: c[2]):
-        if total + e - s <= MAX_TOTAL_SEC:
+        if total + e - s <= limit:
             found.append((s, e))
             total += e - s
+        else:
+            rest.append([round(s, 3), round(e, 3)])
     if not found:
-        return []
+        return [], sorted(rest)
     joined, where = join(audio, sorted(found))
-    return pick(where, transcribe(joined))
+    return pick(where, transcribe(joined)), sorted(rest)

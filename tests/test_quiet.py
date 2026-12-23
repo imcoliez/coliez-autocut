@@ -32,18 +32,28 @@ def test_heard_word_protects_the_original_time_and_is_made_loud():
     def hear(x):
         seen.append(float(np.sqrt((x ** 2).mean())))
         return [(0.4, 1.2, 0.9)]
-    r = q.find(scene(), [(24.9, 27.1)], hear)
+    r, _ = q.find(scene(), [(24.9, 27.1)], hear)
     assert len(r) == 1 and abs(r[0][0] - 10) < 0.1 and seen[0] > 0.04
 
 
 def test_nothing_heard_or_unsure_word_protects_nothing():
-    assert q.find(scene(), [(24.9, 27.1)], lambda x: []) == []
-    assert q.find(scene(), [(24.9, 27.1)], lambda x: [(0.4, 1.2, 0.05)]) == []
+    assert q.find(scene(), [(24.9, 27.1)], lambda x: []) == ([], [])
+    assert q.find(scene(), [(24.9, 27.1)], lambda x: [(0.4, 1.2, 0.05)]) == ([], [])
 
 
 def test_silent_and_short_audio_do_not_break():
-    assert q.find(np.zeros(q.SR * 5, np.float32), [], lambda x: 1 / 0) == []
-    assert q.find(np.zeros(10, np.float32), [], lambda x: 1 / 0) == []
+    assert q.find(np.zeros(q.SR * 5, np.float32), [], lambda x: 1 / 0) == ([], [])
+    assert q.find(np.zeros(10, np.float32), [], lambda x: 1 / 0) == ([], [])
+
+
+def test_what_could_not_be_listened_to_is_reported():
+    old = q.MAX_TOTAL_SEC, q.MAX_SHARE
+    q.MAX_TOTAL_SEC, q.MAX_SHARE = 0.1, 0
+    try:
+        heard, rest = q.find(scene(), [(24.9, 27.1)], lambda x: 1 / 0)
+    finally:
+        q.MAX_TOTAL_SEC, q.MAX_SHARE = old
+    assert heard == [] and rest
 
 
 def test_minus():

@@ -123,13 +123,16 @@
   }
 
   // Whisper'in sessizlikte uydurdugu bilinen Turkce/Ingilizce kaliplar (YouTube altyazi artiklari)
-  const HALLUCINATIONS = [
-    /altyaz[ıi]\s*m\.?\s*k\.?/i, /izledi[ğg]iniz\s+i[çc]in\s+te[şs]ekk[üu]r/i, /abone\s+olmay[ıi]\s+unutmay[ıi]n/i,
-    /alt\s*yaz[ıi].*(haz[ıi]rla|taraf[ıi]ndan)/i, /thanks?\s+(you\s+)?for\s+watching/i, /subtitles?\s+by/i
-  ];
-  function isHallucination(text) {
+  const HALLUCINATIONS = [/altyaz[ıi]\s*m\.?\s*k\.?/i, /alt\s*yaz[ıi].*(haz[ıi]rla|taraf[ıi]ndan)/i, /subtitles?\s+by/i];
+  // Gercekten de soylenebilen kaliplar: yalnizca model duydugundan emin degilse uydurma sayilir
+  const SAYABLE = [/izledi[ğg]iniz\s+i[çc]in\s+te[şs]ekk[üu]r/i, /abone\s+olmay[ıi]\s+unutmay[ıi]n/i, /thanks?\s+(you\s+)?for\s+watching/i];
+  const SURE = 0.6;
+  function isHallucination(text, words) {
     const t = trLower(text || ''); // "İ" /i ile "i" sayilmiyor, once kucult
-    return HALLUCINATIONS.some((re) => re.test(t));
+    if (HALLUCINATIONS.some((re) => re.test(t))) return true;
+    if (!SAYABLE.some((re) => re.test(t))) return false;
+    const ps = (words || []).map((w) => w.p).filter((p) => Number.isFinite(p));
+    return !ps.length || ps.reduce((a, p) => a + p, 0) / ps.length < SURE;
   }
 
   // Whisper segmentlerini duz kelime listesine cevirir (medya zamani). seg: segment numarasi.
@@ -138,7 +141,7 @@
     const out = [];
     const off = offset || 0;
     segs.forEach((g, gi) => {
-      if (isHallucination(g.t || g.text)) return;
+      if (isHallucination(g.t || g.text, g.words)) return;
       const ws = g.words && g.words.length ? g.words : [{ s: g.s, e: g.e, w: g.t || g.text || '', p: 1 }];
       let prev = null;
       for (const w of ws) {

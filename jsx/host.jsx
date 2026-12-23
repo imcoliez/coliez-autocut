@@ -314,7 +314,9 @@ function collectRange(tracks, a, b, tol, hits) {
 }
 
 // plan: {seqId, fps, cuts:[[a,b],...]} - cuts artan sirada, hepsi tek parca islenir
+// ERR|mesaj|biten: sondan kac kesim tamamlandi (onlarin sagi kaymistir, ayni zamanlarla bir daha denenmez)
 function applyChunk(plan) {
+  var done = 0;
   try {
     app.enableQE();
     var seq = app.project.activeSequence;
@@ -332,20 +334,20 @@ function applyChunk(plan) {
 
     // 1) kesim noktalarinda, sadece o noktada klip olan track'lerde razor; razor'un gercekten bolup bolmedigi
     // kontrol edilir (eskiden hata yutuluyor, hicbir sey kesilmeden "tamam" donuyordu)
-    var used;
+    var used, unsplit = {}, skippedCuts = [], split;
     for (i = 0; i < cuts.length; i++) {
       for (p = 0; p < 2; p++) {
         var pt = cuts[i][p];
         for (t = 0; t < vt.numTracks; t++) {
           if (!isLocked(vt[t]) && needsRazor(vt[t], pt, eps)) {
             used = razorAt(qs.getVideoTrackAt(t), vt[t], pt, fps, rc);
-            if (!used) rzFail++; else if (used !== fps) offBase = true;
+            if (!used) { rzFail++; unsplit[i] = 1; } else if (used !== fps) offBase = true;
           }
         }
         for (t = 0; t < at.numTracks; t++) {
           if (!isLocked(at[t]) && needsRazor(at[t], pt, eps)) {
             used = razorAt(qs.getAudioTrackAt(t), at[t], pt, fps, rc);
-            if (!used) rzFail++; else if (used !== fps) offBase = true;
+            if (!used) { rzFail++; unsplit[i] = 1; } else if (used !== fps) offBase = true;
           }
         }
       }
@@ -355,6 +357,15 @@ function applyChunk(plan) {
 
     // 2) sondan basa sessiz parcalari sil; son silinen ripple yapar
     for (i = cuts.length - 1; i >= 0; i--) {
+      // bir track bolunemediyse o kesim yapilmaz: digerleri kayarken o yerinde kalir, ses ve goruntu ayrilirdi
+      if (unsplit[i]) {
+        split = true;
+        for (p = 0; p < 2 && split; p++) {
+          for (t = 0; t < vt.numTracks && split; t++) if (!isLocked(vt[t]) && needsRazor(vt[t], cuts[i][p], tol)) split = false;
+          for (t = 0; t < at.numTracks && split; t++) if (!isLocked(at[t]) && needsRazor(at[t], cuts[i][p], tol)) split = false;
+        }
+        if (!split) { skippedCuts.push(i); done++; continue; }
+      }
       var hits = [];
       collectRange(vt, cuts[i][0], cuts[i][1], tol, hits);
       collectRange(at, cuts[i][0], cuts[i][1], tol, hits);
@@ -362,11 +373,12 @@ function applyChunk(plan) {
         hits[k].remove(ripple && k === hits.length - 1, true);
         removed++;
       }
+      done++;
     }
-    return "OK|" + removed + "|" + locked + "|" + rzFail + "|" + RZ_STAT.base + "|" + RZ_STAT.miss + "|" + String(RZ_STAT.err).replace(/[|\r\n]+/g, " ").slice(0, 200);
+    return "OK|" + removed + "|" + locked + "|" + rzFail + "|" + RZ_STAT.base + "|" + RZ_STAT.miss + "|" + skippedCuts.join(",") + "|" + String(RZ_STAT.err).replace(/[|\r\n]+/g, " ").slice(0, 200);
   } catch (e) {
     try { if (rc) rc.restore(); } catch (e3) {}
-    return "ERR|" + e.toString();
+    return ["ERR", String(e).replace(/[|\r\n]+/g, " "), done, skippedCuts ? skippedCuts.join(",") : ""].join("|");
   }
 }
 
@@ -593,15 +605,19 @@ function muteByKeys(clip, a, b, fade) {
   if (B - A < 0.01) return false;
   var lo = ip, hi = ip + (en - st);
   var mA = ip + (A - st), mB = ip + (B - st);
-  var v0 = 0.17782794; // 0 dB
+  var v0 = 0.17782794, v1; // 0 dB
   if (!p.isTimeVarying()) {
     try { v0 = p.getValue(); } catch (e0) {}
     p.setTimeVarying(true);
     p.addKey(mkTime(lo)); p.setValueAtKey(mkTime(lo), v0, 0);
   } else {
     try { v0 = p.getValueAtTime(mkTime(Math.max(lo, mA - fade))); } catch (e1) {}
+    try { v1 = p.getValueAtTime(mkTime(Math.min(hi, mB + fade))); } catch (e2) {}
+    // aralikta kullanicinin koydugu ses noktalari kalirsa ses orada yeniden yukselir, kufur duyulurdu
+    try { p.removeKeyRange(mkTime(Math.max(lo, mA - fade)), mkTime(Math.min(hi, mB + fade)), false); } catch (e3) {}
   }
-  var keys = [[Math.max(lo, mA - fade), v0], [mA, 0], [mB, 0], [Math.min(hi, mB + fade), v0]], k;
+  if (typeof v1 !== "number") v1 = v0;
+  var keys = [[Math.max(lo, mA - fade), v0], [mA, 0], [mB, 0], [Math.min(hi, mB + fade), v1]], k;
   for (k = 0; k < keys.length; k++) {
     if (k === 0 && keys[0][0] >= mA - 0.001) continue;
     if (k === 3 && keys[3][0] <= mB + 0.001) continue;

@@ -426,7 +426,7 @@ def run_full(audio, model_name, lang, speech):
 
 
 def quiet_speech(model, audio, lang, speech, results):
-    """Fisilti araliklari (kesimden korunur). Bu ek dinleme hata verirse asil dokum bozulmasin: bos liste."""
+    """Fisilti araliklari (kesimden korunur). Bu ek dinleme hata verirse asil dokum bozulmasin: None (panel uyarir, sonucu saklamaz)."""
     def words(x):
         segments, _ = model.transcribe(x, language=lang_arg(lang), beam_size=1, temperature=0.0, word_timestamps=True,
                                        condition_on_previous_text=False)
@@ -436,7 +436,7 @@ def quiet_speech(model, audio, lang, speech, results):
         return quiet.find(audio, known, words)
     except Exception as e:  # noqa: BLE001
         print("QUIET_ERR " + str(e)[-200:], flush=True)
-        return []
+        return None
 
 
 def main_language(langs):
@@ -557,7 +557,9 @@ def main():
         print("V", flush=True)
         if mode == "full":
             # lang: Whisper'in buldugu dil ('tr', 'en'...); dil 'auto' secildiyse panel harf kurallarini buna gore uygular
-            result["segs"], result["lang"], result["quiet"] = run_full(audio, sys.argv[4], sys.argv[5], result["speech"])
+            result["segs"], result["lang"], whispers = run_full(audio, sys.argv[4], sys.argv[5], result["speech"])
+            result["quiet_ok"] = whispers is not None
+            result["quiet"], result["unheard"] = whispers or ([], [])
     with open(sys.argv[3], "w", encoding="utf-8") as fh:
         json.dump(result, fh, ensure_ascii=False)
     print("DONE", flush=True)
