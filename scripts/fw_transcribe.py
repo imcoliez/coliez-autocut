@@ -1,6 +1,6 @@
 # Coliez AutoCut - faster-whisper / Silero VAD yardimcisi.
 #   vad    <wav> <out.json>                          -> {"speech": [[s, e], ...]}
-#   full   <wav> <out.json> <model> <dil>             -> {"speech": [...], "segs": [...], "lang": "tr"}
+#   full   <wav> <out.json> <model> <dil>             -> {"speech": [...], "segs": [...], "lang": "tr", "quiet": [[s, e], ...]}
 #   refine <list.json> <out.json> <model> <dil>       -> {"windows": [{"lo", "words": [...]}, ...], "lang": "tr"}
 # wav: 16 kHz mono PCM. stdout: "P <saniye>" ilerleme satirlari, en sonda "DONE".
 # Not: initial_prompt BILEREK yok. Prompt'a yazilan kelimeler (ozellikle kufurler) Whisper'in
@@ -18,6 +18,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gpu_encoder  # noqa: E402
+import quiet  # noqa: E402
 
 SR = 16000
 CARD = None  # gpu_encoder.ready: ses kodlayici ekran kartinda calisabiliyorsa dosyalari
@@ -412,6 +413,7 @@ def run_full(audio, model_name, lang, speech):
     try:
         with ThreadPoolExecutor(max_workers=parts) as ex:
             results = list(ex.map(one, range(parts)))
+        whispers = quiet_speech(model, audio, lang, speech, results)
     finally:
         if release:
             release()  # kart bellegi siradaki yazi modeline kalsin
@@ -420,7 +422,21 @@ def run_full(audio, model_name, lang, speech):
     for s in segs:
         if s["words"]:
             s["e"] = max(s["e"], s["words"][-1]["e"])
-    return segs, main_language(langs)
+    return segs, main_language(langs), whispers
+
+
+def quiet_speech(model, audio, lang, speech, results):
+    """Fisilti araliklari (kesimden korunur). Bu ek dinleme hata verirse asil dokum bozulmasin: bos liste."""
+    def words(x):
+        segments, _ = model.transcribe(x, language=lang_arg(lang), beam_size=1, temperature=0.0, word_timestamps=True,
+                                       condition_on_previous_text=False)
+        return [(w.start, w.end, w.probability) for seg in segments for w in (seg.words or [])]
+    known = [tuple(x) for x in speech] + [(w["s"], w["e"]) for r in results for seg in r for w in seg["words"]]
+    try:
+        return quiet.find(audio, known, words)
+    except Exception as e:  # noqa: BLE001
+        print("QUIET_ERR " + str(e)[-200:], flush=True)
+        return []
 
 
 def main_language(langs):
@@ -541,7 +557,7 @@ def main():
         print("V", flush=True)
         if mode == "full":
             # lang: Whisper'in buldugu dil ('tr', 'en'...); dil 'auto' secildiyse panel harf kurallarini buna gore uygular
-            result["segs"], result["lang"] = run_full(audio, sys.argv[4], sys.argv[5], result["speech"])
+            result["segs"], result["lang"], result["quiet"] = run_full(audio, sys.argv[4], sys.argv[5], result["speech"])
     with open(sys.argv[3], "w", encoding="utf-8") as fh:
         json.dump(result, fh, ensure_ascii=False)
     print("DONE", flush=True)

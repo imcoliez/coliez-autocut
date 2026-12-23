@@ -68,9 +68,10 @@ def target(total, free, used):
     return max(MARGIN, free - real)
 
 
-def fit_args(exe):
-    """--fit-target ayari. Birden cok kart varsa hangisinin sayaci oldugu bilinemez: varsayilan ayar kalir."""
+def plan(exe):
+    """(--fit-target ayari, modele kalan MiB ya da None). Birden cok kart varsa hangisinin sayaci oldugu bilinemez: varsayilan ayar kalir."""
     dev, used = devices(exe), used_mib()
     if len(dev) != 1 or used is None:
-        return []
-    return ['--fit-target', str(target(dev[0][0], dev[0][1], used))]
+        return [], None
+    keep = target(dev[0][0], dev[0][1], used)
+    return ['--fit-target', str(keep)], max(0, dev[0][1] - keep)

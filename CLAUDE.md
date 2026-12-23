@@ -6,7 +6,7 @@ Kullanıcı Türkçe ve samimi konuşur ("aga"); işlerin baştan sona yapılmas
 ## Yapı
 - `index.html` + `js/main.js` (panel, Node açık) · `js/speech.js` (küfür listeleri, altyazı satırları, ASS) · `js/dsp.js` · `js/i18n.js` (TR/EN; Türkçe metin eklersen EN karşılığını da ekle) · `js/boot.js` (açılış koruması, küçük ve bağımsız kalmalı)
 - `jsx/host.jsx` — ExtendScript (yalnızca ES3!). Panel her açılışta `$.evalFile` ile yeniden yükler.
-- `scripts/fw_transcribe.py` — faster-whisper (vad / full / refine / score)
+- `scripts/fw_transcribe.py` — faster-whisper (vad / full / refine / score); `scripts/quiet.py` fısıltıyı bulur (jumpcut kesmez)
 - Yerel yapay zekâ (llama.cpp + Gemma): `scripts/llm.py` (sunucu), `moments.py` (anlar), `cover_text.py` (kapak yazısı), `sub_check.py` (altyazı denetimi), `video_meta.py` (başlık/açıklama); panel tarafı `js/moments.js`, `js/covertext.js`, `js/subcheck.js`, `js/meta.js`. Ayrıntı: `docs/GELISTIRICI.md`
 - `scripts/common.ps1`, `setup-runtime.ps1` (Python/faster-whisper/model/ffmpeg kurulum+güncelleme), `update-extension.ps1` (eklentinin kendini GitHub'dan güncellemesi / `-Rollback`), `install.ps1` (Kur.bat bunu çalıştırır). PowerShell 5.1 uyumlu ve UTF-8 **BOM'lu** olmalı.
 - Çalışma ortamı: `%LOCALAPPDATA%\ColiezAutoCut\runtime` (python.txt / ffmpeg.txt etkin yollar, *.prev.txt geri dönüş, bad.json sorunlu sürümler, status.json).

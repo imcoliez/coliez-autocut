@@ -46,7 +46,8 @@ Cevap: yalnızca JSON; her düzeltme "numara=doğru yazı" biçiminde, ör. {"d"
 
 
 def progress(**kw):
-    print('PROGRESS ' + json.dumps(kw, ensure_ascii=False), flush=True)
+    sys.stdout.write('PROGRESS ' + json.dumps(kw, ensure_ascii=False) + '\n')   # tek parca: ayni anda yazan isler satiri bolmesin
+    sys.stdout.flush()
 
 
 def bare(w):
@@ -158,8 +159,10 @@ def made_up(text, sure, known):
 
 def check(llm, game, segs, names=(), bad=()):
     who = (' Videoda geçebilecek özel adlar: %s.' % ', '.join(n for n in names if n)) if any(names) else ''
-    out, parts, known = [], chunks(segs), known_words(segs, game, names)
-    for c, ids in enumerate(parts):
+    parts, known = chunks(segs), known_words(segs, game, names)
+
+    def one(c):
+        ids, out = parts[c], []
         progress(asama='altyazi_denetim', sira=c + 1, toplam=len(parts))
         where, rows = {}, []
         for i in ids:
@@ -169,7 +172,7 @@ def check(llm, game, segs, names=(), bad=()):
                 marks[k] = (len(where), n)
             rows.append(line(segs[i]['words'], marks))
         if not where:
-            continue
+            return out
         raw, sure = llm.chat_words(tt.fill(PROMPT, {'GAME': game, 'NAMES': who, 'LINES': '\n'.join(rows)}), 0.0, MAX_TOKENS, SCHEMA, repeat=1.0)
         seen = set()
         for no, new in re.findall(r'"\s*(\d+)\s*=\s*([^"]+?)\s*"', raw or ''):   # yarida kesilen cevapta da tamamlananlar alinir
@@ -183,7 +186,8 @@ def check(llm, game, segs, names=(), bad=()):
             if to and (i, k, to) not in seen and not made_up(to, sure, known):
                 seen.add((i, k, to))
                 out.append({'seg': i, 'k': k, 'n': n, 'to': to, 'fark': diff(words, k, n, to), 'from': ' '.join(str(w['w']).strip() for w in words[k:k + n])})
-    return out
+        return out
+    return [f for r in tt.each(llm, one, range(len(parts))) for f in r]
 
 
 def main():

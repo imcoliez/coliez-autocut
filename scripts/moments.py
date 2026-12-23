@@ -15,7 +15,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from text_tools import fill  # noqa: E402
+from text_tools import each, fill  # noqa: E402
 
 CHUNK_CHARS = 5200
 OVERLAP = 6             # parca sinirindaki olay bolunmesin: son satirlar sonraki parcada da gorunur
@@ -42,7 +42,8 @@ JUDGE_PROMPT = """Aşağıda bir {GAME} videosundan seçilmiş anlar var. Her bi
 
 
 def progress(**kw):
-    print('PROGRESS ' + json.dumps(kw, ensure_ascii=False), flush=True)
+    sys.stdout.write('PROGRESS ' + json.dumps(kw, ensure_ascii=False) + '\n')   # tek parca: ayni anda yazan isler satiri bolmesin
+    sys.stdout.flush()
 
 
 def line_text(i, ln):
@@ -119,8 +120,7 @@ def total(first, judge):
 
 
 def judge_all(llm, game, items, lines):
-    res = []
-    for k in range(0, len(items), JUDGE_BATCH):
+    def one(k):
         part = items[k:k + JUDGE_BATCH]
         text = '\n\n'.join('%d) %s\n%s' % (n, m['olay'], ' / '.join(lines[x]['t'] for x in range(m['ilk'], m['son'] + 1))[:JUDGE_CHARS])
                            for n, m in enumerate(part, 1))
@@ -128,20 +128,24 @@ def judge_all(llm, game, items, lines):
             got = json.loads(llm.chat(fill(JUDGE_PROMPT, {'GAME': game, 'ITEMS': text}), 0.1, 40 * len(part) + 60, judge_schema(len(part)), repeat=1.0))
         except ValueError:
             got = {}
-        res += [dict(m, puan=total(m['puan'], got.get(str(n)))) for n, m in enumerate(part, 1)]
+        return [dict(m, puan=total(m['puan'], got.get(str(n)))) for n, m in enumerate(part, 1)]
+    res = [m for r in each(llm, one, range(0, len(items), JUDGE_BATCH)) for m in r]
     return sorted(res, key=lambda m: -m['puan'])
 
 
 def find(llm, game, lines):
-    parts, items = chunk_ranges(lines), []
-    for n, (a, b) in enumerate(parts, 1):
-        progress(asama='anlar', sira=n, toplam=len(parts))
+    parts = chunk_ranges(lines)
+
+    def one(n):
+        a, b = parts[n]
+        progress(asama='anlar', sira=n + 1, toplam=len(parts))
         text = '\n'.join(line_text(i, lines[i]) for i in range(a, b))
         try:
             got = json.loads(llm.chat(fill(FIND_PROMPT, {'GAME': game, 'N': PER_CHUNK, 'LINES': text}), 0.2, 700, find_schema(a, b), repeat=1.0))
         except ValueError:
-            continue
-        items += tidy(got.get('anlar'), lines, a, b)
+            return []
+        return tidy(got.get('anlar'), lines, a, b)
+    items = [m for r in each(llm, one, range(len(parts))) for m in r]
     progress(asama='anlar_puan')
     return judge_all(llm, game, sorted(merge(items), key=lambda m: m['ilk']), lines)
 

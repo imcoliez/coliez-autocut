@@ -6,7 +6,7 @@
   const HOUR = 3600 * 1000;
   // [ad kalibi, en az bu kadar eski olmali]: sure, o sirada calisan baska bir is ya da kurulum bozulmasin diye
   const TEMP_RULES = [
-    [/^coliez-(r-|l-)?[A-Za-z0-9]{6}$/, 6 * HOUR],
+    [/^coliez-(r-|l-|s-)?[A-Za-z0-9]{6}$/, 6 * HOUR],
     [/^coliez_(dinle|onizleme|sonuc)_\d+\.wav$/, 6 * HOUR],
     [/^cs_oyunsesi_[A-Za-z0-9_]+$/, 6 * HOUR],
     [/^cs_ornek_[A-Za-z0-9_]+\.wav$/, 6 * HOUR],

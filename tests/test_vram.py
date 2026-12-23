@@ -18,10 +18,10 @@ out = 'Available devices:\n  Vulkan0: AMD Radeon RX 7600 (8176 MiB, 7365 MiB fre
 assert vram.DEVICE.findall(out) == [('8176', '7365'), ('8188', '7100')]
 
 vram.used_mib = lambda: 3600
-for dev, want in (([(8176, 7365)], ['--fit-target', '3509']), ([(8176, 7365), (4096, 4000)], []), ([], [])):
+for dev, want in (([(8176, 7365)], (['--fit-target', '3509'], 3856)), ([(8176, 7365), (4096, 4000)], ([], None)), ([], ([], None))):
     vram.devices = lambda exe, d=dev: d
-    assert vram.fit_args('x') == want
+    assert vram.plan('x') == want
 vram.used_mib = lambda: None
 vram.devices = lambda exe: [(8176, 7365)]
-assert vram.fit_args('x') == []
+assert vram.plan('x') == ([], None)
 print('test_vram: OK')

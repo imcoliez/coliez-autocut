@@ -65,3 +65,23 @@ test('buildXmeml: farkli dosyalarin parcalari tek video track\'inde, yalnizca us
   const links = xml.match(/<link><linkclipref>clipitem-\d+<\/linkclipref><mediatype>video<\/mediatype><trackindex>2<\/trackindex><clipindex>1<\/clipindex>/g) || [];
   assert.ok(links.length >= 1);
 });
+
+// taban -75 dB; parcalar: [bas sn, son sn, dB]
+function levels(sec, parts) {
+  const db = new Float32Array(sec * 100).map((_, i) => -75 + (i % 3));
+  for (const [s, e, v] of parts) for (let i = Math.round(s * 100); i < Math.round(e * 100); i++) db[i] = v;
+  return db;
+}
+test('quietSpeech: kesim icindeki uzun kisik ses korunur, tikirti ve kisa nefes korunmaz', () => {
+  const db = levels(60, [[10, 11.5, -58], [20, 20.1, -50], [30, 30.5, -60]]);
+  const r = D.quietSpeech(db, [[5, 40]]);
+  assert.strictEqual(r.length, 1);
+  assert.ok(Math.abs(r[0][0] - 10) < 0.06 && Math.abs(r[0][1] - 11.5) < 0.06);
+});
+test('quietSpeech: kesim disina bakmaz; surekli ses kesimin en cok ceyregini korur', () => {
+  assert.deepStrictEqual(D.quietSpeech(levels(60, [[10, 11.5, -58]]), [[20, 40]]), []);
+  const many = [];
+  for (let t = 5; t < 55; t += 2) many.push([t, t + 1.2, -55]);
+  const cuts = [[5, 55]], kept = D.quietSpeech(levels(60, many), cuts).reduce((a, [s, e]) => a + e - s, 0);
+  assert.ok(kept > 5 && kept <= 12.5 + 1e-6);
+});

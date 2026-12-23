@@ -174,6 +174,21 @@ def test_rank_titles():
     assert vm.rank_titles(tl, g) == [tl[1], tl[3], tl[0], tl[2]], vm.rank_titles(tl, g)
 
 
+def test_garbled_game_name_is_caught():
+    g = 'Mount & Blade: Warband'
+    assert vm.garbled_game('Ok attık! - Mount & Blade: Warblade: Warband #11', g)
+    assert not vm.garbled_game("MOUNT & BLADE: WARBAND'DA ok attık", g)
+    assert not vm.garbled_game("Warband'da ok attık", g)
+    assert not vm.garbled_game("GTA 5'te kaçtık", 'GTA 5')
+
+
+def test_title_case_restores_game_name_and_capitals():
+    f = vm.title_case
+    assert f('mount & blade warband (haydut kampını temizledik!)', 'Mount & Blade Warband') == 'Mount & Blade Warband (Haydut kampını temizledik!)'
+    assert f('istanbul turu', 'GTA 5') == 'İstanbul turu'
+    assert f("Minecraft'ta ev yaptık", 'Minecraft') == "Minecraft'ta ev yaptık"
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

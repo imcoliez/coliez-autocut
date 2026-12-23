@@ -29,6 +29,10 @@ test('host: one server serves several jobs, reopens after a crash', async () => 
   const c = x.ready();
   made[1].out('PORT 6000:cpu\r\n');
   assert.equal(await c, '6000:cpu');
+  made[1].emit('close', 0);
+  const d = x.ready();
+  made[2].out('PORT 6001:dar\n');
+  assert.equal(await d, '6001:dar');
   x.close();
 });
 

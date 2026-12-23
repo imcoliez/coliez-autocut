@@ -504,7 +504,7 @@
   // Bolum numarasi rozeti (#3): kose secilir ya da duzenin bos kosesine gider; logoyla cakisirsa altina / ustune kayar
   const EP_FREE = ['rt', 'lt', 'lb', 'rt', 'rt', 'lt', 'lt'], EP_SIZE = 84, EP_EDGE = 40;
   let autoEp = { name: '', n: 0 }, curVideo = { name: '', media: '' };
-  const epFromName = (s) => { const m = /(?:b[öo]l[üu]m|episode|ep|part|#)[\s._-]*(\d{1,4})(?!\d)/i.exec(String(s || '')); return m ? +m[1] : 0; };
+  const epFromName = (s) => { const m = /(?<!\p{L})(?:b[öo]l[üu]m|episode|ep|part|#)[\s._-]*(\d{1,4})(?!\d)/iu.exec(String(s || '')); return m ? +m[1] : 0; };
   function episodeNo() {
     const own = Math.floor(num('th_epno', 0)) || Math.floor(+($('m_episode') && $('m_episode').value) || 0);
     return own || (autoEp.name && autoEp.name === curVideo.name && autoEp.n) || epFromName(path.basename(curVideo.media || '')) || epFromName(curVideo.name);

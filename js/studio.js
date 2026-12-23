@@ -70,12 +70,26 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   }) : null;
   const hasModel = () => !!(P.mainPy() && P.llama() && P.llm());
   function warm() { if (host && hasModel() && !host.isOpen()) { host.ready(); host.touch(); } }
+  // "Hepsini yap" surerken model adimlar arasinda kapanip yeniden yuklenmesin (her yukleme ~8 sn)
+  let held = false;
+  function hold(on) {
+    if (!host || held === !!on) return;
+    held = !!on;
+    if (held) host.begin(); else host.end();
+  }
+  let noted = false;
+  function tightNote() {
+    if (noted) return;
+    noted = true; // panel acikken bir kez
+    A.log('ℹ ' + T('Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Tarayıcı, oyun ya da BlueStacks gibi programları kapatırsan hızlanır.'));
+  }
   async function withModel(py, args, statId, barId, at) {
     if (!host || !hasModel()) return start(py, args, statId, barId, true);
     host.begin();
     try {
       if (statId) { $(statId).className = 'jobstat'; $(statId).textContent = T('Yazı modeli yükleniyor'); }
       const port = await host.ready();
+      if (/:dar$/.test(port)) tightNote();
       if (at !== stops) throw new Error(T('İptal edildi.'));
       return await start(py, args, statId, barId, true, port);
     } finally { host.end(); }
@@ -192,7 +206,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
 
   // Bagli kanal: kart bilgisi (coliez_channel_info) varsa kayitli adres
   const channelArg = () => (chInfo() ? C.normalizeChannel($('v_channel').value) : '');
-  window.ACSTUDIO = { run, stop, warm, cool: () => { if (host && !proc) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, creator, subSettings, makePanel, channelArg,
+  window.ACSTUDIO = { run, stop, warm, hold, cool: () => { if (host && !proc) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, creator, subSettings, makePanel, channelArg,
     hasChannel: () => !!channelArg(), channelName: () => { const c = chInfo(); return c ? (c.ad || c.kulp || '') : ''; } };
 
   // ---------- Kanalim: ara, sec, bagla (yalnizca herkese acik bilgi) ----------

@@ -154,6 +154,26 @@ def test_wait_has_absolute_cap():
         sw.urllib.request.urlopen, sw.time.sleep, sw.time.monotonic = orig_open, orig_sleep, orig_mono
 
 
+def test_slots_follow_the_free_room_on_the_card():
+    seen = []
+
+    class Proc(_Proc):
+        def __init__(self, cmd, **kw):
+            super().__init__(False)
+            seen.append(cmd)
+    keep = sw.vram.plan, sw.subprocess.Popen, sw.kill_with_parent, sw.Llm._wait
+    sw.subprocess.Popen, sw.kill_with_parent, sw.Llm._wait = Proc, lambda p: None, lambda self, limit: None
+    try:
+        for room, slots in ((None, 3), (6000, 3), (3400, 1)):
+            sw.vram.plan = lambda exe, r=room: ([], r)
+            llm = sw.Llm('gpu.exe', 'm.gguf')
+            cmd = seen[-1]
+            assert cmd[cmd.index('-np') + 1] == str(slots) and llm.slots() == slots
+            assert llm.map(lambda x: x * 2, [1, 2, 3, 4]) == [2, 4, 6, 8]
+    finally:
+        sw.vram.plan, sw.subprocess.Popen, sw.kill_with_parent, sw.Llm._wait = keep
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

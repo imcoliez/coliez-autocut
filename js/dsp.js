@@ -83,6 +83,46 @@
     return cuts;
   }
 
+  // Kesilecek yerlerin icinde SUREN kisik ses (fisilti olabilir): esigin altinda ama ses tabaninin belirgin ustunde.
+  // Model kelimeyi anlayamasa bile kesilmez; suphede kalinan ses kalir. Nefes ve tikirti bundan kisa surer.
+  const QUIET = { above: 5, level: 9, minSec: 0.8, joinSec: 0.2, blockSec: 10, around: 3, maxShare: 0.25 };
+  function localFloor(db, i, bw) {
+    const x = [];
+    for (let j = Math.max(0, i - QUIET.around * bw), n = Math.min(db.length, i + (QUIET.around + 1) * bw); j < n; j += 3) if (db[j] > -99) x.push(db[j]);
+    if (!x.length) return -60;
+    x.sort((a, b) => a - b);
+    return x[Math.floor(x.length * 0.1)];
+  }
+  function quietSpeech(db, cuts) {
+    const bw = Math.round(QUIET.blockSec / WIN), floors = new Map(), found = [];
+    const floorAt = (i) => {
+      const k = Math.floor(i / bw);
+      if (!floors.has(k)) floors.set(k, localFloor(db, k * bw, bw));
+      return floors.get(k);
+    };
+    const smooth = (i) => (dbAt(db, i - 2) + dbAt(db, i - 1) + dbAt(db, i) + dbAt(db, i + 1) + dbAt(db, i + 2)) / 5;
+    const close = (a, b) => {
+      if (b - a < QUIET.minSec / WIN) return;
+      const lv = Array.from(db.slice(a, b)).sort((x, y) => x - y)[Math.floor((b - a) / 2)] - floorAt(a);
+      if (lv >= QUIET.level) found.push({ s: a * WIN, e: b * WIN, lv });
+    };
+    for (const [s, e] of cuts) {
+      let a = -1, last = -1;
+      for (let i = Math.max(0, Math.ceil(s / WIN)), n = Math.min(db.length, Math.floor(e / WIN)); i < n; i++) {
+        if (smooth(i) <= floorAt(i) + QUIET.above) continue;
+        if (a >= 0 && i - last > QUIET.joinSec / WIN) { close(a, last + 1); a = -1; }
+        if (a < 0) a = i;
+        last = i;
+      }
+      if (a >= 0) close(a, last + 1);
+    }
+    // surekli arka plan sesi olan kayitta kesim ise yaramaz hale gelmesin: once en belirgin olanlar korunur
+    let left = QUIET.maxShare * cuts.reduce((t, [s, e]) => t + e - s, 0);
+    const keep = [];
+    for (const f of found.sort((x, y) => y.lv - x.lv)) { if (f.e - f.s <= left) { keep.push([f.s, f.e]); left -= f.e - f.s; } }
+    return norm(keep);
+  }
+
   function dbAt(db, i) { return i >= 0 && i < db.length ? db[i] : -100; }
 
   // ---------- dolgu sesi (eee / ııı) dedektoru ----------
@@ -759,7 +799,7 @@
   }
 
   const api = {
-    WIN, FT, LEVELS, norm, sub, silenceCuts, fillerCuts, featureStats, computeFeatures, finalizeFeatures, fillerCandidates, fillerScore, trainFillerModel, FILLER_PRIOR, breathCuts, makeFeatureStreamer, makeEnergyMeter, otsuThreshold, otsuInfo, localThresholds,
+    WIN, FT, LEVELS, norm, sub, silenceCuts, quietSpeech, fillerCuts, featureStats, computeFeatures, finalizeFeatures, fillerCandidates, fillerScore, trainFillerModel, FILLER_PRIOR, breathCuts, makeFeatureStreamer, makeEnergyMeter, otsuThreshold, otsuInfo, localThresholds,
     parseSrt, buildSrt, postCutPieces, mapSubtitles, tidySubtitles, parseProbe, fileUrl, buildXmeml
   };
   root.ACDSP = api;

@@ -14,6 +14,7 @@ function put(root, rel, text) {
 
 test('only our own temp names match, and only when old enough', () => {
   assert.ok(C.tempMatch('coliez-r-AbC123', 7 * HOUR));
+  assert.ok(C.tempMatch('coliez-s-AbC123', 7 * HOUR)); // yazi-ses uyumu olcumu
   assert.ok(C.tempMatch('ColiezStudioSetup-7036', 25 * HOUR));
   assert.ok(!C.tempMatch('coliez-r-AbC123', HOUR));
   assert.ok(!C.tempMatch('ColiezStudioSetup-7036', 7 * HOUR));

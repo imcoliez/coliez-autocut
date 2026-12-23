@@ -793,10 +793,12 @@
     return lines;
   }
   async function addTeaser(f, o) {
+    const short = () => { log('ℹ ' + T('Video 3 dakikadan kısa, fragman eklenmedi.')); return T('Video kısa, atlandı'); };
+    if ((await seqInfo()).end < TEASER_MIN_VIDEO) return short(); // dinleme ve an secimi bosuna yapilmasin
     const items = await findVr(f, { len: TEASER_PIECE, n: 14, teaser: true });
     if (!items) return false;
     // kisa videoya fragman anlamsiz (videonun kendisini basa koyar); uzunda da videonun ~%8'ini gecmez
-    if (vrState.end < TEASER_MIN_VIDEO) { log('ℹ ' + T('Video 3 dakikadan kısa, fragman eklenmedi.')); return T('Video kısa, atlandı'); }
+    if (vrState.end < TEASER_MIN_VIDEO) return short();
     const target = Math.min((o && o.maxLen) || 30, Math.max(10, (o && o.len) || 20), Math.max(10, vrState.end * ((o && o.maxShare) || 0.08)));
     const lv = vrState.lv, step = 1 / A.WIN, thr = vrState.loudThr;
     const loudAt = (t) => { const i = Math.round(t * step); return i < lv.length && lv[i] >= thr; };

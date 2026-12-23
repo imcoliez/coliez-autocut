@@ -70,6 +70,12 @@ def timeline(segs, window=WINDOW_SEC):
     return ['[%s] %s' % (mmss(a), b) for a, b in out]
 
 
+def each(llm, fn, items):
+    """Birbirinden bagimsiz model isleri: sunucu ayni anda birkac cevap yazabiliyorsa birlikte, yoksa sirayla."""
+    run = getattr(llm, 'map', None)
+    return run(fn, items) if run else [fn(x) for x in items]
+
+
 def chunks(lines, limit=CHUNK_CHARS):
     """Satirlari model baglamina sigacak parcalara boler (satir bolunmez)."""
     out, cur, n = [], [], 0

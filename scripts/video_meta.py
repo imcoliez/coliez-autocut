@@ -181,6 +181,24 @@ def shouts(titles):
     return bool(main) and len(big) * 2 >= len(main)
 
 
+def garbled_game(title, game):
+    """Model uzun oyun adini bozabiliyor ("Mount & Blade: Warblade: Warband"): adin kelimelerinin cogu var ama ad tam gecmiyor."""
+    def words(s):
+        return re.findall(r'\w+', low_tr(s))
+    want, have = words(game), words(title)
+    if len(want) < 3 or ' '.join(want) in ' '.join(have):
+        return False
+    return sum(w in have for w in want) * 3 >= len(want) * 2
+
+
+def title_case(title, game):
+    """Model oyun adini ve basi kucuk harfle yazabiliyor: ad kendi yazimina doner, baslik ve parantez ici buyuk harfle baslar."""
+    if game:
+        title = re.sub(re.escape(game), lambda m: game, title, flags=re.I)
+    first = lambda m: m.group(1) + upper_tr(m.group(2))  # noqa: E731
+    return re.sub(r'(\()([^\W\d_])', first, re.sub(r'^(\W*)([^\W\d_])', first, title))
+
+
 def shout(title, game):
     """Basligi buyut; parantez ici ve oyun adinin ozgun harfleri korunur (Warband -> WARBAND, Minecraft -> MINECRAFT)."""
     parts = re.split(r'(\([^)]*\))', title)
@@ -484,9 +502,10 @@ def build(raw, chosen, a, ep, titles, evidence=''):
         chapters.append({'t': round(c['t'], 1), 'ad': 'Giriş' if i == 0 else nm[:1].upper() + nm[1:]})
     tl = []
     big = shouts(titles)
-    for t in d.get('basliklar', []):
+    raw = d.get('basliklar', [])
+    for t in [t for t in raw if not garbled_game(t, a.game)] or raw:
         t = clean_line(t, TITLE_MAX)
-        t = shout(t, a.game) if big else t
+        t = shout(t, a.game) if big else title_case(t, a.game)
         t = clean_line(apply_episode(clean_line(t, TITLE_MAX), ep), TITLE_MAX)
         if t and t not in tl and t not in titles:
             tl.append(t)

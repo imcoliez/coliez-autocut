@@ -20,7 +20,7 @@ except Exception:
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from text_tools import lower_tr  # noqa: E402
+from text_tools import each, lower_tr  # noqa: E402
 
 LINE_MAX = 16
 WORDS_MAX = 5
@@ -280,7 +280,8 @@ def write(llm, game, items, bad, seed=0):
     pools = {it['id']: [] for it in items}
     for rnd in range(ROUNDS):
         todo = [it for it in items if not any(v >= JUDGE_MIN for v, _ in pools[it['id']])]
-        for i in range(0, len(todo), BATCH):
+
+        def one(i, todo=todo, rnd=rnd):
             part = todo[i:i + BATCH]
             prompt = PROMPT.format(game=game or 'oyun', n=OPTIONS + 1, chars=LINE_MAX * 2 - 4, items=items_block(part))
             raw, sure = llm.chat_words(prompt, TEMP, MAX_TOKENS, write_schema([it['id'] for it in part]), seed=seed + i + rnd * 97, repeat=1.0)
@@ -289,17 +290,19 @@ def write(llm, game, items, bad, seed=0):
             cands = {it['id']: rank(got.get(it['id'], {}).get('opts', []), source_of(it, game), bad, n=OPTIONS + 1)
                      for it in part}
             if not any(cands.values()):
-                continue
+                return
             judge = JUDGE_PROMPT.format(game=game or 'oyun', items=judge_block([it['id'] for it in part], cands, events))
             keys = judge_keys([it['id'] for it in part], cands)
             scores = parse_scores(llm.chat(judge, 0.1, MAX_TOKENS, judge_schema(keys), seed=seed, repeat=1.0), keys)
             for k, opts in cands.items():
-                pools[k] += scored(opts, scores, k)
+                pools[k] += scored(opts, scores, k)   # her an tek parcada: ayni anda yazilmaz
+        each(llm, one, range(0, len(todo), BATCH))
     return unrepeat({k: choose(v) for k, v in pools.items()})
 
 
 def progress(**kw):
-    print('PROGRESS ' + json.dumps(kw, ensure_ascii=False), flush=True)
+    sys.stdout.write('PROGRESS ' + json.dumps(kw, ensure_ascii=False) + '\n')   # tek parca: ayni anda yazan isler satiri bolmesin
+    sys.stdout.flush()
 
 
 def main():

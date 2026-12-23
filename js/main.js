@@ -567,7 +567,8 @@
           for (let i = Math.max(0, Math.floor(a / WIN)), n = Math.min(db.length, Math.ceil(b / WIN)); i < n; i++) if (db[i] > mx) mx = db[i];
           return mx;
         };
-        const r = S.applyProtect(norm(cmS), prot.all, peak, minPeak, Math.max(0.12, p.minSilence - 2 * p.pad));
+        const whispers = D.quietSpeech(db, norm(cmS));
+        const r = S.applyProtect(norm(cmS), norm(prot.all.concat(whispers)), peak, minPeak, Math.max(0.12, p.minSilence - 2 * p.pad));
         cmS = r.cuts;
         rescued += r.rescued;
       }
@@ -854,7 +855,7 @@
     try {
       const f = await fetchClips();
       if (!f) return;
-      const { info, clips, stream } = f;
+      const { info, clips } = f;
       // eski analizlerin belegini bosalt (uzun videolarda bellek)
       const keep = new Set(clips.map((c) => c.key));
       for (const k of [...cache.keys()]) if (!keep.has(k)) cache.delete(k);
@@ -862,20 +863,21 @@
       statsCache.clear(); decided.clear(); localCache.clear(); protCache.clear(); floorCache.clear();
 
       const wantFlags = $('fill').checked || $('breath').checked;
-      const medias = [...new Set(clips.map((c) => c.media))];
+      // her dosya kendi ses akisiyla: "Hepsini yap" konusmanin oldugu akisi dosya basina secebilir
+      const sources = [...new Map(clips.map((c) => [c.key, c])).values()];
       const ok = new Set();
       let idx = 0;
-      for (const m of medias) {
+      for (const { media: m, stream, key } of sources) {
         ++idx;
         const pr = await probeMedia(m);
         if (pr.audio.length > 1 && idx === 1) log(`ℹ Bu dosyada ${pr.audio.length} ses akışı var, ${stream}. akış analiz ediliyor. Mikrofon başka akıştaysa "Ses akışı" ayarını değiştir.`);
         if (pr.duration > 6 * 3600) log(`ℹ Çok uzun medya (${fmt(pr.duration)}). Analiz birkaç dakika sürebilir${wantFlags ? ' (dolgu taraması ek süre ister)' : ''}; Durdur ile iptal edebilirsin.`);
-        const label = `Ses okunuyor (${idx}/${medias.length})`;
-        const arr = await analyzeMedia(m, stream, m + '#' + stream, wantFlags, label);
-        if (arr.length > 0) ok.add(m);
+        const label = `Ses okunuyor (${idx}/${sources.length})`;
+        const arr = await analyzeMedia(m, stream, key, wantFlags, label);
+        if (arr.length > 0) ok.add(key);
         else log(`⚠ Ses yok (akış ${stream}), atlandı: ` + path.basename(m));
       }
-      const usable = clips.filter((c) => ok.has(c.media));
+      const usable = clips.filter((c) => ok.has(c.key));
       if (info.skipped) log(`ℹ ${info.skipped} ${T('öğe atlandı')} (${skipText(info.skip, clips.length - usable.length)}).`);
       if (!usable.length) { const msg = noClipsMsg(info, clips.length); log('⚠ ' + msg); lastOutcome = { type: 'fail', msg }; return; }
       if ($('protect').checked) {
@@ -1559,7 +1561,7 @@
 
   // ---------- konusma tanima (faster-whisper; yedek: whisper.cpp) ----------
   // Medya basina TEK transkript (kelime zamanli). Konusma korumasi, altyazi ve sansur ayni sonucu kullanir.
-  const TR_VER = 2;
+  const TR_VER = 3; // 3: fisilti araliklari (quiet)
   const transcripts = new Map(); // anahtar -> {lo, hi, sig, segs, speech} (medya zamani)
   const protCache = new Map();
   let engine = null;
@@ -1674,7 +1676,7 @@
   // asrCard: ses kodlayici AMD/Intel kartta calisti (scripts/gpu_encoder.py); dokum bitince kart bellegi bosalir
   let asr = null, asrGpu = false, asrCard = false;
   const speechOnCard = () => fs.existsSync(path.join(runtimeDir(), 'speech', 'encoder_turbo_fp16.onnx.ok'));
-  window.addEventListener('beforeunload', () => { if (asr) asr.close(); });
+  window.addEventListener('beforeunload', () => { if (asr) asr.w.close(); });
   const asrWorker = (py, sp) => window.ACWARM.makeWorker({
     StringDecoder, idleMs: window.ACWARM.IDLE_ASR_MS, kill: (p) => { try { p.kill(); } catch (e) { /* zaten bitti */ } },
     track: (p) => { if (window.ACPOWER) window.ACPOWER.track(p); },
@@ -1743,7 +1745,7 @@
         if (!fs.existsSync(out)) throw new Error(T('faster-whisper çalışmadı: ') + r2.text.slice(-400));
         if (asrCard && (llmNext || aiAhead) && window.ACSTUDIO) window.ACSTUDIO.warm(); // kart bosaldi: yazi modeli kesim surerken acilir
         const res = JSON.parse(fs.readFileSync(out, 'utf8'));
-        return { speech: shiftSpeech(res.speech, g.lo), segs: (res.segs || []).map((sg) => shiftSeg(sg, g.lo)), lang: res.lang || '' };
+        return { speech: shiftSpeech(res.speech, g.lo), quiet: shiftSpeech(res.quiet, g.lo), segs: (res.segs || []).map((sg) => shiftSeg(sg, g.lo)), lang: res.lang || '' };
       }
       // whisper.cpp yedek motor: -ml 1 ile her SRT satiri bir kelime
       show(`${label}: ${T('model yükleniyor')} (${o.model})...`);
@@ -1795,11 +1797,11 @@
     const t0 = Date.now();
     log(`${label}: ${path.basename(g.media)} (${fmt(g.hi - g.lo)}) ${T('yazıya dökülüyor, model')}: ${o.model}...`);
     const r = await transcribeRange(eng, g, o, label);
-    const x = { lo: g.lo, hi: g.hi, sig, segs: r.segs, speech: r.speech, lang: r.lang || '' };
+    const x = { lo: g.lo, hi: g.hi, sig, segs: r.segs, speech: r.speech, quiet: r.quiet || [], lang: r.lang || '' };
     transcripts.set(g.key, x);
     protCache.clear();
     if (cf) {
-      try { fs.writeFileSync(cf, JSON.stringify({ lo: g.lo, hi: g.hi, segs: r.segs, speech: r.speech, lang: r.lang || '' })); }
+      try { fs.writeFileSync(cf, JSON.stringify({ lo: g.lo, hi: g.hi, segs: r.segs, speech: r.speech, quiet: r.quiet || [], lang: r.lang || '' })); }
       catch (e) { log('ℹ ' + T('Transkript önbelleğe yazılamadı: ') + e.message); }
     }
     const nw = r.segs.reduce((a, sg) => a + (sg.words ? sg.words.length : 0), 0);
@@ -1820,7 +1822,7 @@
     protCache.clear();
     const cf = $('usecache').checked ? trCacheFile(g.media, g.stream, tr.sig) : null;
     if (cf) {
-      try { fs.writeFileSync(cf, JSON.stringify({ lo: x.lo, hi: x.hi, segs, speech: x.speech, lang: x.lang || '', chk: x.chk })); }
+      try { fs.writeFileSync(cf, JSON.stringify({ lo: x.lo, hi: x.hi, segs, speech: x.speech, quiet: x.quiet || [], lang: x.lang || '', chk: x.chk })); }
       catch (e) { log('ℹ ' + T('Transkript önbelleğe yazılamadı: ') + e.message); }
     }
     return x;
@@ -1852,7 +1854,7 @@
     const k = `${key}|${p.protPad}|${p.fill ? 1 : 0}|${tr.sig}`;
     if (!protCache.has(k)) {
       const words = S.speechProtect(S.flattenWords(tr.segs, 0, $('sublang').value, tr.lang), p.protPad, p.fill);
-      const vad = (tr.speech || []).map(([a, b]) => [a - p.protPad / 2, b + p.protPad / 2]);
+      const vad = (tr.speech || []).concat(tr.quiet || []).map(([a, b]) => [a - p.protPad / 2, b + p.protPad / 2]);
       protCache.set(k, { all: norm(words.concat(vad)), words });
     }
     return protCache.get(k);
@@ -2980,7 +2982,7 @@
     generateSubtitles, styledSubtitles, relisten, scoreTexts, transcriptModel, detectedLang, D, S, WIN,
     VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, rootDir, runPs, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
-    aiSoon: (on) => { aiAhead = !!on; }, isBusy: () => busy, isCancelled: () => cancel, preflight, setAutoStreams, backupOnce, procs, killAll
+    aiSoon: (on) => { aiAhead = !!on; if (window.ACSTUDIO && window.ACSTUDIO.hold) window.ACSTUDIO.hold(aiAhead); }, isBusy: () => busy, isCancelled: () => cancel, preflight, setAutoStreams, backupOnce, procs, killAll
   };
 
   loadSettings();

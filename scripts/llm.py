@@ -3,14 +3,17 @@
 Llm: sunucuyu acar, istek yollar, ekran karti olmazsa islemciye duser. extract_events: dokumden olay listesi.
 Ilerleme: "PROGRESS {json}".
 """
+import http.client
 import json
 import os
 import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 try:
     sys.stdout.reconfigure(encoding='utf-8'); sys.stderr.reconfigure(encoding='utf-8')
@@ -18,10 +21,15 @@ except Exception:  # noqa: BLE001
     pass
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compact_json  # noqa: E402
 import text_tools as st  # noqa: E402
 import vram  # noqa: E402
 
-CTX = 12288
+SLOTS = 3                    # ekran kartinda ayni anda yazilan cevap (olcum: 3 parca 36 -> 24 sn); islemcide faydasi yok
+CTX = 16384                  # butun cevaplarin ortak hafizasi (-kvu)
+CTX_TIGHT = 12288            # kartta yer dar: tek cevap, kucuk hafiza; modelin daha cok katmani kartta kalir
+ROOM_FULL = 5200             # MiB; model + SLOTS cevap bu kadar yere tamamen sigiyor (olcum: 5133)
+GPU_ARGS = ('-kvu', '-ub', '256')   # -ub 256: hesap bellegi yari yariya, hiz ayni
 CTX_CPU = 8192               # CPU'da kucuk baglam: RAM ve hiz icin
 # 8 GB kartta hafiza (KV) sikistirilmazsa modelin bir kismi islemciye tasiyor: RX 7600'de yazma 19 -> 32, okuma 192 -> 787 birim/sn
 KV_Q8 = ('-ctk', 'q8_0', '-ctv', 'q8_0')
@@ -120,10 +128,12 @@ def kill_with_parent(proc):
 
 class Llm:
     """llama-server'i baslatir; ekran kartinda (Vulkan) acilmazsa bir kez CPU ile yeniden dener."""
+    cpu = tight = False
 
     def __init__(self, exe, model, gpu_layers=-1):
         self.proc = None
         self.shared = False
+        self.lock = threading.Lock()
         self.exe, self.model = exe, model
         self.cpu = gpu_layers == 0
         if self._attach():
@@ -149,7 +159,7 @@ class Llm:
                     return False
         except Exception:  # noqa: BLE001 - kapanmis: kendi sunucusunu acar
             return False
-        self.port, self.shared, self.cpu = int(port), True, kind == 'cpu'
+        self.port, self.shared, self.cpu, self.tight = int(port), True, kind == 'cpu', kind == 'dar'
         return True
 
     def _shared_gone(self):
@@ -172,7 +182,8 @@ class Llm:
         """Once sikistirilmis kisa sureli hafiza (KV_Q8) ile; kart/surucu desteklemezse duz ayarla."""
         if self.cpu:
             return self._start(exe, model, gpu_layers)
-        fit = vram.fit_args(exe) if gpu_layers < 0 else []
+        fit, room = vram.plan(exe) if gpu_layers < 0 else ([], None)
+        self.tight = room is not None and room < ROOM_FULL
         try:
             return self._start(exe, model, gpu_layers, KV_Q8 + type(KV_Q8)(fit))
         except Exception:  # noqa: BLE001
@@ -188,8 +199,9 @@ class Llm:
     def _start(self, exe, model, gpu_layers, extra=()):
         self.port = free_port()
         env = dict(os.environ, GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM='1')
-        ctx = CTX_CPU if self.cpu else CTX
-        cmd = [exe, '-m', model, '--port', str(self.port), '--host', '127.0.0.1', '-c', str(ctx), '-np', '1', '--no-webui']
+        ctx = CTX_CPU if self.cpu else CTX_TIGHT if self.tight else CTX
+        cmd = [exe, '-m', model, '--port', str(self.port), '--host', '127.0.0.1', '-c', str(ctx), '--no-webui']
+        cmd += ['-np', str(self.slots())] + ([] if self.cpu else list(GPU_ARGS))
         if gpu_layers >= 0:  # verilmezse llama.cpp ekran kartinin bos bellegine gore katmanlari kendisi sigdirir
             cmd += ['-ngl', str(gpu_layers)]
         cmd += list(extra)
@@ -223,6 +235,14 @@ class Llm:
             waited += step if step < FROZEN_GAP_SEC else 1.0
         raise RuntimeError('Yazi modeli zamaninda acilmadi.')
 
+    def slots(self):
+        return 1 if self.cpu or self.tight else SLOTS
+
+    def map(self, fn, items):
+        """fn'i parcalara ayni anda uygular, sonuclar sirali doner."""
+        with ThreadPoolExecutor(self.slots()) as ex:
+            return list(ex.map(fn, items))
+
     def chat(self, prompt, temp, max_tokens, schema=None, seed=0, repeat=1.05):
         return self._ask(prompt, temp, max_tokens, schema, seed, repeat)['message']['content']
 
@@ -238,26 +258,29 @@ class Llm:
         if logprobs:
             body.update(logprobs=True, top_logprobs=1)
         if schema:
-            body['response_format'] = {'type': 'json_schema', 'json_schema': {'name': 'x', 'schema': schema}}
+            try:
+                body['grammar'] = compact_json.grammar(schema)
+            except (KeyError, ValueError):   # kisa yazim bu semayi bilmiyor: sunucunun kendi yolu
+                body['response_format'] = {'type': 'json_schema', 'json_schema': {'name': 'x', 'schema': schema}}
         data = json.dumps(body).encode('utf-8')
-        fell_back = False
         attempt = 0
         while True:
-            req = urllib.request.Request('http://127.0.0.1:%d/v1/chat/completions' % self.port, data,
+            port = self.port
+            req = urllib.request.Request('http://127.0.0.1:%d/v1/chat/completions' % port, data,
                                          {'Content-Type': 'application/json'})
             try:
                 with urllib.request.urlopen(req, timeout=REQ_TIMEOUT) as r:
                     return json.load(r)['choices'][0]
-            except (TimeoutError, OSError):
-                if self._shared_gone():
-                    continue
-                if self.proc is not None and self.proc.poll() is not None:
-                    # sunucu yazarken oldu (ekran karti bellegi/surucu): bir kez CPU'da yeniden acip ayni istegi dene
-                    if self.cpu or fell_back:
-                        raise
-                    fell_back = True
-                    self._to_cpu()
-                    continue
+            except (OSError, http.client.HTTPException):   # HTTPException: sunucu cevabin ortasinda kapandi
+                with self.lock:   # ayni anda yazan isler sunucuyu bir kez yeniden acar
+                    if self.port != port or self._shared_gone():
+                        continue
+                    if self.proc is not None and self.proc.poll() is not None:
+                        # sunucu yazarken oldu (ekran karti bellegi/surucu): CPU'da yeniden acip ayni istegi dene
+                        if self.cpu:
+                            raise
+                        self._to_cpu()
+                        continue
                 # nazik mod surecleri uzun sure dondurduysa istek zaman asimina dusebilir: yeniden dene
                 attempt += 1
                 if attempt >= REQ_RETRIES:
@@ -292,7 +315,10 @@ def word_confidence(tokens):
 
 
 def progress(**kw):
-    print('PROGRESS ' + json.dumps(kw, ensure_ascii=False), flush=True)
+    sys.stdout.write('PROGRESS ' + json.dumps(kw, ensure_ascii=False) + '\n')   # tek parca: ayni anda yazan isler satiri bolmesin
+    sys.stdout.flush()
+
+
 EVENT_OBJ = re.compile(r'\{[^{}]*?"t"\s*:\s*"([^"]+)"[^{}]*?"olay"\s*:\s*"((?:[^"\\]|\\.)*)"[^{}]*?"tur"\s*:\s*"(\w+)"[^{}]*\}')
 
 
@@ -322,10 +348,13 @@ def extract_events(llm, lines, game, info, creator=''):
     who = (' Videoyu çeken kişi %s.' % name) if name else ''
     events = []
     per = 8
-    for i, part in enumerate(parts):
+
+    def one(i):
         progress(asama='olaylar', sira=i + 1, toplam=len(parts))
-        p = st.fill(EVENT_PROMPT, {'WHO': who, 'GAME': game, 'INFO': info, 'N': per, 'TEXT': '\n'.join(part)})
-        for e in parse_events(llm.chat(p, 0.2, 2600, schema=event_schema(part))):
+        p = st.fill(EVENT_PROMPT, {'WHO': who, 'GAME': game, 'INFO': info, 'N': per, 'TEXT': '\n'.join(parts[i])})
+        return parse_events(llm.chat(p, 0.2, 2600, schema=event_schema(parts[i])))
+    for got in st.each(llm, one, range(len(parts))):
+        for e in got:
             try:
                 events.append({'t': st.parse_mmss(e['t']), 'olay': st.clean(e['olay'], creator), 'tur': e['tur']})
             except (ValueError, KeyError):
@@ -335,11 +364,11 @@ def extract_events(llm, lines, game, info, creator=''):
 
 
 def serve(argv):
-    """llm.py --serve <llama-server> <model>: sunucuyu acar, "PORT n" yazar, stdin kapanana (panel birakana) kadar acik tutar."""
+    """llm.py --serve <llama-server> <model>: sunucuyu acar, "PORT n" (":cpu" islemcide, ":dar" kartta yer az) yazar, stdin kapanana (panel birakana) kadar acik tutar."""
     os.environ.pop('COLIEZ_LLM_PORT', None)
     llm = Llm(argv[0], argv[1])
     try:
-        print('PORT %d%s' % (llm.port, ':cpu' if llm.cpu else ''), flush=True)
+        print('PORT %d%s' % (llm.port, ':cpu' if llm.cpu else ':dar' if llm.tight else ''), flush=True)
         sys.stdin.read()
     finally:
         llm.close()

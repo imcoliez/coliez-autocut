@@ -51,8 +51,10 @@ scripts/
   update-extension.ps1   Eklentinin kendini GitHub'dan güncellemesi (-Rollback ile geri dönüş)
   get-whisper.ps1        whisper.cpp yedek motoru
   fw_transcribe.py       faster-whisper (vad / full / refine / score)
+  quiet.py               Fısıltı ve çok kısık konuşmayı bulur (yükseltip yeniden dinleyerek); jumpcut bu yerleri kesmez
   gpu_encoder.py         Ses kodlayıcıyı ekran kartında çalıştırır (ONNX Runtime + DirectML); olmazsa işlemci
   llm.py                 Yerel yazı modeli sunucusu (ekran kartı olmazsa işlemciye düşer)
+  compact_json.py        Yazı modelinin girintisiz JSON yazmasını sağlayan dilbilgisi (daha az harf, daha hızlı)
   vram.py                Ekran kartında gerçekten boş olan belleği ölçer (modelin sığmayan kısmı işlemciye verilir)
   moments.py             En iyi anlar + kapak yazıları (tek model oturumu)
   sub_check.py           Altyazı denetimi önerileri
@@ -92,6 +94,8 @@ Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de git deposudu
 - Vulkan sürücüsü boş belleği öteki programları saymadan söyler; Premiere belleği doldurunca model taşar ve 3-7 kat yavaşlar. `vram.py` gerçek kullanımı Windows sayaçlarından okuyup `--fit-target` verir. Ölçülemezse ya da birden çok kart varsa llama.cpp'nin kendi ayarı kalır.
 - Konuşma tanımanın ağır kısmı (kodlayıcı) 4 GB+ kartta `gpu_encoder.py` ile çalışır (yalnızca `full` kipi, `large-v3-turbo`). Kart ilk kullanımda ayrı süreçte denenir: sonuç `REFERENCE` ile karşılaştırılır, hız ölçülür; karar `runtime\speech_gpu.json`'a yazılır, sürücü değişince yeniden denenir. Modelin dosyası değişirse `REFERENCE` de yenilenmelidir.
 - Modeller işler arasında kısa süre açık kalır (`js/warm.js`): yazı modeli `llm.py --serve` ile (betikler `COLIEZ_LLM_PORT` üzerinden bağlanır), konuşma modeli `fw_transcribe.py serve` ile. Açılamazsa her iş eskisi gibi kendi sürecinde çalışır. 14 GB'tan az RAM'de kapalıdır.
+- Ekran kartında yazı modeli 3 parçayı aynı anda işler (`Llm.map`, `text_tools.each`); işlemcide sırayla. "Hepsini yap" boyunca model açık tutulur (`ACSTUDIO.hold`).
+- Kesim koruması iki katlıdır: `quiet.py` kelime duyulan fısıltıları, `D.quietSpeech` kesim içinde uzun süren kısık sesi korur. Arka plan gürültüsünden daha kısık fısıltı ayırt edilemez.
 - Yazı modelinin JSON cevabında satır atlamayı yasaklamak (`logit_bias`) yazmayı 2 kat kısaltır ama an seçiminin kalitesini düşürür (denendi): kullanma.
 - `tools\`: yt-dlp (`ytdlp.txt`).
 - `downloads\`, `cache\`: indirme ve geçici veri; `ai_status.json`: AI kurulum durumu.
