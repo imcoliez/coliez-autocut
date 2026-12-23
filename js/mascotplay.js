@@ -48,7 +48,9 @@
   PROPS.dans = PROPS.muzik;
   const EV = root.ACMASCOTEVENTS;   // kedi, modem, kurye... (js/mascotevents.js)
   if (EV) Object.assign(PROPS, EV.PROPS);
-  const props = (skip) => Object.keys(PROPS).filter((k) => !(skip || []).includes(k)).map((k) => `<g class="mk-p p-${k}">${PROPS[k]}</g>`).join('');
+  // Yalnizca o anki halin esyasi cizilir: gizli duran yuzlerce hareket de islemciyi yoruyordu (olcum: bir cekirdegin yarisi)
+  let worn = '';
+  const props = (skip) => Object.keys(PROPS).filter((k) => !(skip || []).includes(k)).map((k) => `<g class="mk-p p-${k}">${k === worn ? PROPS[k] : ''}</g>`).join('');
   const FACES = {   // gozlerin yerine gecen cizimler
     kizgin: '<ellipse cx="25" cy="34" rx="3.4" ry="3.8" fill="#fff"/><ellipse cx="39" cy="34" rx="3.4" ry="3.8" fill="#fff"/><circle cx="26" cy="34.500" r="1.700" fill="#7a1420"/><circle cx="38" cy="34.500" r="1.700" fill="#7a1420"/><path d="M19 26.500l10 4.500M45 26.500l-10 4.500" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
     mutlu: '<path d="M21 35q4-7 8 0M35 35q4-7 8 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
@@ -69,6 +71,13 @@
     [body.querySelector('.mk-eyes'), body.querySelector('path[d^="M27 44"]')].forEach((n) => look.appendChild(n));
     g('mk-face', '', look); g('mk-shut', SHUT + SMOKE, look); look.querySelector('path[d^="M27 44"]').classList.add('mk-mouth'); g('mk-ust', EXTRA + QUILT + props(), s);
     return s;
+  }
+  function dress(name) {
+    worn = PROPS[name] ? name : '';
+    document.querySelectorAll('.mk-p').forEach((x) => {
+      const on = !!worn && x.classList.contains('p-' + worn);
+      if (on !== !!x.firstChild) x.innerHTML = on ? PROPS[worn] : '';   // yalnizca yukaridaki sabit cizimler
+    });
   }
   function mood(s, name) {
     const eyes = s.querySelector('.mk-eyes'), mouth = s.querySelector('path[d^="M27 44"],path.mk-mouth');
@@ -231,5 +240,5 @@
       clearTimeout(rest); rest = setTimeout(() => { logo.classList.remove('bakiyor'); face.removeAttribute('transform'); }, LOGO_REST);
     });
   }, { passive: true });
-  root.ACMASCOT = { props, cheer, say, pick, poked, face, make(px) { const s = live(px); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Chat Coliez'); attach(s, px); return s; } };
+  root.ACMASCOT = { props, dress, cheer, say, pick, poked, face, make(px) { const s = live(px); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Chat Coliez'); attach(s, px); return s; } };
 })(typeof window !== 'undefined' ? window : globalThis);

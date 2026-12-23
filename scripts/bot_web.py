@@ -75,11 +75,25 @@ def wiki(q, lang='tr', n=2):
     found = [x['title'] for x in (get_json(base + 'list=search&srlimit=%d&srsearch=%s' % (n, Q(q))).get('query') or {}).get('search') or []]
 
     def one(title):
-        pages = (get_json(base + 'prop=extracts&explaintext=1&exchars=%d&redirects=1&titles=%s' % (TEXT_MAX, Q(title))).get('query') or {}).get('pages') or {}
-        text = tidy(next(iter(pages.values()), {}).get('extract'))
+        pages = (get_json(base + 'prop=extracts&explaintext=1&exintro=1&redirects=1&titles=%s' % Q(title)).get('query') or {}).get('pages') or {}
+        text = essence(tidy(next(iter(pages.values()), {}).get('extract'), 20000), TEXT_MAX)
         return {'ad': 'Vikipedi: ' + title, 'url': 'https://%s.wikipedia.org/wiki/%s' % (lang, Q(title.replace(' ', '_'))), 'metin': text} if text else None
     with ThreadPoolExecutor(max(1, len(found))) as ex:
         return [x for x in ex.map(one, found) if x]
+
+
+WHEN = re.compile(r"\b(released?|launch(ed)?|scheduled|delayed|çıkış\w*|çıktı|çıkacak|yayımlan\w*|piyasaya|ertelen\w*|duyurul\w*)\b.*\b(19|20)\d\d\b|\b(19|20)\d\d\b.*\b(released?|launch(ed)?|scheduled|çıkış\w*|çıktı|çıkacak|yayımlan\w*|piyasaya|ertelen\w*)\b", re.I)
+
+
+def essence(text, most):
+    """Uzun girisin en gerekli cumleleri: ilk ikisi, tarihli cikis / erteleme cumleleri, sonra yer kaldikca otekiler; sira bozulmaz"""
+    parts = re.split(r'(?<=[.!?])\s+', text)
+    keep, room = set(), most
+    for i in sorted(range(len(parts)), key=lambda i: (0 if i < 2 else 1 if WHEN.search(parts[i]) else 2, i)):
+        if len(parts[i]) < room:
+            keep.add(i)
+            room -= len(parts[i]) + 1
+    return ' '.join(parts[i] for i in sorted(keep)) or text[:most]
 
 
 def quiet(fn, *a):

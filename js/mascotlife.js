@@ -65,7 +65,7 @@
   }, OFFERS = [
     ['Bu videoya başlık düşündün mü? Bana sor!', 'Bu videoya başlık öner'], ['Kapak yapalım mı? Tıkla, hazırlayayım.', '10 kapak yap'], ['Buradan güzel Shorts çıkar bence, bakalım mı?', '5 Shorts çıkar'],
     ['Kanalına bir göz atayım mı?', 'Kanalıma bakıp fikir ver'], ['Yeni video fikri lazımsa bana tıkla!', 'Yeni video fikri araştır'],
-  ], TALK_EVERY = 8000, TIRED_MS = 90000, NEARLY = 0.8, STIR_MS = 2500, FIRST_CHAT = 6000, CHAT_MIN = 4000, CHAT_MORE = 4000, OFFER_ODDS = 0.15, BIG_ODDS = 0.65, HOUR_ODDS = 0.12, TAB_ODDS = 0.25, QUIET_KEY = 'coliez_figur_sus', CALLS_KEY = 'coliez_figur_aramalar', EVENTS_KEY = 'coliez_figur_olaylar', MUTE_MS = 2500, STEP_MS = 3600, AWAY_MS = 900000, TABS = 5, TABS_MS = 6000, TABS_REST = 60000;
+  ], TALK_EVERY = 8000, TIRED_MS = 90000, NEARLY = 0.8, STIR_MS = 2500, FIRST_CHAT = 6000, CHAT_MIN = 4000, CHAT_MORE = 4000, OFFER_ODDS = 0.15, HOUR_ODDS = 0.12, TAB_ODDS = 0.25, QUIET_KEY = 'coliez_figur_sus', CALLS_KEY = 'coliez_figur_aramalar', EVENTS_KEY = 'coliez_figur_olaylar', MUTE_MS = 2500, STEP_MS = 3600, AWAY_MS = 900000, TABS = 5, TABS_MS = 6000, TABS_REST = 60000;
   // Telefon gorusmeleri: yalnizca onun soyledikleri duyulur, aradaki bosluklarda karsi taraf konusur
   const CALLS = [
     ['Alo, bilgisayarcı mı? Kasa inliyor.', 'Ne sesi mi? Kalkışa geçen uçak sesi!', 'Toz mu almışım? Ömrümde bir kere!', 'İçinden tüy mü çıkar? Kedinindir o!', 'Ne demek yenisini al? Kurgu yarın bitecek!', 'Tamam, bağırmıyorum. Sesim böyle benim!'],
@@ -118,8 +118,8 @@
     ['Alo, sigortacı mı? Çayımı sigortalatacağım.', 'Risk mi? Biri beni sürekli fırlatıyor.', 'Geçen hafta üç bardak döküldü.', 'Kaşık kasko dışında mı? Olmaz öyle!', 'Peki, demliği de ekleyin, anlaştık.'],
   ], ACT_EVERY = 5000, CHATTY = ['oyun', 'doner', 'muzik', 'dans'];
   Object.keys(EV.SAY).forEach((k) => { SAY[k] = (SAY[k] || []).concat(EV.SAY[k]); });
-  let call = null;   // suren gorusme: {lines, big, next (siradaki sozun ani)}
-  let run = null;    // suren hikaye: {queue: siradaki haller, act: olayin kalan adimlari, step, big, next}. Bitmeden baska hale gecilmez
+  let call = null;   // suren gorusme: {lines, next (siradaki sozun ani)}
+  let run = null;    // suren hikaye: {queue: siradaki haller, act: olayin kalan adimlari, step, next}. Bitmeden baska hale gecilmez
   const now = () => root.performance.now();
   const recentOf = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const remember = (key, list) => { try { localStorage.setItem(key, JSON.stringify(list)); } catch (e) { /* yer yok: yalnizca tekrar edebilir */ } };
@@ -128,7 +128,7 @@
     const past = recentOf(CALLS_KEY), i = first ? CALLS.findIndex((x) => x[0] === first) : -1;
     const c = i < 0 ? nextCall(past, CALLS.length, Math.random()) : { i, recent: past.filter((x) => x !== i).concat(i) };
     remember(CALLS_KEY, c.recent);
-    call = { lines: CALLS[c.i].slice(), big: Math.random() < BIG_ODDS, next: 0 };
+    call = { lines: CALLS[c.i].slice(), next: 0 };
     speak();
   }
   // Siradaki sozu soyler. Donus: gorusme bitti mi (son sozun balonu da kapandiktan sonra)
@@ -136,7 +136,7 @@
     if (now() < call.next) return false;
     const line = call.lines.shift();
     if (line === undefined) { call = null; return true; }
-    call.next = now() + wait(talk('', line, null, call.big) || MUTE_MS, line);
+    call.next = now() + wait(talk('', line) || MUTE_MS, line);
     return false;
   }
   const STEPS = ['adim_1', 'adim_2', 'adim_3'];
@@ -145,10 +145,10 @@
     document.body.classList.remove(...STEPS); document.body.classList.add(STEPS[run.step++]);
     root.ACMASCOT.face(a.face);
     const line = root.ACMASCOT.pick(a.say);
-    run.next = now() + Math.max(STEP_MS, wait(talk('', line, null, run.big), line));
+    run.next = now() + Math.max(STEP_MS, wait(talk('', line), line));
   }
   // Hikayeyi baslatir: queue'daki haller sirayla oynar ('telefon:<ilk soz>', olay adi ya da olagan hal)
-  function begin(queue) { run = { queue: queue.slice(), act: [], step: 0, big: Math.random() < BIG_ODDS, next: 0 }; advance(); }
+  function begin(queue) { run = { queue: queue.slice(), act: [], step: 0, next: 0 }; advance(); }
   function advance() {
     const item = run.queue.shift(), name = item.split(':')[0];
     run.step = 0; run.act = EV.EVENTS[name] ? EV.EVENTS[name].slice() : [];
@@ -205,10 +205,10 @@
     const line = root.ACMASCOT.pick(OFFERS.map((x) => x[0])), want = OFFERS.find((x) => x[0] === line)[1];
     talk('', line, () => { const box = document.getElementById('bot_text'); root.ACBOT.show(true); box.value = root.ACF.T(want); box.dispatchEvent(new Event('input')); box.focus(); });
   }
-  // Laf bazen sohbetteki buyuk figurden, bazen ustteki logodan gelir (sohbet kapaliysa hep logodan)
-  // Donus: balonun ekranda kalacagi sure (ms; sessizse 0). fromBig: verilirse lafin nereden gelecegi secilmis demektir
-  function talk(kind, line, go, fromBig) {
-    const M = root.ACMASCOT, shown = Array.from(document.querySelectorAll('svg.mk.play')).filter((x) => x.getBoundingClientRect().width > 40)[0], open = document.getElementById('bot').style.display !== 'none', big = kind === 'woke' || (fromBig === undefined ? Math.random() < BIG_ODDS : fromBig) ? shown : null, s = big || document.querySelector(open ? '.bothead svg.mk' : 'h1 .logo');   // sohbet logoyu orter: laf onun basligindaki figurden gelir
+  // Ekranda buyuk figur varsa hep o konusur, yoksa ustteki kucuk figur
+  // Donus: balonun ekranda kalacagi sure (ms; sessizse 0).
+  function talk(kind, line, go) {
+    const M = root.ACMASCOT, big = Array.from(document.querySelectorAll('svg.mk.play')).filter((x) => { const r = x.getBoundingClientRect(); return r.width > 40 && r.bottom > 0 && r.top < root.innerHeight && x.style.visibility !== 'hidden'; })[0] || null, open = document.getElementById('bot').style.display !== 'none', s = big || document.querySelector(open ? '.bothead svg.mk' : 'h1 .logo');   // sohbet logoyu orter: laf onun basligindaki figurden gelir
     if (!M || !s || quiet()) return 0;
     spoke = now();
     return kind === 'woke' && big ? M.cheer(big, line || M.pick(SAY.woke)) : M.say(s, line || M.pick(SAY[kind]), go);
@@ -220,7 +220,7 @@
     const cls = (m) => (m === 'keyif' ? ['molada', 'keyifte'] : !m ? [] : ['molada', 'gerinme', 'uykuda'].includes(m) ? [m] : ['hal', 'hal_' + m].concat(EV.EVENTS[m] ? 'olay' : []));
     if (EV.EVENTS[was]) { document.body.classList.remove(...STEPS); root.ACMASCOT.face(''); }
     document.body.classList.remove(...cls(was)); document.body.classList.add(...cls(next));
-    was = next;
+    was = next; root.ACMASCOT.dress(next);
     if (next === 'telefon' && root.ACMASCOT) dial(first); else if (cut) talk('kapat'); else if (left) talk('birak'); else if (next && !EV.EVENTS[next]) talk(next);
   }
   // Suren isin ne kadari bitti (0-1); ilerleme cubugu yoksa 0

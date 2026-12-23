@@ -17,6 +17,20 @@
     { tr: /^(?:(?:çok )?(?:teşekkür(?:ler| ederim)?|sağ ?ol(?:asın)?|eyvallah|eline sağlık|adamsın)(?: (?:aga|kanka|reis|coliez|çok))?\s*)+$/, en: /^(?:thanks?|thank you|thanks a lot|cheers)(?: (?:a lot|so much|man|bro))?$/,
       say: [['Ne demek! Ben söylenirim ama işi de yaparım.', 'Any time! I complain, but I get it done.'], ['Rica ederim! Bir çay borcun olsun, unutmam.', 'You are welcome! You owe me a tea, and I do not forget.'], ['Eyvallah! Şimdi git projeyi kaydet, sinirlendirme beni.', 'Cheers! Now go save the project before I get angry.']] },
   ];
+  // Kucuk model fikra anlatamiyor: hazir, kisa ve temiz sakalar
+  SETS.push({ tr: /^(?:(?:canım (?:çok )?sıkıldı|çok sıkıldım|sıkıldım|bana|bi|bir|biraz|hadi|haydi|aga|kanka|şöyle)\s+)*(?:komik (?:bi |bir )?(?:şey|şeyler|laf)(?: (?:söyle|anlat|de))?|güldür (?:beni)?|beni güldür|(?:fıkra|espri|şaka)(?: (?:yap|anlat|patlat|söyle))?)(?: (?:aga|kanka|bana|hadi|ya))*$/, en: /^(?:tell me (?:a joke|something funny)|make me laugh|joke)$/,
+    say: [
+      ['Kurgucu doktora gitmiş: "Doktor bey, her şeyi iki kere görüyorum." Doktor: "Ctrl+Z\u0027ye bastın mı?"', 'An editor sees a doctor: "I see everything twice." The doctor says: "Did you try Ctrl+Z?"'],
+      ['Müşteri "Küçük bir değişiklik var" demiş. Kurgucu o günden beri kayıp.', 'The client said "just one small change". The editor has been missing ever since.'],
+      ['Bilgisayara "Hadi dinlen biraz" dedim. Güncellemeye başladı. İki saattir dinleniyor, ben sinir krizindeyim!', 'I told the computer to rest a little. It started an update. It has been resting for two hours and I am losing it!'],
+      ['Dosyanın adı "son". Yanındaki "son2". Onun yanındaki "gerçekten son". Bu bir proje değil, bir aile dramı.', 'The file is called "final". Next to it "final2". Next to that "really final". That is not a project, it is a family drama.'],
+      ['Render yüzde doksan dokuzda. Ben yetmiş yaşında olacağım, o hâlâ doksan dokuzda olacak.', 'The render is at ninety-nine percent. I will turn seventy and it will still be at ninety-nine.'],
+      ['Klibe "Sessiz ol, seni kesiyorum" dedim. Zaten sessizdi, o yüzden kestim.', 'I told a clip "be quiet or I will cut you". It was already quiet. That is why I cut it.'],
+      ['Oyunda ölünce lag, öldürünce yetenek. Bilim bunu hâlâ açıklayamıyor.', 'When you die it is lag, when you win it is skill. Science still cannot explain it.'],
+      ['Mikrofonu açmadan bir saat anlatmış adam. Tarihin en uzun sessiz filmi, ödül bekliyoruz.', 'Someone talked for an hour with the microphone off. The longest silent film ever, we are waiting for the award.'],
+      ['Beş dakika oynayıp yatacağım demişti. O beş dakika şu an ilkokula gidiyor.', 'He said five more minutes and then bed. Those five minutes are in primary school now.'],
+      ['Klavyeye çay döküldü. Şimdi C tuşuna basınca "çay" yazıyor, gayet memnunum.', 'Tea spilled on the keyboard. Now the T key types "tea" and I am quite happy with it.'],
+    ] });
   let last = '';
   // Donus: cevap ya da '' (yapay zeka cevaplar). rnd: 0..1
   function reply(q, lang, rnd) {
