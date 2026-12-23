@@ -26,6 +26,7 @@
   const CAP_KEY = 'coliezautocut_capseqs'; // altyazi track'i eklenen sequence'ler (main.js yazar)
   const hasCaptionRecord = (seqId) => { try { return JSON.parse(localStorage.getItem(CAP_KEY) || '[]').indexOf(seqId) >= 0; } catch (e) { return false; } };
   const safeName = (s) => String(s || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'video';
+  const BUSY_WAIT = 300;
   const FULL_SUB = { maxChars: 42, maxDur: 5, gap: 0.7 };
 
   // Ayarlari is suresince degistirip sonra geri koyar
@@ -65,7 +66,8 @@
     mark(keyOf(name), 'now');
     if (noFetch) {
       // panelin kendi dugmesini cagiran adim: o dugme kendi isini (sourceJob) acar, ic ice acilmasin
-      try { res = await fn(null); } catch (e) { err = e; log('⚠ ' + e.message); }
+      // panel mesgulse dugme hicbir sey yapmadan doner, eski "tamam" yazisi sonuc sanilmasin
+      try { if (A.isBusy()) throw new Error(T('Kaynak okunamadı ya da başka bir iş sürüyordu.')); res = await fn(null); } catch (e) { err = e; log('⚠ ' + e.message); }
     } else {
       let called = false;
       await A.sourceJob(async (f) => {
@@ -108,6 +110,17 @@
       return r;
     } catch (e) { throw new Error(T('Aktif sequence okunamadı') + ': ' + e.message); }
   }
+  // Kesimle birlikte yapilan sansur / altyazi hata verirse yalnizca Kayit'a yazilir: rapor icin sonuc buradan anlasilir
+  async function missedAfterCut(want) {
+    const out = [], see = T('Kayıt sekmesine bak.');
+    // censinfo bos: kufur aranamadi; dugme acik: bulundu ama uygulanamadi
+    if (want.cens && (!$('censinfo').textContent || !$('censapply').disabled)) out.push({ key: 'cens', name: T('Sansür'), msg: `${T('Sansür yapılamadı.')} ${see}` });
+    if (want.tlsubs) {
+      const w = await workInfo();
+      if (!w.subs && !w.captions && !hasCaptionRecord(w.seqId)) out.push({ key: 'tlsubs', name: T('Altyazı (timeline)'), msg: `${T('Timeline\'a altyazı eklenmedi.')} ${see}` });
+    }
+    return out;
+  }
   let running = false; // duraklatilmisken panel mesgul gorunmez: ikinci kez baslatilmasin
   async function runAll() {
     if (A.isBusy() || running) return;
@@ -146,7 +159,26 @@
       if (!stopped) log('ℹ ' + T('Hepsini yap devam ediyor.'));
       pausedMs += Date.now() - p0;
     };
-    const gate = async () => { stopCheck(); await pausePoint(); stopCheck(); };
+    // Is surerken (ya da duraklatilmisken) baska sequence acildiysa sonraki adimlar baska videoya islenmesin
+    let mainSeq = '';
+    const keepSeq = async () => {
+      if (!mainSeq || (await workInfo()).seqId === mainSeq) return;
+      await A.evalJSX(`app.project.openSequence(${JSON.stringify(mainSeq)})`);
+      if ((await workInfo()).seqId !== mainSeq) throw new Error(T('Başka bir sequence açılmış, işlenen sequence geri açılamadı: kalan adımlar yapılmadı.'));
+      log('ℹ ' + T('Başka bir sequence açılmıştı, işlenen sequence geri açıldı.'));
+    };
+    const gate = async () => {
+      stopCheck();
+      if (pauseReq) {
+        await pausePoint();
+        // duraklatilmisken kullanicinin baslattigi is beklenir; onu durdurmasi bu calismayi durdurmaz
+        if (A.isBusy()) $('all_now').textContent = T('Süren işin bitmesi bekleniyor');
+        while (A.isBusy() && !stopped) await new Promise((res) => setTimeout(res, BUSY_WAIT));
+        if (!stopped) A.resetCancel();
+      }
+      stopCheck();
+      await keepSeq();
+    };
     pauseHook = pausePoint;
     $('all_stop').onclick = () => { stopped = true; $('stop').onclick(); if (resumeFn) resumeFn(); };
     $('all_pause').style.display = 'block';
@@ -154,6 +186,7 @@
     try {
       // 0) daha once islenmis sequence'e ikinci kez kesim/sansur/fragman yapilmaz (ust uste binip bozuyordu)
       const done = await workInfo();
+      mainSeq = done.seqId;
       const again = [];
       if (done.cut && want.cut) again.push(T('kesim'));
       if (done.censor && (want.cens || want.cut)) again.push(T('sansür'));
@@ -186,25 +219,33 @@
       if (pf.streams && pf.streams.size) restoreStream = () => A.setAutoStreams(null);
       stopCheck();
       A.aiSoon(['srt', 'tlsubs', 'shorts', 'thumb', 'meta', 'teaser'].some((k) => want[k]));
+      let cutRan = false;   // kesilecek yer yoksa kesimin icindeki sansur / altyazi da calismaz: asagida ayri yapilir
       if (want.cut) {
         $('all_now').textContent = T('Sessizlikler kesiliyor');
         const t1 = Date.now(), parts = ['cut'].concat(want.cens ? 'cens' : [], want.tlsubs ? 'tlsubs' : []);
         parts.forEach((k) => mark(k, 'now'));
+        $('censinfo').textContent = '';
         const out = await A.runOneClick();
         A.closeModal();
         const ok = !!out && out.type === 'ok';
-        parts.forEach((k) => mark(k, ok ? 'ok' : 'bad'));
+        cutRan = ok && !out.none;
+        const miss = cutRan ? await missedAfterCut(want) : [], none = !out || out.none;
+        const did = (k) => want[k] && !none && !miss.some((m) => m.key === k);
+        parts.forEach((k) => mark(k, none && k !== 'cut' ? '' : ok && !miss.some((m) => m.key === k) ? 'ok' : 'bad'));
         const msg = !out ? T('Kesilecek yer bulunamadı ya da kaynak okunamadı (Kayıt sekmesine bak).')
           : out.type === 'ok' && out.none ? out.msg
           : out.type === 'ok' ? (out.stats ? `${fmt(out.stats.before)} → ${fmt(out.stats.after)} · ${out.stats.nS + out.stats.nF + out.stats.nB} ${T('kesim')}` : T('Kesim yapıldı.'))
             : out.type === 'paused' ? T('Duraklatıldı') : out.msg;
-        rep.push({ name: T('Kesim') + (want.cens ? ' + ' + T('sansür') : '') + (want.tlsubs ? ' + ' + T('altyazı') : ''), ok, msg, ms: Date.now() - t1 });
+        rep.push({ name: T('Kesim') + (did('cens') ? ' + ' + T('sansür') : '') + (did('tlsubs') ? ' + ' + T('altyazı') : ''), ok, msg, ms: Date.now() - t1 });
+        miss.forEach((m) => rep.push({ name: m.name, ok: false, msg: m.msg, ms: 0 }));
         renderReport(rep);
         if (out && out.type !== 'ok') throw new Error(T('Kesim tamamlanamadı, diğer adımlar yapılmadı.'));
+        if (cutRan) mainSeq = (await workInfo()).seqId;   // hizli kesim yeni sequence acar
         await gate();
         // kesimden sonra secim kalmaz: sonraki adimlar A1'in tamamini dinler
         if (!restoreSrc && $('src').value === 'sel') restoreSrc = override({ src: 'a1' });
-      } else if ($('backup').checked && (want.cens || want.zoom || want.teaser || want.calls || want.fade)) {
+      }
+      if (!cutRan && $('backup').checked && (want.cens || want.zoom || want.teaser || want.calls || want.fade)) {
         // kesim yoksa timeline'i degistiren adimlardan once TEK yedek (her adim ayri yedek alip aktif sequence'i karistirmasin)
         const info = await workInfo();
         const r = await A.backupOnce(info.seqId);
@@ -213,7 +254,7 @@
       }
       // yedek bir kez alindi (ya da kesim yeni sequence'te): adimlar ayrica yedek almaz
       restoreBk = override({ backup: false });
-      if (!want.cut && (want.cens || want.tlsubs)) {
+      if (!cutRan && (want.cens || want.tlsubs)) {
         if (want.cens) {
           await step(rep, T('Küfürler aranıyor'), async () => { await $('censfind').onclick(); return $('censstat').className.indexOf('ok') >= 0 ? $('censstat').textContent.replace(/^✔\s*/, '').split(' · ')[0] : false; }, true);
           await gate();
@@ -335,6 +376,7 @@
     } catch (e) {
       if (!rep.length || rep[rep.length - 1].msg !== e.message) rep.push({ name: T('Durdu'), ok: false, msg: e.message, ms: 0 });
     } finally {
+      if (metaP) await metaP;   // arkada yazilan baslik / aciklama bitmeden (Durdur'da kapanmadan) yeni calisma baslamasin
       running = false;
       A.aiSoon(false);
       if (window.ACFOCUS) window.ACFOCUS.stop();

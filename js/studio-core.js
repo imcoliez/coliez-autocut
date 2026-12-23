@@ -70,7 +70,8 @@
       if (YT_HOSTS.indexOf(host) < 0) return '';
       return `https://${host}${u.pathname}${u.search}`;
     }
-    if (/^@?[\w.\-]{3,}$/.test(t)) return t.startsWith('@') ? t : '@' + t;
+    if (/^@?[\w.\-\u00C0-\u024F\u0370-\u1FFF\u3040-\uFFDC]{3,}$/.test(t)) // @çağrı gibi kulpler de gecerli
+      return t.startsWith('@') ? t : '@' + t;
     return '';
   }
 

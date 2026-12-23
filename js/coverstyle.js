@@ -1,10 +1,10 @@
 // Kapak tarzi: secilen kapaklardan ogrenir, sonraki videolarin kapaklarini o tarzda dagitir. Bilgi yalnizca bu bilgisayarda durur.
 (function () {
   'use strict';
-  const LOOKS = [['kahraman', 'Aydınlık ve canlı'], ['destan', 'Altın ışık ve kıvılcım'], ['film', 'Gün batımı'], ['soguk', 'Parlak mavi'], ['yakin', 'Yakın plan'], ['temiz', 'Sade aydınlık'], ['gece', 'Gece']];
+  const LOOKS = [['aksiyon', 'Aksiyon, ışıklı karakter'], ['kahraman', 'Aydınlık ve canlı'], ['destan', 'Altın ışık ve kıvılcım'], ['film', 'Gün batımı'], ['soguk', 'Parlak mavi'], ['yakin', 'Yakın plan'], ['temiz', 'Sade aydınlık'], ['gece', 'Gece']];
   const FXS = [['altin', 'Altın'], ['celik', 'Çelik'], ['ates', 'Ateş'], ['kan', 'Kan kırmızısı'], ['buz', 'Buz'], ['klasik', 'Gümüş beyaz'], ['neon', 'Neon'], ['zehir', 'Zehir yeşili']];
   const RAW = 'kare';                       // yapay zekasiz: videodaki kare
-  const FIRST = [['kahraman', 'altin'], ['destan', 'altin'], ['soguk', 'kan'], ['film', 'klasik'], ['yakin', 'ates'], ['kahraman', 'kan'], ['temiz', 'altin'], ['destan', 'celik'], ['soguk', 'altin'], ['film', 'buz']];
+  const FIRST = [['aksiyon', 'altin'], ['aksiyon', 'kan'], ['destan', 'altin'], ['aksiyon', 'klasik'], ['yakin', 'ates'], ['kahraman', 'altin'], ['aksiyon', 'buz'], ['soguk', 'altin'], ['film', 'klasik'], ['aksiyon', 'ates']];
   const KEEP = 30, FADE = 0.8, SMALL = 0.08; // en cok kayit, eskiyen secimin agirligi, bunun altindaki pay sayilmaz
   const ids = (list) => list.map((x) => x[0]);
   const okLook = (v) => v === RAW || ids(LOOKS).includes(v), okFx = (v) => ids(FXS).includes(v);
@@ -56,9 +56,11 @@
   const momentCount = (n) => (n > 5 ? Math.max(5, Math.ceil(n * 0.6)) : n);
   // Kaynak kare ne kadar yakindan kirpilsin
   const ZOOM = { yakin: 1.8, kahraman: 1.45, temiz: 1.3, kare: 1.2 };
+  // Karakterin cevresindeki isik cizgisi bu tarzlarda kendiliginden gelir
+  const GLOWS = ['aksiyon', 'yakin', 'destan'];
   const zoomOf = (look) => ZOOM[look] || 1.35;
 
-  const api = { LOOKS, FXS, RAW, parse, record, plan, summary, shares, deal, momentCount, zoomOf, nameOf, okLook, okFx };
+  const api = { LOOKS, FXS, RAW, parse, record, plan, summary, shares, deal, momentCount, zoomOf, GLOWS, nameOf, okLook, okFx };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACCOVERSTYLE = api;
 })();

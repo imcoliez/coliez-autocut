@@ -182,7 +182,7 @@
   let busy = false;
   async function refresh(force) {
     const ch = st.channelArg(), c = st.channelInfo(), d = read();
-    if (busy || !ch || !c || !st.P.ytdlp()) return;
+    if (busy || !ch || !c || !st.P.mainPy()) return;
     if (!force && d && d.id === c.id && Date.now() / 1000 - d.t < REFRESH) return;
     busy = true;
     $('cs_stat').className = 'jobstat'; $('cs_stat').textContent = T('Kanal istatistikleri alınıyor');
@@ -197,7 +197,14 @@
     show();
     if (st.channelArg() !== ch) refresh(true);   // bu arada kanal degistirildi
   }
-  window.ACSTATS = { show, refresh };
+  // Coliez Bot icin ozet (kayitli son bilgi)
+  function brief() {
+    const d = read();
+    if (!d) return null;
+    const s = summary(d, Date.now() / 1000, gameOf), row = (v) => ({ title: v.baslik, views: v.izlenme, when: v.t ? ago(v.t) : '' });
+    return { total: d.izlenme, avgLong: s.avgLong, avgShort: s.avgShort, growth: s.growth, recent: s.recent.map(row), top: s.top.map(row), games: s.games };
+  }
+  window.ACSTATS = { show, refresh, brief };
   show();
   setTimeout(() => refresh(false), 4000);
 })();

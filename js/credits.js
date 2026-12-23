@@ -17,9 +17,16 @@
     if (kind === 'videos') return base + '/videos';
     return kind === 'channel' ? base : '';
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { youtubeUrl };
+  // Chat Coliez'in kaynaklari: kullanici tiklayinca sistem tarayicisinda acilir. Yalnizca duz https adresi
+  function sourceUrl(s) {
+    try {
+      const u = new URL(String(s));
+      return u.protocol === 'https:' && !u.username && !u.port && /\./.test(u.hostname) && u.href.length < 600 && !/["'<>\s`|^\\]/.test(u.href) ? u.href : '';
+    } catch (e) { return ''; }
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { youtubeUrl, sourceUrl };
   if (typeof document === 'undefined') return;   // test
-  window.ACLINK = { youtube: (kind, id) => { const u = youtubeUrl(kind, id); if (u) launch(u); } };
+  window.ACLINK = { youtube: (kind, id) => { const u = youtubeUrl(kind, id); if (u) launch(u); }, source: (s) => { const u = sourceUrl(s); if (u) launch(u); } };
 
   function openExternal(url) {
     if (ALLOWED.indexOf(url) >= 0) launch(url);

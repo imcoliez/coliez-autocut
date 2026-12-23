@@ -59,6 +59,43 @@ def test_safe_channel_and_validation():
     assert len(got) == 1 and got[0]['url'] == ''
 
 
+
+def test_channel_url_quotes_handles_and_replaces_the_tab():
+    q = 'https://www.youtube.com/@%C3%A7a%C4%9Fr%C4%B1'
+    assert ci.channel_url('@çağrı') == q and ci.channel_url(q, 'videos') == q + '/videos'
+    for link in ('https://www.youtube.com/@x?si=abc', 'https://www.youtube.com/@x/featured', 'https://www.youtube.com/@x/videos/', '@x' + 'yz'):
+        got = ci.channel_url(link, 'about')
+        assert got in ('https://www.youtube.com/@x/about', 'https://www.youtube.com/@xyz/about'), got
+    assert ci.channel_url('https://www.youtube.com/watch?v=dQw4w9WgXcQ') == 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+    assert ci.handle_of({'uploader_id': '@%C3%A7a'}) == '@ça' and ci.handle_of({'uploader_id': 'UCx'}) == ''
+
+
+def test_messages_are_plain_turkish():
+    raw = ('HTTP Error 429: Too Many Requests', '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed', 'The read operation timed out',
+           '[WinError 10054] An existing connection was forcibly closed', "('Unable to connect to proxy', OSError())", ci.ytdlp_run.NO_START + ': [WinError 2] The system')
+    for e in raw:
+        m = ci.friendly(e)
+        assert not any(w in m for w in ('Error', 'time', 'The ', 'SSL')), m
+    assert 'İnternete' in ci.friendly(raw[2]) and 'İnternete' in ci.friendly(raw[3]) and 'Antivirüs' in ci.friendly(raw[5])
+
+
+def test_broken_saved_titles_do_not_stop_the_job():
+    import tempfile
+    from unittest import mock
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, 't.json')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write('["yarim')
+        boom = mock.Mock(side_effect=OSError('timed out'))
+        with mock.patch.object(ci, 'titles_rss', boom), mock.patch.object(ci, 'titles_ytdlp', boom):
+            assert ci.fetch_titles('@abc', 'y', p)[:2] == ([], '')
+        with mock.patch.object(ci, 'titles_rss', return_value=['A']), mock.patch.object(ci, 'titles_ytdlp', boom):
+            assert ci.fetch_titles('@abc', 'y', p)[0] == ['A']
+        with mock.patch.object(ci, 'titles_rss', boom), mock.patch.object(ci, 'titles_ytdlp', boom):
+            assert ci.fetch_titles('@abc', 'y', p)[:2] == (['A'], 'kayitli')
+        assert os.listdir(d) == ['t.json']
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

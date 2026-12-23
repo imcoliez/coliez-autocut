@@ -2,7 +2,7 @@
 // logosunu sahnenin icine yerlestirir (js/scenetext.js) ve 1280x720 kapak secenekleri verir. Secilen tarz ogrenilir (js/coverstyle.js).
 (function () {
   'use strict';
-  const A = window.ACF, X = window.ACTOOLS, U = window.ACTOOLS_UI, SC = window.ACSCENETEXT, CS = window.ACCOVERSTYLE, P = window.ACPAINT, CP = window.ACCOVERPARTS;
+  const A = window.ACF, X = window.ACTOOLS, U = window.ACTOOLS_UI, SC = window.ACSCENETEXT, CS = window.ACCOVERSTYLE, P = window.ACPAINT, CP = window.ACCOVERPARTS, SJ = window.ACSUBJECT;
   if (!A || !X || !U || !SC || !CS || !P) return;
   const { $, T, log, S, sourceJob } = A;
   const fs = require('fs');
@@ -220,7 +220,7 @@
       if (!files[i]) continue;
       try {
         const img = await loadImg(files[i]);
-        cands.push(Object.assign({ img, t: times[i], cost: i < FRAME_OFFSETS.length ? 0 : WIDE_COST }, framePixels(img)));
+        cands.push(Object.assign({ img, file: files[i], t: times[i], cost: i < FRAME_OFFSETS.length ? 0 : WIDE_COST }, framePixels(img)));
       } catch (e) { /* bu aday atlanir */ }
     }
     if (!cands.length) throw new Error(T('Kare alınamadı: ') + path.basename(base));
@@ -229,8 +229,9 @@
     // en iyi kareden baslayarak: yarim saniye once ya da sonra goruntu hic degismediyse menu / harita ekranidir, siradakine gecilir
     const order = cands.map((c, i) => i).sort((a, b) => pts[b] - pts[a]);
     // ayni an icin ikinci kapak baska kareden yapilir
-    const pick = (i) => { const o = order.find((j) => Math.abs(cands[j].t - cands[i].t) > SECOND_GAP && !still[j]); return { img: cands[i].img, t: cands[i].t, second: o === undefined ? null : { img: cands[o].img, t: cands[o].t } }; };
+    const pick = (i) => { const o = order.find((j) => Math.abs(cands[j].t - cands[i].t) > SECOND_GAP && !still[j]); return { img: cands[i].img, t: cands[i].t, cands: cands.map((c, j) => ({ img: c.img, file: c.file, t: c.t, data: c.data, W: c.W, H: c.H, pts: pts[j], bad: !!still[j] })), second: o === undefined ? null : { img: cands[o].img, t: cands[o].t } }; };
     if (C && C.stillPenalties) {
+      let calm = -1;   // kamerasi duran ilk aday (konusma ekrani): oyun surerken cekilmis kare yoksa o kullanilir
       for (const i of order.slice(0, PROBE_MAX)) {
         const c = cands[i], file = `${base}_s.jpg`;
         let still1 = false;
@@ -238,10 +239,82 @@
           try { c.probe = framePixels(await loadImg(await grabFrame(vr, c.t, file, sec))).data; } catch (e) { continue; }
           if (C.stillPenalties([c])[0]) { still1 = true; break; }
         }
-        if (!still1) return pick(i);
+        if (still1) continue;
+        if (!c.probe || !SJ.fixedCamera(c.data, c.probe, c.W, c.H)) return pick(i);
+        if (calm < 0) calm = i;
       }
+      if (calm >= 0) return pick(calm);
     }
     return Object.assign(pick(order[0]), { still: !!(C && C.stillPenalties) });   // butun adaylar durgun: menu / harita ekrani
+  }
+  // ---------- karakterin onden gorundugu anlar ----------
+  // Once anin kendi karelerine, sonra butun videoya bakilir. Yuz, Windows'un yuz bulucusuyla bulunur; yoksa kareler oldugu gibi kalir.
+  const SCAN = 36, SCAN_BATCH = 12, FACE_GAP = 12, FACE_TRIES = 14, FACE_PTS = 60, FACE_FULL = 0.12;
+  async function scanVideo(vr, base, used) {
+    const end = vr.end || 0, out = [];
+    if (end < 20) return out;
+    const times = Array.from({ length: SCAN }, (_, i) => end * (SPARE_FROM + (SPARE_TO - SPARE_FROM) * (i + 0.5) / SCAN)).filter((t) => used.every((u) => Math.abs(u - t) > SECOND_GAP));
+    for (let k = 0; k < times.length; k += SCAN_BATCH) {
+      checkCancel();
+      const part = times.slice(k, k + SCAN_BATCH), files = await grabFrames(vr, part, `${base}_${k}`);
+      for (let i = 0; i < part.length; i++) if (files[i]) out.push({ file: files[i], t: part[i] });
+    }
+    return out;
+  }
+  // Donus: her anin kendi yuzlu karesi (s.front) ve butun videodan yedekler; ikisi de placeFaces'te 'ayni karakter mi' denetiminden gecer
+  async function preferFaces(vr, shots, base) {
+    const own = shots.flatMap((s, k) => (s.cands || []).filter((c) => !c.bad).map((c) => Object.assign({ shot: k }, c)));
+    const pool = own.concat(await scanVideo(vr, base, own.map((c) => c.t))), seen = await P.faces(pool.map((c) => c.file));
+    const best = SJ.bestFaces(pool.map((c, i) => ({ t: c.t, faces: seen[i] })));
+    const list = [];
+    for (let i = 0; i < pool.length; i++) {
+      if (!best[i]) continue;
+      const c = pool[i];
+      try {
+        if (!c.img) Object.assign(c, { img: await loadImg(c.file) });
+        if (!c.data) { Object.assign(c, framePixels(c.img)); c.pts = window.ACSHCOVER ? window.ACSHCOVER.frameScore(c.data, c.W, c.H) : 0; }
+        list.push(Object.assign(c, { face: best[i], rank: c.pts + FACE_PTS * Math.min(1, best[i].w / FACE_FULL) }));
+      } catch (e) { /* bu kare atlanir */ }
+    }
+    list.sort((a, b) => b.rank - a.rank);
+    // menu / harita ekrani ve kareye yapistirilmis fotograf elenir
+    const real = async (c) => {
+      try { c.probe = framePixels(await loadImg(await grabFrame(vr, c.t, `${base}_p.jpg`, PROBE_SEC))).data; } catch (e) { return true; }
+      return !(window.ACSHCOVER && window.ACSHCOVER.stillPenalties([c])[0]) && !SJ.pasted(c.data, c.probe, c.W, c.H, c.face);
+    };
+    const used = [], free = (c) => used.every((t) => Math.abs(t - c.t) > SECOND_GAP);
+    for (let k = 0; k < shots.length; k++) {
+      for (const c of list.filter((x) => x.shot === k).slice(0, 3)) {
+        checkCancel();
+        if (!(await real(c))) continue;
+        shots[k].front = c; used.push(c.t);
+        break;
+      }
+    }
+    const alts = [];
+    let tries = 0;
+    for (const c of list) {
+      if (alts.length >= shots.length || tries >= FACE_TRIES) break;
+      if (!free(c) || alts.some((a) => Math.abs(a.t - c.t) < FACE_GAP)) continue;
+      checkCancel(); tries++;
+      if (await real(c)) alts.push(c);
+    }
+    return alts;
+  }
+  // Baska andan gelen yuz, oyuncunun kendi karakteri mi: kiyafet renkleri videodaki karakterle karsilastirilir (konusulan kisi kapaga gecmesin)
+  async function placeFaces(shots, alts) {
+    const fronts = shots.map((s) => s.front).filter(Boolean), all = fronts.concat(alts);
+    if (!all.length) return;
+    // oyuncunun karakteri: yuzu gorunmeyen (arkadan / yandan) karelerde ortada duran kisi
+    const faceless = shots.flatMap((s) => [s, s.second]).filter((c) => c && c.img && !all.some((f) => Math.abs(f.t - c.t) < 0.3));
+    await P.locate(faceless.map((c) => ({ img: c.img })).concat(all.map((c) => ({ img: c.img, face: c.face }))), 'th_stat');
+    const colorsOf = (img) => { const f = P.located(img); return f && f.colors; };
+    const me = SJ.ownLook(faceless.map((c) => colorsOf(c.img)).filter(Boolean)), ok = (c) => { const v = colorsOf(c.img); return !!v && SJ.isOwn(me, v); };
+    if (window.__ACF_DEBUG) window.__yuz = { faceless, all, me, colorsOf };
+    const put = (s, c) => Object.assign(s, { second: { img: s.img, t: s.t }, img: c.img, t: c.t, face: c.face, still: false });
+    shots.forEach((s) => { if (s.front && ok(s.front)) put(s, s.front); });
+    const rest = alts.filter(ok);
+    shots.filter((s) => !s.face).forEach((s) => { const c = rest.shift(); if (c) put(s, c); });
   }
   // Anin kendisi hep menude gectiyse (ya da ikinci kare yoksa) videonun baska yerlerinden hareketli kareler: iyiden kotuye, birbirinden uzak
   const SPARES = 12, SPARE_FROM = 0.04, SPARE_TO = 0.94;
@@ -275,7 +348,7 @@
   };
   const SET_IDS = ['th_n', 'th_ai', 'th_font', 'th_tsize', 'th_own', 'th_owncol', 'th_fog', 'th_tilt', 'th_upper', 'th_bright', 'th_contrast', 'th_sat', 'th_zoom', 'th_vigs', 'th_tint',
     'th_ep', 'th_epno', 'th_eppre', 'th_eppos', 'th_epsize',
-    'th_mark', 'th_mcol', 'th_msize', 'th_logosize', 'th_logoalpha', 'th_frame', 'th_fcol', 'th_fw', 'th_fmt'];
+    'th_glow', 'th_glowcol', 'th_glowk', 'th_mark', 'th_mcol', 'th_msize', 'th_logosize', 'th_logoalpha', 'th_frame', 'th_fcol', 'th_fw', 'th_fmt'];
   const num = (id, def) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : def; };
   let ST = null;
   function readSettings() {
@@ -384,7 +457,7 @@
     if (ST.tint) drawTint(g, ST.tint);
     if (ST.vig > 0) drawVignette(g, ST.vig);
     drawMark(g, d);
-    const res = SC.draw(g, { img: src, W: TW, H: TH, subject: P.subjectFor(d, TW, TH, zoom), lines: d.text.map(caseOf), parts: d.parts, style: d.fx, color: ST.own, font: ST.font, scale: ST.ts, tilt: ST.tilt,
+    const res = SC.draw(g, { img: src, W: TW, H: TH, subject: P.subjectFor(d, TW, TH, zoom), glow: P.glowOf(d), lines: d.text.map(caseOf), parts: d.parts, style: d.fx, color: ST.own, font: ST.font, scale: ST.ts, tilt: ST.tilt,
       spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, fog: ST.fog, logo: d.logo ? { img: d.logo, scale: logoScale() * CP.get(d, 'logo').s, alpha: ST.logoAlpha, off: d.lOff } : null });
     d.lBox = res.lBox; d.rBoxes = res.rows; d.at = res.spot;
     drawEpisode(g, d, res);
@@ -685,10 +758,16 @@
       if (count > shots.length) shots.filter((s) => !s.second && spare.length).forEach((s) => { s.second = spare.shift(); });
     }
     checkCancel();
+    if ($('th_ai').checked && P.ready()) {
+      $('info').textContent = T('Yüzün göründüğü anlar aranıyor');
+      await placeFaces(shots, await preferFaces(vr, shots, path.join(thDir, '_kare_f')));
+    }
+    shots.forEach((s) => { delete s.cands; delete s.front; });
+    checkCancel();
     // once her an bir kez, sonra en iyi anlar baska kare, baska yazi ve baska tarzla
     for (let k = 0; k < count && shots.length; k++) {
       const m = k % shots.length, again = Math.floor(k / shots.length), s = (again % 2 && shots[m].second) || shots[m], alts = opts ? opts.get(String(m)) || [] : [];
-      next.push(Object.assign({ dir: thDir, t: s.t, frame: s.img, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));
+      next.push(Object.assign({ dir: thDir, t: s.t, frame: s.img, face: s.face, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));
     }
     if (!next.length) return false;
     thumbs = next; selected = 0;
@@ -712,7 +791,7 @@
     const waiting = (d, on) => { const c = d.cv && d.cv.parentElement; if (c) { c.classList.toggle('wait', on); c.dataset.wait = T('Yapay zekâ çiziyor'); } };
     list.forEach((d) => waiting(d, true));
     try {
-      return await P.paint(list.map((d) => ({ img: d.frame, look: d.look, seed: d.seed })), { game, statId: 'th_stat', onDone: (i, pic, mask) => {
+      return await P.paint(list.map((d) => ({ img: d.frame, face: d.face, look: d.look, seed: d.seed })), { game, statId: 'th_stat', onDone: (i, pic, mask) => {
       const d = list[i];
       waiting(d, false);
       Object.assign(d, { pic, mask, subject: undefined });
@@ -756,6 +835,7 @@
   U.showVal('th_fw', (v) => v + ' px');
   U.showVal('th_vigs', pct);
   U.showVal('th_msize', pct);
+  U.showVal('th_glowk', pct);
   U.showVal('th_epsize', pct);
   U.showVal('th_tint', (v) => (+v > 0 ? T('sıcak') + ' ' : +v < 0 ? T('soğuk') + ' ' : '') + Math.abs(+v));
   readSettings();
@@ -824,5 +904,7 @@
     if (!logoState || logoState.game !== gameKey(typedGame)) { logoState = null; searchNow(false); }
   });
   $('th_game').value = localStorage.getItem(GAME_KEY) || '';
-  window.ACTHUMB = { waiting: (name) => thumbs.length > 0 && !thumbs.some((d) => d.saved) && (!name || A.baseVideoName(name) === A.baseVideoName(curVideo.name)), gameOf, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
+  // Coliez Bot icin: kapaklarin yazisi, tarzi, ani
+  const brief = () => (thumbs.length ? { video: { name: curVideo.name, words: lastVr && lastVr.words, end: lastVr && lastVr.end }, covers: thumbs.map((d, k) => ({ text: d.text.filter(Boolean).join(' '), look: T((CS.LOOKS.find((x) => x[0] === d.look) || ['', ''])[1]), t: d.t, face: !!d.face, picked: !!d.exp, current: k === selected, img: d.pic || d.frame })) } : null);
+  window.ACTHUMB = { brief, waiting: (name) => thumbs.length > 0 && !thumbs.some((d) => d.saved) && (!name || A.baseVideoName(name) === A.baseVideoName(curVideo.name)), gameOf, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
 })();

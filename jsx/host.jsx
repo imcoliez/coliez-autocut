@@ -134,6 +134,12 @@ function userSelection(seq) {
   for (i = 0; sel && i < sel.length; i++) if (!isOwnMedia(sel[i]) && !isStill(sel[i])) out.push(sel[i]);
   return out;
 }
+// Hizi degistirilmis ya da ters cevrilmis klip: medya zamani timeline zamanina bire bir karsilik gelmez
+function speedChanged(c, fps) {
+  try { if (Math.abs(Number(c.getSpeed()) - 1) > 0.001) return true; } catch (e0) {}
+  try { if (Number(c.isSpeedReversed()) === 1) return true; } catch (e1) {}
+  return Math.abs((c.end.seconds - c.start.seconds) - (c.outPoint.seconds - c.inPoint.seconds)) > 2 / fps;
+}
 // Secili klipler (mode "sel") ya da bir ses track'i (mode "trk", ti 0 tabanli) - sayfa sayfa
 function getClipsPage(mode, ti, off, n) {
   try {
@@ -168,7 +174,7 @@ function getClipsPage(mode, ti, off, n) {
       if (mp === "\u0001") { mp = ""; nest = true; }
       if (!mp) { skipped++; if (nest) skNest++; else skNone++; continue; }
       var st = c.start.seconds, en = c.end.seconds, ip = c.inPoint.seconds, op = c.outPoint.seconds;
-      if (Math.abs((en - st) - (op - ip)) > 2 / fps) { skipped++; skSpeed++; continue; } // hizi degistirilmis klip
+      if (speedChanged(c, fps)) { skipped++; skSpeed++; continue; }
       items.push('{"media":"' + esc(mp) + '","start":' + st + ',"end":' + en + ',"inPoint":' + ip + ',"outPoint":' + op + '}');
     }
     return '{"seqId":"' + esc(seq.sequenceID) + '","fps":' + fps + ',"total":' + total + ',"skipped":' + skipped +
@@ -233,10 +239,7 @@ function seqComplexity() {
           if (t > 0 && !base[k]) { r.upper++; addName(k); }
           if (!seen[k]) { seen[k] = 1; if (pass === 0) nv++; else na++; }
           try {
-            var sp = 1;
-            try { sp = Number(c.getSpeed()); } catch (eSp) { sp = 1; }
-            var d = (c.end.seconds - c.start.seconds) - (c.outPoint.seconds - c.inPoint.seconds);
-            if (Math.abs(sp - 1) > 0.001 || Math.abs(d) > 2 / fps) r.speed++;
+            if (speedChanged(c, fps)) r.speed++;
           } catch (e1) {}
         }
       }
@@ -313,10 +316,23 @@ function collectRange(tracks, a, b, tol, hits) {
   }
 }
 
+// Silinecek parcalardan sagdan sola uc uca dizilen zincir: her biri silinirken kendi boyu kadar kaydirir. Kesim klip
+// sinirini asiyorsa (art arda iki kayit, bolunmus klip) tek parcanin kaydirmasi boslugun yalnizca bir kismini kapatir.
+// Donus: once kaydirmadan silinecekler, ardindan zincir (rip: 1)
+function removalOrder(hits, eps) {
+  var l = [], first = [], chain = [], k, lim = null;
+  for (k = 0; k < hits.length; k++) l.push({ c: hits[k], s: hits[k].start.seconds, e: hits[k].end.seconds, rip: 0 });
+  l.sort(function (x, y) { return Math.abs(y.e - x.e) > eps ? y.e - x.e : x.s - y.s; });
+  for (k = 0; k < l.length; k++) {
+    if (lim === null || l[k].e <= lim + eps) { l[k].rip = 1; lim = l[k].s; chain.push(l[k]); } else first.push(l[k]);
+  }
+  return first.concat(chain);
+}
+
 // plan: {seqId, fps, cuts:[[a,b],...]} - cuts artan sirada, hepsi tek parca islenir
 // ERR|mesaj|biten: sondan kac kesim tamamlandi (onlarin sagi kaymistir, ayni zamanlarla bir daha denenmez)
 function applyChunk(plan) {
-  var done = 0;
+  var done = 0, moved = false;
   try {
     app.enableQE();
     var seq = app.project.activeSequence;
@@ -369,15 +385,19 @@ function applyChunk(plan) {
       var hits = [];
       collectRange(vt, cuts[i][0], cuts[i][1], tol, hits);
       collectRange(at, cuts[i][0], cuts[i][1], tol, hits);
+      hits = removalOrder(hits, eps);
       for (k = 0; k < hits.length; k++) {
-        hits[k].remove(ripple && k === hits.length - 1, true);
+        hits[k].c.remove(ripple && hits[k].rip === 1, true);
         removed++;
+        if (ripple && hits[k].rip) moved = true;
       }
+      moved = false;
       done++;
     }
     return "OK|" + removed + "|" + locked + "|" + rzFail + "|" + RZ_STAT.base + "|" + RZ_STAT.miss + "|" + skippedCuts.join(",") + "|" + String(RZ_STAT.err).replace(/[|\r\n]+/g, " ").slice(0, 200);
   } catch (e) {
     try { if (rc) rc.restore(); } catch (e3) {}
+    if (moved) done++; // bu kesimin sagi kaydi: ayni zamanlarla bir daha denenirse konusma silinir
     return ["ERR", String(e).replace(/[|\r\n]+/g, " "), done, skippedCuts ? skippedCuts.join(",") : ""].join("|");
   }
 }
@@ -703,7 +723,8 @@ function isDuckItem(c) {
 }
 
 // plan: {seqId, fps, ranges:[[a,b]...], labels:[...], tracks:[ti...], media:[yol...], fade,
-//        mute, mark, ducks:[{path, dur}] (kisadan uzuna) | null, duckTrack (-1 = sec)}
+//        mute, mark, ducks:[{path, dur}] (kisadan uzuna) | null, duckTrack (-1 = sec),
+//        duckRanges: butun parcalarin araliklari (track secilirken hepsinde bos olmali)}
 // Donus: OK|susturulan|ordek|marker|hata|ordekTrack
 function censorChunk(plan) {
   try {
@@ -713,12 +734,15 @@ function censorChunk(plan) {
     var media = {};
     for (i = 0; i < plan.media.length; i++) media[normPath(plan.media[i])] = 1;
     var anyMedia = plan.media.length === 0;
+    // track verilmediyse (hizli moddaki yeni sequence) butun ses track'lerinde yalnizca konusma dosyasi susturulur
+    var everywhere = !plan.tracks.length, muteTracks = plan.tracks;
+    if (everywhere) { muteTracks = []; for (t = 0; t < at.numTracks; t++) muteTracks.push(t); }
 
     if (plan.mute) {
       for (i = 0; i < plan.ranges.length; i++) {
         var a = plan.ranges[i][0], b = plan.ranges[i][1], hitAny = false;
-        for (k = 0; k < plan.tracks.length; k++) {
-          t = plan.tracks[k];
+        for (k = 0; k < muteTracks.length; k++) {
+          t = muteTracks[k];
           if (t < 0 || t >= at.numTracks || isLocked(at[t])) continue;
           var cl = at[t].clips, j = lowerBound(cl, a);
           if (j > 0) j--;
@@ -733,7 +757,7 @@ function censorChunk(plan) {
             else if (!isDuckItem(c)) other.push(c);
           }
           // konusma track'inde kaynak yolu eslesmediyse (ic ice sequence, yeniden baglanmis dosya) oradaki konusma klibini kis
-          if (!targets.length) targets = other;
+          if (!targets.length && !everywhere) targets = other;
           for (j = 0; j < targets.length; j++) {
             var ok = false;
             try { ok = muteByKeys(targets[j], a, b, plan.fade); } catch (e1) { ok = false; }
@@ -747,7 +771,7 @@ function censorChunk(plan) {
 
     var dt = plan.duckTrack;
     if (plan.ducks && plan.ducks.length) {
-      if (dt < 0 || dt >= at.numTracks) dt = pickDuckTrack(seq, plan.ranges, plan.tracks);
+      if (dt < 0 || dt >= at.numTracks) dt = pickDuckTrack(seq, plan.duckRanges && plan.duckRanges.length ? plan.duckRanges : plan.ranges, plan.tracks);
       if (dt < 0) return "ERR|Ordek sesi icin bos ses track'i bulunamadi. Timeline'a bos bir ses track'i ekleyip tekrar dene.";
       var items = [];
       for (k = 0; k < plan.ducks.length; k++) items.push(importOnce(plan.ducks[k].path));

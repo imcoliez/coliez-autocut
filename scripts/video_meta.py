@@ -22,6 +22,7 @@ except Exception:
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from channel_info import saved_titles  # noqa: E402
 import text_tools  # noqa: E402 - saf yardimcilar (kanal adi -> isim)
 
 MIN_CHAPTER_GAP = 25.0      # iki bolum arasi (YouTube en az 10 sn ister; kisa bolum izleyiciye ise yaramaz)
@@ -542,7 +543,7 @@ def main():
     t0 = time.time()
     segs = json.load(open(a.transcript, encoding='utf-8'))['segs']
     duration = max(s.get('e', s['s']) for s in segs)
-    titles = json.load(open(a.titles, encoding='utf-8')) if a.titles and os.path.exists(a.titles) else []
+    titles = saved_titles(a.titles) if a.titles else []
     tpl = open(a.template, encoding='utf-8').read() if a.template and os.path.exists(a.template) else DEFAULT_TEMPLATE
     hint = source_hint(a.source, a.game) if a.source else {'n': None, 'words': []}
     all_ep = episode_info(titles, a.game)

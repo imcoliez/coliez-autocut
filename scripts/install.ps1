@@ -54,7 +54,7 @@ if ($src -ine $dst) {
   & $Robocopy $src $dst /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XF .debug Kur.bat *.zip .gitignore package.sig.json /XD tests .git dist tools docs | Out-Null
   $rc = $LASTEXITCODE
   $ErrorActionPreference = $old
-  if ($rc -ge 8) { throw "Kopyalama hatası (robocopy $rc). Premiere'yi kapatıp tekrar dene." }
+  if ($rc -ge 8) { throw $(if ($Lang -eq 'tr') { "Kopyalama hatası (robocopy $rc). Premiere'yi kapatıp tekrar dene." } else { "Copy error (robocopy $rc). Close Premiere and try again." }) }
   # eski sürümden kalan, yeni sürümde olmayan kod dosyaları silinir (yalnızca eklentinin kendi kod klasörlerinde;
   # geliştirici klasörüne (.git) ve indirilen parçalara (whisper\ vb.) dokunulmaz)
   if (-not (Test-Path (Join-Path $dst '.git'))) {

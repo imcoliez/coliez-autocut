@@ -12,10 +12,14 @@
   const os = require('os');
 
   const cores = Math.max(1, os.cpus().length);
-  const allMask = cores >= 31 ? 0x7fffffff : (2 ** cores) - 1;
   // nazik: ust yari cekirdekler (oyunlar ve Windows ilk cekirdekleri yogun kullanir)
-  const half = Math.max(1, Math.floor(cores / 2));
-  const gentleMask = cores >= 31 ? 0x7fff0000 : allMask - ((2 ** (cores - half)) - 1);
+  function masksFor(total) {
+    let n = Math.ceil(total / Math.ceil(total / 64));   // 64'ten cok cekirdekte Windows bir surece tek grubu verir
+    if (n > 53 && n < 64) n = 53;                       // JS sayisi 53 bite kadar kesin; 64'un tamami -1 olarak yazilir
+    const low = 2 ** (n - Math.max(1, Math.floor(n / 2)));
+    return n === 64 ? { allMask: -1, gentleMask: -low } : { allMask: 2 ** n - 1, gentleMask: 2 ** n - low };
+  }
+  const { allMask, gentleMask } = masksFor(cores);
 
   function mode() {
     const m = (window.localStorage && localStorage.getItem(KEY)) || 'nazik';
@@ -36,7 +40,7 @@ $todo = New-Object System.Collections.Queue; $todo.Enqueue(${rootPid}); $seen=@{
 while ($todo.Count) { $id = $todo.Dequeue(); if ($seen[$id]) { continue }; $seen[$id]=1
   if ($kids.ContainsKey($id)) { foreach ($c in $kids[$id]) { if ($c -ne $PID) { $todo.Enqueue($c) } } }
   if ($id -eq ${rootPid} -and -not $${rootSelf ? 'true' : 'false'}) { continue }
-  $g = Get-Process -Id $id; if ($g) { $g.PriorityClass = '${s.prio}'; $g.ProcessorAffinity = [IntPtr]${s.mask} } }`;
+  $g = Get-Process -Id $id; if ($g) { $g.PriorityClass = '${s.prio}'; $g.ProcessorAffinity = [IntPtr](${s.mask}) } }`;
     try {
       const p = spawn(((process.env.SystemRoot || process.env.windir || 'C:\\Windows') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true });
       p.on('error', () => {});
@@ -69,5 +73,5 @@ while ($todo.Count) { $id = $todo.Dequeue(); if ($seen[$id]) { continue }; $seen
     el.addEventListener('change', () => set(el.value));
   });
 
-  window.ACPOWER = { mode, set, track, _masks: { allMask, gentleMask } };
+  window.ACPOWER = { mode, set, track, _masksFor: masksFor, _masks: { allMask, gentleMask } };
 })();

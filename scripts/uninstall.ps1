@@ -50,6 +50,15 @@ if ($RemoveFiles) {
   if ((Test-Path (Join-Path $ext 'CSXS\manifest.xml')) -and -not (Test-Path (Join-Path $ext '.git'))) {
     Remove-Item -LiteralPath $ext -Recurse -Force -ErrorAction SilentlyContinue
   }
+  # açık Premiere ya da çalışan bir araç dosyayı kilitlediyse "silindi" denmez, kalan klasörler söylenir
+  $left = @()
+  if (Test-Path -LiteralPath $root) { $left += @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'panel' } | ForEach-Object { $_.FullName }) }
+  if ($hf -and (Test-Path -LiteralPath $hf) -and $hf -match '\\(hf-[0-9a-f]{10}|ColiezAutoCut-[0-9a-f]{10}\\hf)$') { $left += $hf }
+  if ((Test-Path -LiteralPath $ext) -and -not (Test-Path (Join-Path $ext '.git'))) { $left += $ext }
+  if ($left.Count) {
+    Say ('⚠ Bazı dosyalar kullanımda olduğu için silinemedi: ' + ($left -join ', ') + '. Premiere''i kapatıp tekrar çalıştır.') ('⚠ Some files are in use and could not be removed: ' + ($left -join ', ') + '. Close Premiere and run this again.')
+    exit 1
+  }
   Say '✔ Coliez Studio dosyaları silindi.' '✔ Coliez Studio files removed.'
 }
 Write-Host 'UNINSTALLED'

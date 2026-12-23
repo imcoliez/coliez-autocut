@@ -18,6 +18,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vram  # noqa: E402
+import job_object  # noqa: E402
 
 MODELS = {'dit': 'models/flux2-klein-4b-Q4_K_M.gguf', 'text': 'models/qwen3-4b-Q4_K_M.gguf', 'vae': 'models/flux2-vae.safetensors'}
 EXE = 'bin/sd-cli.exe'
@@ -29,19 +30,21 @@ FIRST_WAIT, NEXT_WAIT = 300, 180   # sn: ilk resim (modeller yuklenir) / sonraki
 GAME_MAX = 60
 SAFE = re.compile(r'(?!\.+$)[\w.-]+', re.ASCII)   # fullmatch ile: '.', '..' ve satir sonu gecmez
 
-# Durus, yon ve kamera korunur: gormedigi yeri uydurunca kafa ters, kol bacak bozuk cikiyordu. Yakin plan, kareyi panelde kirparak yapilir.
-# Zemin / hava da korunur (yoksa kari topraga ceviriyor); ama 'kar' gibi bir ad yazilmaz: yazilan sey her resme ekleniyor. Oyunun cizimine uy denmez: plastik oyuncak gibi oluyor.
-KEEP = ('as if a real camera had filmed the same moment in the real world. Keep the same camera angle and framing. '
-        'Every person keeps exactly the same pose and position and faces the same direction as in the screenshot: someone seen from behind stays seen from behind. '
-        'Natural human anatomy, every person has one head, two arms and two legs in natural positions. '
-        'Same hair, same clothes, same armor, same weapons, same vehicles with the same colors. '
-        'Same place, same walls, same ceiling, same ground, same surroundings and same weather as in the picture, nothing new is added to the ground. '
-        'Natural skin, real hair, worn fabric, scratched metal, extremely detailed realistic textures. {light} '
+# Durus, yon ve kamera korunur: gormedigi yeri uydurunca kafa ters, kol bacak bozuk cikiyordu. Karaktere yakinlasmayi panel kareyi kirparak yapar (js/subject.js).
+# Oyuncunun karakteri oyundakiyle ayni kalmali. Bu yuzden tek tek esya adi (zirh, silah, kask, sakal...) ya da 'kar' gibi bir ad YAZILMAZ:
+# yazilan sey resimde yokken bile ekleniyor (denendi: 'helmet' yazinca herkese kask takti). Oyunun cizimine uy denmez: plastik oyuncak gibi oluyor.
+KEEP = ('as if a real camera had filmed the same moment. Keep the same camera angle and framing. '
+        'Every person keeps exactly the same pose, position and direction as in the screenshot, with exactly the same head, hair, clothes and equipment in the same shapes and colors. '
+        'Everything a person holds or carries is copied from the screenshot; nothing else is added to the hands, body or head. '
+        'Same place, same ground, same surroundings and same weather as in the picture. {light} '
+        'Natural human anatomy, every person has one head, two arms and two legs in natural positions. Natural skin, real fabric, extremely detailed realistic textures. '
         'The whole picture is bright, colorful and easy to read at small size. '
         'Remove every menu, button, speech bubble, health bar, minimap, icon, cursor, colored outline and all text. '
         'Leave out any pasted photo or webcam picture. No text, no letters, no logo, no watermark.')
 # YouTube cogunlukla karanlik temada gezilir: aydinlik ve canli kapak one cikar. Yalnizca 'gece' koyudur.
 LOOKS = {
+    'aksiyon': 'Action moment: the background behind the main character is softly blurred by fast motion, small golden sparks fly through the air, '
+               'the main character is brightly lit, bright vivid colors.',
     'kahraman': 'Very bright and vivid: strong clean light on the main character, warm glowing rim light, bright colorful softly blurred background, saturated cheerful film colors.',
     'destan': 'Bright epic mood: powerful golden backlight flooding the picture with light, light rays, many small glowing orange sparks flying through the air, light smoke, '
               'main character brightly lit, vivid colors.',
@@ -63,6 +66,14 @@ MASK = ('Keep every person in the foreground exactly as they are, at the same po
         'Buildings, ground, sky, plants, objects and tiny people far away also become green. '
         'If there is no person, keep only the main vehicle or animal. No shadows, no ground.')
 MASK_LONG = 512
+# Karaktere yakinlasinca cevre gorunmez olur ve uydurulur (karli yer orman oldu): butun kare ikinci resim olarak verilir
+PLACE = ' The second picture shows the whole place where this moment happens. The place in the new picture is that same place, with the same ground, weather and season.'
+PLACE_LONG = 512
+# Cizmeden once: videodaki karede oyuncunun karakteri nerede? (kucuk ve hizli; sonucu js/subject.js okur)
+FIND = ('Keep every person in the foreground exactly as they are, at the same position and size, with their head, hair, hands and the things they hold, '
+        'and replace everything else in the picture with one flat, solid, pure bright green color like a green screen. '
+        'Buildings, ground, sky, plants, vehicles, objects, screen icons and tiny people far away also become green. '
+        'If there is no person in the picture, the whole picture becomes flat green.')
 
 
 def progress(**kw):
@@ -96,20 +107,28 @@ def ref_size(w, h, long=REF_LONG):
 def script(job, work):
     """Butun resimleri tek seferde cizen DGL betigi: modeller bir kez yuklenir, ayni tarif bir kez okunur."""
     w, h = job['w'], job['h']
-    rw, rh = ref_size(w, h)
+    rw, rh = ref_size(w, h, min(REF_LONG, max(w, h)))
     lit = json.dumps
     prompts = []
     for it in job['items']:
-        it['prompt'] = wish_prompt(it.get('wish')) or prompt(it.get('look'), job.get('game'))
+        it['prompt'] = FIND if it.get('find') else wish_prompt(it.get('wish')) or prompt(it.get('look'), job.get('game')) + (PLACE if it.get('place') else '')
         if it['prompt'] not in prompts:
             prompts.append(it['prompt'])
     jobs = ',\n        '.join(f'{{ref = {lit(work + "/" + it["ref"])}, seed = {int(it["seed"])}}}' for it in job['items'])
     texts = ',\n        '.join(lit(p) for p in prompts)
+    wide = [it for it in job['items'] if it.get('place')]
+    places = ',\n        '.join(f'{{ref = {lit(work + "/" + it["place"])}, seed = 1}}' for it in wide)
+    pw, ph = ref_size(w, h, PLACE_LONG)
+    # job.ref'in olcusu ayri: kirpilan kare buyuk, butun sahne kucuk okunur
+    var_wide = f'    wide = [\n        {places}\n    ]\n' if wide else ''
+    load_wide = f'    places = map(wide, process = reference, vae = vae, w = {pw}, h = {ph})\n' if wide else ''
+    seen = lambda i, it: f'refs[{i}]' + (f', places[{wide.index(it)}]' if it.get('place') else '')
     mw, mh = ref_size(w, h, MASK_LONG)
+    green = f'    green = encode_prompt(text, {lit(MASK)}, width = {mw}, height = {mh})\n' if any(it.get('mask') for it in job['items']) else ''
     body = ''.join(
-        f'    l{i} = paint({int(it["seed"])}, model, vae, refs[{i}], conds[{prompts.index(it["prompt"])}], {w}, {h}, {STEPS})\n'
+        f'    l{i} = paint({int(it["seed"])}, model, vae, [{seen(i, it)}], conds[{prompts.index(it["prompt"])}], {w}, {h}, {STEPS})\n'
         f'    p{i} = vae_decode(vae, l{i})\n    image::save({lit(work + "/" + it["out"])}, p{i})\n'
-        + (f'    m{i} = paint({int(it["seed"])}, model, vae, shrink(p{i}, vae), green, {mw}, {mh}, {MASK_STEPS})\n'
+        + (f'    m{i} = paint({int(it["seed"])}, model, vae, [shrink(p{i}, vae)], green, {mw}, {mh}, {MASK_STEPS})\n'
            f'    image::save({lit(work + "/" + it["mask"])}, vae_decode(vae, m{i}))\n' if it.get('mask') else '')
         for i, it in enumerate(job['items']))
     return f'''# version: 0.0.0
@@ -120,10 +139,10 @@ var {{
     texts = [
         {texts}
     ]
-}}
-fn reference(job, vae) {{
+{var_wide}}}
+fn reference(job, vae, w, h) {{
     pixels = image::to_f32(image::load(job.ref), channels = 3)
-    small = tensor::interpolate(pixels, size = [{rw}, {rh}], mode = "bilinear")
+    small = tensor::interpolate(pixels, size = [w, h], mode = "bilinear")
     return vae_to_dit_latents(vae, vae_encode(vae, small, rng = make_rng("cuda", seed = job.seed)))
 }}
 fn shrink(picture, vae) {{
@@ -131,9 +150,9 @@ fn shrink(picture, vae) {{
     return vae_to_dit_latents(vae, vae_encode(vae, small, rng = make_rng("cuda", seed = 1)))
 }}
 fn condition(words, text) {{ return encode_prompt(text, words, width = {w}, height = {h}) }}
-fn paint(seed, model, vae, ref, cond, w, h, steps) {{
+fn paint(seed, model, vae, refs, cond, w, h, steps) {{
     base = tensor::zeros(latent_shape(vae, width = w, height = h))
-    predict = predictor(model, cond, ref_latents = [ref], ref_index_mode = "increase")
+    predict = predictor(model, cond, ref_latents = refs, ref_index_mode = "increase")
     sigmas = make_sigmas(predict, latent = base, steps = steps, scheduler = "flux2")
     rng = make_rng("cuda", seed = seed)
     start = add_noise(predict, base, tensor::randn_like(base, rng = rng), sigma = sigmas[0])
@@ -143,12 +162,16 @@ fn paint(seed, model, vae, ref, cond, w, h, steps) {{
 fn main() {{
     vae = load_vae({lit(MODELS['vae'])}, family = "flux2_klein", params_backend = "cpu")
     text = load_text_encoder({lit(MODELS['text'])}, family = "flux2_klein", params_backend = "cpu")
-    refs = map(jobs, process = reference, vae = vae)
-    conds = map(texts, process = condition, text = text)
-    green = encode_prompt(text, {lit(MASK)}, width = {mw}, height = {mh})
-    model = load_dit({lit(MODELS['dit'])}, family = "flux2_klein", params_backend = "cpu")
+    refs = map(jobs, process = reference, vae = vae, w = {rw}, h = {rh})
+{load_wide}    conds = map(texts, process = condition, text = text)
+{green}    model = load_dit({lit(MODELS['dit'])}, family = "flux2_klein", params_backend = "cpu")
 {body}}}
 '''
+
+
+def stage(job):
+    """Panelde gosterilecek adim: karakter araniyor mu, kapak mi ciziliyor"""
+    return 'karakter' if job['items'][0].get('find') else 'kapak_resmi'
 
 
 def budget(llama):
@@ -179,6 +202,7 @@ def paint(root, work, job, gb, total, before):
     p = subprocess.Popen([os.path.join(root, EXE), '-M', 'dgl', '--script', name, '--max-vram', str(gb)], cwd=root, env=env,
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          creationflags=0x08000000 if sys.platform == 'win32' else 0)
+    job_object.kill_with_parent(p)   # panel aniden kapanirsa ekran karti bosalsin
     tail = []
 
     def read():
@@ -193,7 +217,7 @@ def paint(root, work, job, gb, total, before):
         ended = p.poll() is not None
         while done < len(outs) and finished(outs[done]):
             done, last = done + 1, time.monotonic()
-            progress(asama='kapak_resmi', sira=before + done, toplam=total, dosya=job['items'][done - 1]['out'], maske=job['items'][done - 1].get('mask', ''))
+            progress(asama=stage(job), sira=before + done, toplam=total, dosya=job['items'][done - 1]['out'], maske=job['items'][done - 1].get('mask', ''))
         if ended or done == len(outs):
             break
         if time.monotonic() - last > (NEXT_WAIT if done else FIRST_WAIT):
@@ -215,11 +239,11 @@ def check(job):
     if not isinstance(items, list) or not items or not all(isinstance(it, dict) for it in items):
         raise ValueError('çizilecek kapak yok')
     for it in items:
-        if not all(SAFE.fullmatch(str(it.get(k) or '')) for k in ('ref', 'out')) or not SAFE.fullmatch(str(it.get('mask') or 'yok')):
+        if not all(SAFE.fullmatch(str(it.get(k) or '')) for k in ('ref', 'out')) or not all(SAFE.fullmatch(str(it.get(k) or 'yok')) for k in ('mask', 'place')):
             raise ValueError('geçersiz dosya adı')
         it['seed'] = int(it.get('seed') or 1)
     for k in ('w', 'h'):
-        job[k] = max(256, min(1536, round(int(job.get(k) or 0) / 16) * 16))
+        job[k] = max(192, min(1536, round(int(job.get(k) or 0) / 16) * 16))
     return job
 
 
@@ -228,7 +252,7 @@ def run(root, work, job, llama):
     if missing:
         raise RuntimeError('Kapak yapay zekâsı kurulu değil.')
     total, done, tail = len(job['items']), 0, []
-    progress(asama='kapak_resmi', sira=0, toplam=total)
+    progress(asama=stage(job), sira=0, toplam=total)
     gb = budget(llama)
     for _ in range(3):   # bellek yetmezse kalan resimler daha az bellekle yeniden denenir
         got, tail = paint(root, work, dict(job, items=job['items'][done:]), gb, total, done)
@@ -239,7 +263,7 @@ def run(root, work, job, llama):
     # resim saglam ama karakterin kalibi cizilemedi (bellek): kapak yine kullanilir, yalnizca yazi onde kalir
     while done < total and finished(os.path.join(root, work, job['items'][done]['out'])):
         done += 1
-        progress(asama='kapak_resmi', sira=done, toplam=total, dosya=job['items'][done - 1]['out'], maske='')
+        progress(asama=stage(job), sira=done, toplam=total, dosya=job['items'][done - 1]['out'], maske='')
     if not done:
         sys.stderr.write('\n'.join(tail[-8:]) + '\n')
         raise RuntimeError('Kapak resmi çizilemedi.')

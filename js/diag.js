@@ -42,6 +42,9 @@
   async function cmdLine(exe, args) {
     try { const r = await A.runProc(exe, args); return String(r.text || '').split(/\r?\n/).filter(Boolean).slice(0, 3).join(' | '); } catch (e) { return 'çalışmadı: ' + e.message; }
   }
+  // Windows kullanici adi hicbir yazimda kalmaz: C:\\Users\\Ad, C:/Users/Ad, ayarlardaki cift ters bolu, file:/// adresi, kisa ad (ELIFYI~1)
+  const USER_DIR = /([a-z]:[\\/]+(?:Users|Kullan[ıi]c[ıi]lar)[\\/]+)[^\\/"'<>|:*?\r\n]+/gi;
+  const maskHome = (s) => s.replace(new RegExp(os.homedir().replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'gi'), '%USERPROFILE%').replace(USER_DIR, '$1<kullanici>');
   async function build() {
     const rt = path.join(process.env.LOCALAPPDATA || os.homedir(), 'ColiezAutoCut', 'runtime');
     const read = (f) => { try { return fs.readFileSync(path.join(rt, f), 'utf8').trim(); } catch (e) { return '(yok)'; } };
@@ -70,7 +73,7 @@
       '',
       '## Kayıt (log)', ($('log').textContent || '').slice(-60000)
     ];
-    return parts.join('\n').replace(EMAIL, '<e-posta>').replace(new RegExp(os.homedir().replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'gi'), '%USERPROFILE%');
+    return maskHome(parts.join('\n').replace(EMAIL, '<e-posta>'));
   }
   async function save() {
     try {

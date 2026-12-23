@@ -512,6 +512,12 @@
     return e - s >= 0.08 ? { s, e, snapped: true } : { s: w.s, e: w.e, snapped: false };
   }
 
+  // Ayni medya ani timeline'da birden cok yerde olabilir (kopya klip, bastaki fragman): bir kez dinlenir
+  function uniqueMoments(words) {
+    const seen = new Set();
+    return words.filter((w) => { const k = `${w.key}|${w.ms.toFixed(3)}|${w.me.toFixed(3)}`; return !seen.has(k) && seen.add(k); });
+  }
+
   // Ilk gecisteki aday kufurleri, kisa pencerede yeniden dinlenen sonuclarla eslestirir.
   // cands: [{s,e,...}] (medya zamani), wins: [{words:[{s,e,w,p}]}] (cands ile ayni sirada).
   // Donus: her aday icin {s,e,text,p,confirmed} + pencerede bulunan yeni kufurler (extra: true)
@@ -647,7 +653,7 @@
     return (String(text || '').replace(/\s+$/, '') + (text && text.trim() ? '\n' : '') + add.join('\n') + '\n');
   }
 
-  const api = { parseDict, applyDict, setDict, learnPairs, addToDict, isFillerWord, ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange, isTurkish, looksTurkish, resolveLang, upperFor };
+  const api = { parseDict, applyDict, setDict, learnPairs, addToDict, isFillerWord, ASS_PRESETS, chunkLines, buildAss, assColor, DEFAULT_LIST, INSULT_LIST, snapToSpeech, uniqueMoments, matchRefined, applyProtect, findProfane, isHallucination, mergeRanges, trLower, cleanWord, parseRules, isProfane, maskWord, flattenWords, buildLines, speechProtect, censorRange, isTurkish, looksTurkish, resolveLang, upperFor };
   root.ACSPEECH = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

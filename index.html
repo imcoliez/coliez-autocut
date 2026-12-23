@@ -434,7 +434,7 @@
   /* gorunum: simgeler, ust cubuk, adim listesi */
   .ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   h1{height:48px;font-size:15px}
-  .logo{width:26px;height:26px}
+  .logo{width:30px;height:30px}
   .tabs{padding:0 4px}
   .tab{display:flex;flex:1 0 auto;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:50px;padding:0 7px}
   .tab .ic{width:18px;height:18px;transition:color .15s,transform .15s}
@@ -540,6 +540,110 @@
   .tile{transition:border-color .15s,transform .15s}
   .tile:hover{transform:translateY(-1px)}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+  /* Chat Coliez */
+  .botbtn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 6px;margin:0 4px 0 0;width:auto;flex:none;font-size:var(--t-s);font-weight:600;color:#fff;background:var(--accent-tint);border:1px solid var(--accent);border-radius:13px}
+  .botbtn:hover,.botbtn.on{background:var(--accent)}
+  #bot{position:fixed;left:0;right:0;top:40px;bottom:0;z-index:60;flex-direction:column;background:var(--bg)}
+  .bothead{display:flex;align-items:center;gap:8px;height:48px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+  .bothead .iconbtn{display:flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;margin:0;padding:0;color:var(--fg-2);background:none;border:0;border-radius:6px}
+  .bothead .iconbtn:hover{color:#fff;background:var(--surface-2)}
+  .botname{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+  .botname b{color:var(--fg);font-size:var(--t-l)}
+  .botname small{color:var(--muted)}
+  .mk{flex:none;overflow:visible}
+  .mk-eyes{transform-origin:32px 33px;animation:mkblink 4.6s infinite}
+  @keyframes mkblink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+  #bot.think .bothead .mk,.botmsg.wait .mk{animation:mkbob .9s ease-in-out infinite}
+  @keyframes mkbob{50%{transform:translateY(-3px)}}
+  .botbody{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
+  .botside{position:absolute;z-index:3;left:0;top:0;bottom:0;width:230px;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line);transform:translateX(-101%);transition:transform .18s ease}
+  #bot.side .botside{transform:none}
+  #bot_dim{display:none;position:absolute;z-index:2;left:0;right:0;top:0;bottom:0;background:rgba(4,8,18,.55)}
+  #bot.side #bot_dim{display:block}
+  #bot_chats{flex:1;overflow-y:auto;padding:10px 8px}
+  .bothead2{display:flex;align-items:center;gap:5px;width:100%;height:26px;margin:6px 0 1px;padding:0 6px;background:none;border:0;color:var(--muted);font-size:var(--t-s);font-weight:600;text-align:left}
+  .bothead2:hover{color:var(--fg);background:none}
+  .bothead2 span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bothead2 em{font-style:normal;font-weight:400}
+  .bothead2 svg{flex:none;transition:transform .15s}
+  .bothead2.shut svg{transform:rotate(-90deg)}
+  .botmenu{display:flex;flex-direction:column;margin:2px 0 6px 8px;padding:4px;background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px}
+  .botmenu button{width:100%;height:28px;margin:0;padding:0 8px;background:none;border:0;border-radius:5px;color:var(--fg-2);font-weight:400;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .botmenu button:hover{color:#fff;background:var(--accent-tint)}
+  .botmenu .del{color:#ff8a92}
+  .botfield{width:100%;height:30px;margin:0}
+  .botchat{display:flex;align-items:center;border-radius:6px}
+  .botchat button{margin:0;background:none;border:0;color:var(--fg-2);font-weight:400}
+  .botchat button:first-child{flex:1;min-width:0;padding:0 8px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .botchat .iconbtn{flex:none;width:28px;padding:0;display:flex;align-items:center;justify-content:center;opacity:0}
+  .botchat:hover .iconbtn,.botchat .iconbtn:focus,.botchat.open .iconbtn{opacity:1}
+  .botchat:hover,.botchat.on{background:var(--surface-2)}
+  .botchat.on button:first-child{color:var(--fg);font-weight:600}
+  .botside details{margin:0;border-radius:0;border-width:1px 0 0;max-height:60%;overflow-y:auto}
+  .botmain{flex:1;min-width:0;display:flex;flex-direction:column}
+  #bot_list{flex:1;overflow-y:auto;padding:18px 14px 8px;display:flex;flex-direction:column;gap:18px}
+  .botmsg{width:100%;max-width:680px;margin:0 auto;line-height:1.6;min-width:0;font-size:var(--t-m);animation:botin .18s ease-out}
+  @keyframes botin{from{opacity:0;transform:translateY(5px)}}
+  .botmsg p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+  .botmsg.me{display:flex;justify-content:flex-end;align-items:flex-end;gap:8px}
+  .botmsg.me>div{max-width:82%;padding:8px 13px;background:var(--accent-tint);color:var(--fg);border-radius:14px 14px 4px 14px}
+  .botface{flex:none;width:26px;height:26px;border-radius:50%;object-fit:cover}
+  .botmsg.it{display:flex;gap:10px;color:var(--fg)}
+  .botmsg.it>div{flex:1;min-width:0;padding-top:2px}
+  .botmsg.wait p{color:var(--muted)}
+  .botmsg.wait p::after{content:'';display:inline-block;width:18px;height:4px;margin-left:7px;vertical-align:middle;background:radial-gradient(circle 2px,var(--info) 98%,transparent) 0 0/7px 4px;animation:botdots 1s steps(4) infinite}
+  @keyframes botdots{from{width:0}to{width:22px}}
+  .botmsg .mini{margin-top:10px}
+  .botmsg .mini button{width:auto;flex:none;border-radius:14px;padding:0 12px}
+  .botcopy{display:flex;align-items:center;justify-content:center;width:24px;height:22px;margin:4px 0 0 -5px;padding:0;background:none;border:0;color:var(--muted);opacity:0}
+  .botmsg:hover .botcopy,.botcopy:focus{opacity:1}
+  .botcopy:hover{color:var(--fg);background:none}
+  .botcopy.ok{color:var(--ok);opacity:1}
+  .botsrc{margin-top:8px;padding-left:10px;border-left:2px solid var(--line-2);display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+  .botlink{width:auto;max-width:100%;height:auto;margin:0;padding:0;background:none;border:0;color:var(--info);font-weight:400;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .botlink:hover{background:none;text-decoration:underline}
+  .botacts{margin-top:9px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface);overflow:hidden}
+  .botact{display:flex;align-items:center;gap:10px;padding:9px 12px}
+  .botact+.botact{border-top:1px solid var(--line)}
+  .botact>i{flex:none;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid var(--line-2);color:#fff}
+  .botact.now>i{border-color:var(--accent);border-right-color:transparent;animation:botspin .8s linear infinite}
+  @keyframes botspin{to{transform:rotate(360deg)}}
+  .botact.ok>i{background:#1f8f5f;border-color:#1f8f5f}
+  .botact.bad>i{background:#a13c45;border-color:#a13c45}
+  .botact>div{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.4}
+  .botact b{font-weight:600}
+  .botact small{color:var(--muted);overflow-wrap:anywhere}
+  .botact button{flex:none;width:auto;margin:0;padding:0 11px}
+  .bothello{margin:auto;width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;text-align:center}
+  .bothello>b{margin-top:12px;font-size:22px;letter-spacing:-.2px;color:var(--fg)}
+  .bothello>p{margin:5px 0 22px;color:var(--fg-2)}
+  .bottwo{display:flex;gap:12px;width:100%}
+  .botasks{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;text-align:left}
+  .botasks small{color:var(--muted);padding-left:2px}
+  .botasks button{width:100%;height:auto;min-height:36px;margin:0;padding:8px 12px;text-align:left;font-weight:400;line-height:1.35;color:var(--fg-2);background:var(--surface);border:1px solid var(--line);border-radius:9px}
+  .botasks button:hover{color:#fff;border-color:var(--accent);background:var(--surface-2)}
+  .botfoot{flex:none;padding:8px 14px 14px}
+  .botbar{display:flex;align-items:flex-end;gap:4px;max-width:708px;margin:0 auto;padding:6px 6px 6px 16px;background:var(--input);border:1px solid var(--line-2);border-radius:22px;transition:border-color .15s}
+  .botbar:focus-within,#bot.listen .botbar{border-color:var(--accent)}
+  .botbar textarea{flex:1;min-width:0;height:28px;min-height:0;max-height:120px;margin:0;resize:none;background:none;color:var(--fg);border:0;outline:0;box-shadow:none;padding:5px 0;font:inherit;font-size:var(--t-m);line-height:18px}
+  .botbar button{flex:none;width:30px;height:30px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;border:0;color:var(--fg-2);background:none}
+  .botbar button:hover{color:#fff;background:var(--surface-2)}
+  #bot.typed #bot_send,#bot.think #bot_send{color:#fff;background:var(--accent)}
+  .botbar .halt,.think .botbar .go{display:none}
+  .think .botbar .halt{display:inline}
+  #bot_wave{display:none;flex:1;align-items:center;gap:3px;height:30px;color:var(--fg-2)}
+  #bot.listen #bot_wave{display:flex}
+  #bot.listen textarea,#bot.listen #bot_send,#bot_wave .w2,#bot.hear #bot_wave .w1{display:none}
+  #bot.hear #bot_wave .w2{display:inline}
+  #bot_wave i{width:3px;height:22px;border-radius:2px;background:var(--info);transform:scaleY(calc(var(--ses,.08)*var(--k,1)));transition:transform .12s}
+  #bot_wave i:nth-child(2),#bot_wave i:nth-child(6){--k:.8}#bot_wave i:nth-child(1),#bot_wave i:nth-child(7){--k:.5}#bot_wave i:nth-child(4){--k:1.05}
+  #bot_wave span{margin-left:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #bot.listen #bot_mic{color:#fff;background:#b8404b}
+  .botme{display:flex;align-items:center;gap:6px;color:var(--fg-2)}
+  .botme span{flex:1}
+  @media (min-width:700px){.botside{position:static;transform:none;flex:none}#bot.nar .botside,#bot.side #bot_dim{display:none}}
+  @media (max-width:430px){.bottwo{flex-direction:column}}
+  @media (prefers-reduced-motion:reduce){.mk-eyes,#bot.think .bothead .mk,.botmsg,.botmsg.wait .mk{animation:none}}
 </style>
 <script src="js/boot.js"></script>
 <script defer src="js/dsp.js"></script>
@@ -556,6 +660,7 @@
 <script defer src="js/hoverplay.js"></script>
 <script defer src="js/remind.js"></script>
 <script defer src="js/coverparts.js"></script>
+<script defer src="js/subject.js"></script>
 <script defer src="js/titlefx.js"></script>
 <script defer src="js/scenetext.js"></script>
 <script defer src="js/coverstyle.js"></script>
@@ -576,15 +681,42 @@
 <script defer src="js/calls.js"></script>
 <script defer src="js/meta.js"></script>
 <script defer src="js/allinone.js"></script>
+<script defer src="js/bot-core.js"></script>
+<script defer src="js/bot-acts.js"></script>
+<script defer src="js/bot.js"></script>
 <script defer src="js/cleanup.js"></script>
 <script defer src="js/diag.js"></script>
 </head>
 <body>
-  <h1><img class="logo" src="img/logo.png" alt="">Coliez Studio <small>v2.0.0</small><select id="powermode" class="powersel" title="Nazik: PC rahat kalır, iş yavaş biter. Tam güç: iş en hızlı biter."><option value="nazik">Nazik</option><option value="tam">Tam güç</option></select><span id="badge_ff" class="badge">ffmpeg…</span><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
+  <h1><img class="logo" src="img/logo.png" alt="">Coliez Studio <small>v2.0.0</small><select id="powermode" class="powersel" title="Nazik: PC rahat kalır, iş yavaş biter. Tam güç: iş en hızlı biter."><option value="nazik">Nazik</option><option value="tam">Tam güç</option></select><span id="badge_ff" class="badge">ffmpeg…</span><button id="bot_open" class="botbtn" title="Sor, fikir al, araştır"><svg class="mk" width="18" height="18"><use href="#maskot"/></svg>Chat Coliez</button><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et">⟳</button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
 
+  <!-- ===== CHAT COLIEZ ===== -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="maskot" viewBox="0 0 64 64">
+    <path class="mk-band" d="M12 32C12 17 20 9 32 9s20 8 20 23" fill="none" stroke="#9dbcff" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M23 53v6M41 53v6" stroke="#2549a3" stroke-width="6" stroke-linecap="round"/>
+    <path d="M32 15c13 0 19 8 19 20s-6 20-19 20-19-8-19-20 6-20 19-20z" fill="#3d6fdf"/>
+    <path d="M18 43c3 7 8 9 14 9s11-2 14-9c-3 9-8 12-14 12s-11-3-14-12z" fill="#2f5bc0"/>
+    <rect x="6" y="27" width="10" height="17" rx="5" fill="#dfe9ff"/><rect x="48" y="27" width="10" height="17" rx="5" fill="#dfe9ff"/>
+    <g class="mk-eyes"><rect x="22" y="28" width="6" height="10" rx="3" fill="#fff"/><rect x="36" y="28" width="6" height="10" rx="3" fill="#fff"/></g>
+    <path d="M27 44q5 4 10 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+  </symbol></svg>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-side" viewBox="0 0 16 16"><path d="M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM6.5 2.5v11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-dots" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></g></symbol><symbol id="i-new" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mic" viewBox="0 0 16 16"><path d="M8 2a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7V14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-copy" viewBox="0 0 16 16"><path d="M5.5 5.5h7v8h-7zM3.5 10.5v-8h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-ok" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-bad" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+  <div id="bot" style="display:none">
+    <div class="bothead"><button id="bot_menu" class="iconbtn" title="Sohbetleri aç / kapat"><svg width="16" height="16"><use href="#i-side"/></svg></button><svg class="mk" width="30" height="30"><use href="#maskot"/></svg><div class="botname"><b>Chat Coliez</b><small id="bot_state">Sormaya hazır</small></div><button id="bot_new" class="iconbtn" title="Yeni sohbet"><svg width="16" height="16"><use href="#i-new"/></svg></button><button id="bot_close" class="iconbtn" title="Kapat"><svg width="14" height="14"><use href="#i-bad"/></svg></button></div>
+    <div class="botbody">
+      <aside class="botside"><div id="bot_chats"></div>
+        <details class="sub"><summary>Hakkında bildiklerim ve gizlilik</summary><div id="bot_me"></div>
+          <div class="hint">Sohbetlerin, sesin ve bu notlar bu bilgisayardan çıkmaz; ses hiç kaydedilmez. Güncel bir şey sorduğunda yalnızca aranacak birkaç kelime ya da yapıştırdığın bağlantı Vikipedi, Steam, YouTube ve GDELT gibi sitelere gider. İnternet yoksa bildikleriyle cevap verir.</div></details></aside>
+      <div id="bot_dim"></div>
+      <main class="botmain">
+        <div id="bot_list"></div>
+        <div class="botfoot"><div class="botbar"><textarea id="bot_text" rows="1" maxlength="3000" placeholder="Bir şey sor ya da yaptır"></textarea><div id="bot_wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="w1">Dinliyorum, bitince kendim anlarım</span><span class="w2">Yazıya döküyorum</span></div><button id="bot_mic" title="Konuşarak yaz"><svg width="16" height="16"><use href="#i-mic"/></svg></button><button id="bot_send" title="Gönder"><svg width="16" height="16"><use class="go" href="#i-send"/><rect class="halt" x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button></div></div>
+      </main>
+    </div>
+  </div>
   <div class="tabs">
     <button class="tab on" data-tab="home">Ana</button>
     <button class="tab" data-tab="cut">Kes</button>
@@ -974,6 +1106,8 @@
         <div class="row"><label>Renk doygunluğu</label><input id="th_sat" type="range" min="0" max="200" step="5" value="100"><span id="th_sat_v" class="val"></span></div>
         <div class="row"><label>Yakınlaştırma</label><input id="th_zoom" type="range" min="100" max="170" step="5" value="100"><span id="th_zoom_v" class="val"></span></div>
         <div class="row"><label>Kenar karartma</label><input id="th_vigs" type="range" min="0" max="100" step="5" value="15"><span id="th_vigs_v" class="val"></span></div>
+        <div class="row"><label>Karakterin çevresinde ışık</label><select id="th_glow"><option value="auto" selected>Tarza göre</option><option value="on">Her kapakta</option><option value="off">Kapalı</option></select><input id="th_glowcol" type="color" value="#ffb52e" class="col"></div>
+        <div class="row"><label>Işığın kalınlığı</label><input id="th_glowk" type="range" min="30" max="250" step="10" value="100"><span id="th_glowk_v" class="val"></span></div>
         <div class="row"><label>Renk tonu</label><input id="th_tint" type="range" min="-50" max="50" step="5" value="0" title="Sola soğuk (mavi), sağa sıcak (turuncu)"><span id="th_tint_v" class="val"></span></div>
       </details>
       <details class="sub"><summary>Bölüm numarası (#1, #2)</summary>

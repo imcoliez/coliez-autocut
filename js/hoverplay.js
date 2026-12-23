@@ -71,7 +71,7 @@
       if (ready && shown === sig && (loaded || !now)) return ready;
       shown = sig; loaded = false;
       b.classList.add('wait');
-      const mine = ready = (o.file ? Promise.resolve(o.file) : fileOf(o, now)).then((f) => { if (shown === sig) { const u = A.fileUrlOf(f) + '#t=0.1'; if (v.src !== u) v.src = u; loaded = true; } return f; });
+      const mine = ready = (o.file ? Promise.resolve(o.file) : fileOf(o, now)).then((f) => { if (shown === sig) { const u = A.fileUrlOf(f) + (o.v ? '?' + o.v : '') + '#t=0.1'; if (v.src !== u) v.src = u; loaded = true; } return f; });
       ready.then(() => { b.classList.remove('wait', 'bad'); b.title = HELP; }, (e) => { if (ready === mine) ready = null; b.classList.remove('wait'); b.classList.add('bad'); b.title = T('Önizleme hazırlanamadı') + ': ' + e.message; });
       return ready;
     };
@@ -79,6 +79,8 @@
     b.onmouseleave = () => { over = false; clearTimeout(timer); v.pause(); b.classList.remove('play'); };
     b.onclick = () => get(true).then(onOpen, () => { /* baslikta yazar */ });
     b.load = () => get().catch(() => { /* baslikta yazar */ });
+    // ayni ada yeni Shorts yazilacak: dosya birakilir, sonraki bakista yeniden acilir
+    b.release = () => { clearTimeout(timer); v.pause(); v.removeAttribute('src'); v.load(); ready = null; shown = ''; loaded = false; b.classList.remove('play'); };
     return b;
   }
   window.ACHOVER = { box };

@@ -135,7 +135,7 @@
   const $ = (id) => document.getElementById(id);
   const T = (x) => (window.ACI18N && window.ACI18N.t ? window.ACI18N.t(x) : x);
   const val = (id, def) => { const e = $(id); return e && e.value ? e.value : def; };
-  const FRAME_STEP = 1.0, SAVE_DELAY = 500, LIST_W = 270;
+  const FACE_BONUS = 60, CALM_COST = 40, FRAME_STEP = 1.0, SAVE_DELAY = 500, LIST_W = 270;
 
   const loadImg = (file) => new Promise((resolve, reject) => {
     const im = new Image();
@@ -176,7 +176,7 @@
     g.imageSmoothingQuality = 'high';
     g.drawImage(src, 0, 0, CW, CH);
     g.filter = 'none';
-    const r = SC.draw(g, { img: src, W: CW, H: CH, subject: P.subjectFor(d, CW, CH), lines: d.text.map((l) => String(l || '').trim().toLocaleUpperCase('tr')), parts: d.parts, style: d.fx, scale: (d.size || 100) / 100,
+    const r = SC.draw(g, { img: src, W: CW, H: CH, subject: P.subjectFor(d, CW, CH), glow: P.glowOf(d), lines: d.text.map((l) => String(l || '').trim().toLocaleUpperCase('tr')), parts: d.parts, style: d.fx, scale: (d.size || 100) / 100,
       spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, logo: d.logo && (!on || on.checked) ? { img: d.logo, scale: ((+val('vr_clogosize', 100) || 100) / 100) * CP.get(d, 'logo').s, off: d.lOff } : null });
     d.lBox = r.lBox; d.rBoxes = r.rows; d.at = r.spot;
     if (!$('th_frame') || $('th_frame').checked) {
@@ -298,14 +298,20 @@
   async function make(frames, text, out, grab, alts) {
     const cands = [];
     for (const f of frames) {
-      try { const img = await loadImg(f.file); cands.push(Object.assign({ img, t: f.t, probe: f.probe ? pixels(await loadImg(f.probe)).data : null }, pixels(img))); } catch (e) { /* aday atlanir */ }
+      try { const img = await loadImg(f.file); cands.push(Object.assign({ img, file: f.file, t: f.t, probe: f.probe ? pixels(await loadImg(f.probe)).data : null }, pixels(img))); } catch (e) { /* aday atlanir */ }
     }
     if (!cands.length) return null;
     const still = stillPenalties(cands), pts = cands.map((c, i) => frameScore(c.data, c.W, c.H) - still[i]);
-    const best = cands[pts.indexOf(Math.max(...pts))];
+    // yuzu onden gorunen kare varsa o secilir (menu / harita kareleri haric)
+    const seen = await P.faces(cands.map((c) => c.file)), front = window.ACSUBJECT.bestFaces(cands.map((c, i) => ({ t: c.t, faces: seen[i] })));
+    cands.forEach((c, i) => {
+      if (c.probe && window.ACSUBJECT.fixedCamera(c.data, c.probe, c.W, c.H)) pts[i] -= CALM_COST;   // konusma / dukkan ekrani: karsidaki kisi oyuncu degil
+      else if (front[i] && !still[i] && !(c.probe && window.ACSUBJECT.pasted(c.data, c.probe, c.W, c.H, front[i]))) pts[i] += FACE_BONUS;
+    });
+    const bi = pts.indexOf(Math.max(...pts)), best = cands[bi];
     const ls = Array.isArray(text) ? text : splitLines(text);
     const st = plan[covers.length % (plan.length || 1)] || { look: 'kahraman', fx: 'altin' };
-    const d = { frame: best.img, pic: null, mask: null, look: st.look, fx: st.fx, spot: -1, seed: 211 + covers.length * 37, t: best.t, text: [ls[0] || '', ls[1] || ''], alts: alts || [], size: 100, lOff: { x: 0, y: 0 }, tOff: { x: 0, y: 0 }, out, grab };
+    const d = { frame: best.img, face: front[bi], pic: null, mask: null, look: st.look, fx: st.fx, spot: -1, seed: 211 + covers.length * 37, t: best.t, text: [ls[0] || '', ls[1] || ''], alts: alts || [], size: 100, lOff: { x: 0, y: 0 }, tOff: { x: 0, y: 0 }, out, grab };
     show(d);
     saveRaw(d);
     save(d);
@@ -315,7 +321,7 @@
   async function paintAll(game) {
     const list = covers.filter((d) => !d.pic && d.look !== CS.RAW);
     if (!list.length || !$('th_ai').checked || !P.ready()) return 0;
-    return P.paint(list.map((d) => ({ img: d.frame, look: d.look, seed: d.seed })), { game, tall: true, onDone: (i, pic, mask) => {
+    return P.paint(list.map((d) => ({ img: d.frame, face: d.face, look: d.look, seed: d.seed })), { game, tall: true, onDone: (i, pic, mask) => {
       const d = list[i];
       Object.assign(d, { pic, mask, subject: undefined });
       render(d.cv, d); save(d);
@@ -396,7 +402,7 @@
     };
   }
   // Kapak sekmesindeki renk / cerceve degisince Shorts kapaklari da yenilenir
-  ['vr_clogo', 'vr_clogosize', 'th_frame', 'th_fcol', 'th_fw'].forEach((id) => {
+  ['th_glow', 'th_glowcol', 'th_glowk', 'vr_clogo', 'vr_clogosize', 'th_frame', 'th_fcol', 'th_fw'].forEach((id) => {
     const e = $(id);
     if (!e) return;
     const re = () => covers.forEach((d) => { render(d.cv, d); saveSoon(d); });

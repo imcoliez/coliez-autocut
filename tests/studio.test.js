@@ -74,6 +74,8 @@ test('normalizeChannel accepts handles and youtube links only', () => {
   assert.strictEqual(C.normalizeChannel('https://WWW.YouTube.com/channel/UCabc?x=1#frag'), 'https://www.youtube.com/channel/UCabc?x=1');
   assert.strictEqual(C.normalizeChannel('https://youtu.be/dQw4w9WgXcQ'), 'https://youtu.be/dQw4w9WgXcQ');
   assert.strictEqual(C.normalizeChannel('a b'), '');
+  assert.strictEqual(C.normalizeChannel('@çağrıİş'), '@çağrıİş');
+  assert.strictEqual(C.normalizeChannel('çağrı/../x'), '');
 });
 
 test('panel kaydi: CEP gibi module tanimliyken de global ACSTUDIOCORE yazilir', () => {

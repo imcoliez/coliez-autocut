@@ -372,7 +372,7 @@ namespace ColiezStudioSetup
         FlatButton go;
         string work, ext;
         bool unpackedFull; // false: plan icin yalnizca scripts/ ve CSXS/ cikarildi
-        bool busy, planOk;
+        bool busy, planKnown, planOk;   // planKnown: disk bilgisi gercekten okunabildi
         // pencere kurulum sirasinda kapatildi: ikinci betik baslatilmaz, bitis sayfasi kurulmaz
         volatile bool cancelled;
         // kurulum betiklerinin "yer yetmiyor" cikis kodu (setup-runtime.ps1 / setup-ai.ps1 exit 3)
@@ -597,7 +597,7 @@ namespace ColiezStudioSetup
             string kind = J(p, "paket");
             string how = kind == "vulkan" ? T("Ekran kartında (hızlı)", "On the graphics card (fast)") : T("İşlemcide (daha yavaş)", "On the CPU (slower)");
             double need = Num(J(p, "disk_gb")), free = Num(J(p, "bos_gb"));
-            planOk = free >= need + 1;
+            planOk = free >= need + 1; planKnown = true;
             SetPlan(0, J(p, "kart"), Theme.Fg);
             SetPlan(1, how, Theme.Fg);
             SetPlan(2, J(p, "indirme_gb") == "0" ? T("Hepsi zaten yüklü", "Already installed") : "~" + Dec(J(p, "indirme_gb")) + " GB", Theme.Fg);
@@ -619,7 +619,7 @@ namespace ColiezStudioSetup
         // ---------------------------------------------------------------- 2) kurulum
         void StartInstall()
         {
-            if (!planOk && MessageBox.Show(T("Diskte yeterli yer görünmüyor. Yine de denensin mi?", "There doesn't seem to be enough disk space. Try anyway?"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (planKnown && !planOk && MessageBox.Show(T("Diskte yeterli yer görünmüyor. Yine de denensin mi?", "There doesn't seem to be enough disk space. Try anyway?"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             BuildInstallPage();
             busy = true;
             new Thread(InstallAll) { IsBackground = true }.Start();
@@ -832,7 +832,9 @@ namespace ColiezStudioSetup
             }
             AcceptButton = close;
             close.Focus();
-            try { Directory.Delete(work, true); work = null; ext = null; } catch { }
+            // once unutulur: silme yarida kalirsa "Tekrar dene" eksik klasorle degil yeniden acilan paketle surer
+            ext = null;
+            try { Directory.Delete(work, true); work = null; } catch { }
         }
 
         // tesekkur paneli: buyuk "Tesekkurler!", Coliez imzali kisa not, altinda numarali siradaki adimlar

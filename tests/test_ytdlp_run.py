@@ -73,6 +73,20 @@ class Run(unittest.TestCase):
         self.assertEqual((c['id'], c['ad'], c['url'], c['kulp']), ('UC' + 'a' * 22, 'Kanal & Ben', 'https://yt3.example/a=s900', '@kanal'))
         self.assertIsNone(ci.parse_page('<html>', '@kanal'))
 
+    def test_missing_program_is_downloaded_into_the_install_folder(self):
+        with mock.patch.dict(os.environ, LOCALAPPDATA=self.tmp.name):
+            tools = os.path.dirname(y.home())
+            os.makedirs(tools)
+            files = self.official()
+            real, seen = y._call, []
+
+            def call(exe, args, timeout):
+                seen.append(exe)
+                return {'a': 1} if os.path.exists(exe) else real(exe, args, timeout)
+            with mock.patch.object(y, '_call', call), mock.patch.object(y, '_get', lambda url, cap: files[url.rsplit('/', 1)[1]]):
+                self.assertEqual(y.run('', []), {'a': 1})
+            self.assertEqual(seen, [y.home(), os.path.join(tools, y.NEW_NAME)])
+
 
 if __name__ == '__main__':
     unittest.main()

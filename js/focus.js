@@ -61,10 +61,12 @@ while ($true) {
       const enc = Buffer.from(PS, 'utf16le').toString('base64');
       // -EncodedCommand argumanlari almaz: betik once degiskene alinir, sonra sahip PID'i ile cagrilir
       const wrap = `$s=[ScriptBlock]::Create([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${enc}'))); & $s ${process.pid}`;
-      proc = spawn(((process.env.SystemRoot || process.env.windir || 'C:\\Windows') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', wrap], { windowsHide: true });
+      const me = proc = spawn(((process.env.SystemRoot || process.env.windir || 'C:\\Windows') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', wrap], { windowsHide: true });
       proc.stdout.on('data', (d) => { restored += (String(d).match(/geri/g) || []).length; });
-      proc.on('exit', () => { proc = null; });
-      proc.on('error', () => { proc = null; });
+      // yalnizca kendisi hala gecerliyse: eskisi gec kapanirsa yenisi unutulup acik kalirdi
+      const gone = () => { if (proc === me) proc = null; };
+      me.on('exit', gone);
+      me.on('error', gone);
     } catch (e) { proc = null; }
   }
 

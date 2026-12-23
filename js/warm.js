@@ -4,7 +4,7 @@
 // Is bitince kisa sure bekler, yeni is gelmezse kapanir ki ekran karti bellegi ve RAM bosalsin. Panel kapaninca stdin kapanir, onlar da kapanir.
 (function () {
   'use strict';
-  const IDLE_LLM_MS = 45000, IDLE_ASR_MS = 60000;
+  const IDLE_LLM_MS = 45000, IDLE_CHAT_MS = 300000, IDLE_ASR_MS = 60000;
   // Iki model birden acik kalabilsin: az RAM'li bilgisayarda (8 GB) her is eskisi gibi tek basina acilip kapanir
   const MIN_RAM = 14e9;
   const enoughRam = (total) => total >= MIN_RAM;
@@ -24,8 +24,8 @@
   // o: {spawn(), StringDecoder, idleMs, kill(proc), track(proc)}
   // Yazi modeli sunucusu: ready() -> Promise<'port' | ''>
   function makeHost(o) {
-    let cur = null, timer = null, hold = 0;
-    const arm = () => { clearTimeout(timer); if (cur && !hold) timer = setTimeout(close, o.idleMs); };
+    let cur = null, timer = null, hold = 0, idle = o.idleMs;
+    const arm = () => { clearTimeout(timer); if (cur && !hold) timer = setTimeout(close, idle); };
     function close() { clearTimeout(timer); const c = cur; cur = null; if (c) { c.done(''); o.kill(c.p); } }
     function ready() {
       clearTimeout(timer);
@@ -44,7 +44,7 @@
       return me.port;
     }
     // begin/end: is surerken kapanmaz
-    return { ready, close, begin() { hold++; clearTimeout(timer); }, end() { hold = Math.max(0, hold - 1); arm(); }, touch: arm, isOpen: () => !!cur };
+    return { ready, close, begin() { hold++; clearTimeout(timer); }, end() { hold = Math.max(0, hold - 1); arm(); }, touch: arm, setIdle(ms) { idle = ms || o.idleMs; if (cur && !hold) arm(); }, isOpen: () => !!cur };
   }
 
   // Konusma modeli iscisi: run(args, onText) -> Promise<{code, text} | null>. null: isci yok / cöktü, eski yol kullanilsin
@@ -83,7 +83,7 @@
     return { run, close, isOpen: () => !!cur, isBusy: () => !!(cur && cur.job) };
   }
 
-  const api = { makeHost, makeWorker, lineReader, enoughRam, IDLE_LLM_MS, IDLE_ASR_MS };
+  const api = { makeHost, makeWorker, lineReader, enoughRam, IDLE_LLM_MS, IDLE_CHAT_MS, IDLE_ASR_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACWARM = api;
 })();

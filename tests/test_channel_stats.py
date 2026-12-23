@@ -66,6 +66,21 @@ class ChannelStatsTest(unittest.TestCase):
             with open(path, encoding='utf-8') as fh:
                 self.assertEqual(json.load(fh)['uzun'][0]['id'], 'v1')
 
+    def test_growth_history_survives_when_the_channel_page_cannot_be_read(self):
+        boom = mock.Mock(side_effect=OSError('timed out'))
+        lists = {'channel_id': CID, 'entries': [{'id': 'v1', 'title': 'A', 'timestamp': 1, 'view_count': 5, 'duration': 6}]}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(cs.ci, 'save_image', return_value=''), \
+                mock.patch.object(cs, 'about', boom), mock.patch.object(cs, 'feed', boom), mock.patch.object(cs.ci, 'ytdlp_json', return_value=lists):
+            path = os.path.join(d, 'istatistik.json')
+            past = [{'g': '2026-12-01', 'abone': 9, 'izlenme': 8}]
+            with open(path, 'w', encoding='utf-8') as fh:
+                json.dump({'id': CID, 'abone': 9, 'gecmis': past}, fh)
+            errors = cs.collect('@abc', 'y', d, 'tr')
+            with open(path, encoding='utf-8') as fh:
+                got = json.load(fh)
+        self.assertEqual((got['id'], got['abone'], got['gecmis']), (CID, 9, past))
+        self.assertNotIn('timed out', ' '.join(errors))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -6,6 +6,8 @@
   const FONT = '"Segoe UI Black", "Arial Black", Impact, sans-serif';   // kalin, genis; Turkce harfleri tam, Windows'la gelir
   const FX = typeof window !== 'undefined' && window.ACTITLEFX ? window.ACTITLEFX : require('./titlefx.js');   // CEP'te module da var, goreli require calismaz
 
+  const SUBJECT = typeof window !== 'undefined' && window.ACSUBJECT ? window.ACSUBJECT : require('./subject.js');
+
   const DEPTH = 0.16, STEP = 1.6;            // harf derinligi (yazi boyunun orani) ve kopyalar arasi piksel
   const HIDE_MAX = 0.18, LETTER_HIDE_MAX = 0.5; // karakterin ortebilecegi en cok yazi payi: butun yazi / tek harf (ustunde yazi okunmaz)
   const KEY_LO = 60, KEY_HI = 150;          // yesil perde esikleri
@@ -359,7 +361,32 @@
   }
 
   // g'de resim hazir cizili olmali (renk ayarlariyla); karakter oradan kesilip yazinin onune geri konur.
-  // o: {img, W, H, subject, lines, style, font, scale, spot (yoksa en bos yer), off, tilt, color, seed, logo: {img, scale, alpha, off}, fog 0..1}
+  // Ana karakterin cevresinde parlak cizgi. Yalnizca ana parca (arkadaki kisiler degil); resme degil kapaga cizilir, panelden acilip kapanir
+  function ringOf(sub, W, H, color, k) {
+    const key = [W, H, color, k].join();
+    if (sub.ring && sub.ringKey === key) return sub.ring;
+    const part = SUBJECT.main(sub.grid, sub.gw, sub.gh), r = (Math.min(W, H) / 210) * k, one = document.createElement('canvas'), out = document.createElement('canvas');
+    sub.ringKey = key; sub.ring = null;
+    if (!part) return null;
+    const cell = layer('parca', sub.gw, sub.gh);
+    cell.fillStyle = '#fff';
+    for (const c of part.cells) cell.fillRect((c % sub.gw) - 1, Math.floor(c / sub.gw) - 1, 3, 3);
+    one.width = out.width = W; one.height = out.height = H;
+    const o = one.getContext('2d');
+    o.drawImage(cell.canvas, 0, 0, W, H); o.globalCompositeOperation = 'source-in'; o.drawImage(sub.alpha, 0, 0);
+    const fat = (name, rad) => { const l = layer(name, W, H); for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; l.drawImage(one, Math.cos(a) * rad, Math.sin(a) * rad); } l.globalCompositeOperation = 'source-in'; return l; };
+    const g = out.getContext('2d'), glow = fat('halka', r * 1.6);
+    glow.fillStyle = color; glow.fillRect(0, 0, W, H);
+    g.filter = `blur(${(r * 3.2).toFixed(1)}px)`; g.drawImage(glow.canvas, 0, 0); g.globalAlpha = 0.8;
+    g.filter = `blur(${(r * 0.9).toFixed(1)}px)`; g.drawImage(glow.canvas, 0, 0); g.globalAlpha = 1;
+    const core = fat('halka', r * 0.75);
+    core.fillStyle = '#FFF6D8'; core.fillRect(0, 0, W, H);
+    g.filter = `blur(${(r * 0.25).toFixed(1)}px)`; g.drawImage(core.canvas, 0, 0); g.filter = 'none';
+    g.globalCompositeOperation = 'destination-out'; g.drawImage(one, 0, 0);
+    sub.ring = out;
+    return out;
+  }
+  // o: {img, W, H, subject, glow: {color, k}, lines, style, font, scale, spot (yoksa en bos yer), off, tilt, color, seed, logo: {img, scale, alpha, off}, fog 0..1}
   // Donus {box, lBox, spot, front (yazi karakterin onunde mi), subject}
   function draw(g, o) {
     const { W, H, img } = o, tall = H > W, sub = o.subject || detailOf(g.canvas, W, H), sun = lightOf(img), mat = materialOf(o.style, o.color);
@@ -384,12 +411,14 @@
       } else p = tryAt(at);
       if (p && o.off) p = place(g, Object.assign({}, o, { lines, scale: (o.scale || 1) * p.k }), spots[at], W, H);
     }
+    const ring = sub.alpha && o.glow && o.glow.k > 0 ? ringOf(sub, W, H, o.glow.color, o.glow.k) : null;
     const rows = p ? rowsOf(p, o, mat) : [], all = p ? unionOf(rows) : null;
     const cover = p ? hidden({ letters: p.letters.map((b) => rows.find((q) => q.slot === b.slot).map(b)) }, sub, W, H) : { max: 0, avg: 0 }, front = !sub.alpha || blocked(cover);
     const S = p ? p.block.size : H * 0.16, vp = { x: W / 2, y: H * (tall ? 0.62 : 0.78) };
     // karakterin bu anki (renk ayarli) hali: yazidan once kopyalanir
     let cut = null;
     if (sub.alpha) { const c = layer('kesik', W, H); c.drawImage(sub.alpha, 0, 0); c.globalCompositeOperation = 'source-in'; c.drawImage(g.canvas, 0, 0); cut = c.canvas; }
+    if (ring && front) g.drawImage(ring, 0, 0);
     const drawSolid = (name, face, side, box, size, far) => putSolid(g, { W, H, vp, glow: mat.light }, name, face, side, box, size, far);
     let lBox = null;
     let lateLogo = null;
@@ -432,7 +461,7 @@
         embers(g, String(o.seed || 1), all, S, hexRgb(mat.light), Math.round(26 * k));
       }
     }
-    if (!front && cut) g.drawImage(cut, 0, 0);
+    if (!front && cut) { if (ring) g.drawImage(ring, 0, 0); g.drawImage(cut, 0, 0); }
     if (lateLogo) lateLogo();
     return { box: all || { x: 0, y: 0, w: 0, h: 0 }, rows: rows.map((q) => Object.assign({ slot: q.slot }, q.box)), lBox, spot: Math.max(0, at), front, subject: sub };
   }

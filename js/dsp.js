@@ -635,11 +635,22 @@
     return out;
   }
 
+  // Sesi dosyanin KENDI zamaninda okuyan ffmpeg ayarlari. Suzgec olmadan ffmpeg, videodan gec baslayan ya da ortasi eksik
+  // sesi bosluksuz birlestirir: butun kelime ve kesim zamanlari o kadar erkene kayar (olculdu). Duzgun dosyada cikti birebir ayni.
+  // lo / dur verilmezse tamami. toFixed: ffmpeg "4e-12" gibi yazilan sureyi kabul etmiyor.
+  function audioArgs(file, stream, rate, lo, dur) {
+    const cut = dur === undefined ? [] : ['-ss', Math.max(0, lo).toFixed(6), '-t', dur.toFixed(6)];
+    return [...cut, '-i', file, '-vn', '-map', '0:a:' + (stream - 1), '-af', 'aresample=async=1:first_pts=0', '-ac', '1', '-ar', String(rate)];
+  }
+
   // Medya zamanindaki altyazilari yeni timeline zamanina cevirir (ikili arama)
   // minDur: bundan kisa kalanlar atilir (tek kelime eslerken daha kucuk verilir). Diger alanlar korunur.
+  const APART_SEC = 0.1;
   function mapSubtitles(segs, piecesIn, minDur) {
     const minD = minDur === undefined ? 0.15 : minDur;
     const pieces = piecesIn.slice().sort((a, b) => a.mStart - b.mStart);
+    const reach = []; // reach[i]: ilk i+1 parcanin uzandigi en ileri medya ani
+    for (const p of pieces) reach.push(Math.max(p.mEnd, reach.length ? reach[reach.length - 1] : -Infinity));
     const out = [];
     for (const g of segs) {
       // mStart < g.e olan son parca
@@ -647,9 +658,8 @@
       while (lo < hi) { const mid = (lo + hi) >> 1; if (pieces[mid].mStart < g.e - 1e-6) lo = mid + 1; else hi = mid; }
       const ov = [];
       for (let i = lo - 1; i >= 0; i--) {
-        const p = pieces[i];
-        if (p.mEnd > g.s + 1e-6) ov.push(p);
-        else if (g.s - p.mEnd > 600) break; // cok geride, ilgisiz
+        if (reach[i] <= g.s + 1e-6) break; // daha geridekilerin hicbiri bu ana uzanmiyor
+        if (pieces[i].mEnd > g.s + 1e-6) ov.push(pieces[i]);
         if (ov.length > 400) break;
       }
       if (!ov.length) continue;
@@ -657,7 +667,10 @@
       // ayni an timeline'da birden cok yerde olabilir (kopyalanmis klip): her kopya kendi altyazisini alir
       const chains = [[ov[0]]];
       for (let i = 1; i < ov.length; i++) {
-        if (ov[i].mStart < ov[i - 1].mEnd - 1e-6) chains.push([ov[i]]); else chains[chains.length - 1].push(ov[i]);
+        const a = ov[i - 1], b = ov[i], skip = b.mStart - a.mEnd;
+        // timeline'da ayri yere tasinmis devami ayri sayilir (yoksa kelime iki yerin arasini kaplardi)
+        const apart = b.tStart - (a.tStart + a.mEnd - a.mStart) > Math.max(0, skip) + APART_SEC;
+        if (skip < -1e-6 || apart) chains.push([b]); else chains[chains.length - 1].push(b);
       }
       const share = (ch) => ch.reduce((a, p) => a + Math.min(g.e, p.mEnd) - Math.max(g.s, p.mStart), 0);
       const most = Math.max(...chains.map(share));
@@ -696,7 +709,11 @@
         if (/\bmono\b/.test(line)) ch = 1;
         else if (/\bstereo\b/.test(line)) ch = 2;
         else if (/5\.1/.test(line)) ch = 6;
-        else { const m = line.match(/(\d+)\s*channels/); if (m) ch = +m[1]; }
+        else if (/\bquad\b/.test(line)) ch = 4;
+        else {
+          const m = line.match(/(\d+)\s*channels/), xy = line.match(/,\s*(\d)\.(\d)(?:\([^)]*\))?\s*(?:,|$)/); // 7.1, 4.0, 2.1
+          if (m) ch = +m[1]; else if (xy) ch = +xy[1] + +xy[2];
+        }
         r.audio.push({ rate: hz ? +hz[1] : 48000, channels: ch });
       }
     }
@@ -797,7 +814,7 @@
 
   const api = {
     WIN, FT, LEVELS, norm, sub, silenceCuts, quietSpeech, fillerCuts, featureStats, computeFeatures, finalizeFeatures, fillerCandidates, fillerScore, trainFillerModel, FILLER_PRIOR, breathCuts, makeFeatureStreamer, makeEnergyMeter, otsuThreshold, otsuInfo, localThresholds,
-    parseSrt, buildSrt, postCutPieces, mapSubtitles, tidySubtitles, parseProbe, fileUrl, buildXmeml
+    audioArgs, parseSrt, buildSrt, postCutPieces, mapSubtitles, tidySubtitles, parseProbe, fileUrl, buildXmeml
   };
   root.ACDSP = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

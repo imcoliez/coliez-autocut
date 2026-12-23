@@ -41,7 +41,7 @@ class CheckTest(unittest.TestCase):
         for bad in ({}, {'items': []}, {'items': None}):
             with self.assertRaises(ValueError):
                 paint.check(bad)
-        for key in ('ref', 'out', 'mask'):
+        for key in ('ref', 'out', 'mask', 'place'):
             for name in ('../x.png', 'a/b.png', 'a\\b.png', 'C:x.png', 'a b.png', 'ş.png', 'x";y'):
                 with self.assertRaises(ValueError, msg=f'{key}={name}'):
                     paint.check(job(items=[item(**{key: name})]))
@@ -60,7 +60,7 @@ class CheckTest(unittest.TestCase):
             got = paint.check(job(w=w, h=h))
             for k in ('w', 'h'):
                 self.assertEqual(got[k] % 16, 0)
-                self.assertTrue(256 <= got[k] <= 1536)
+                self.assertTrue(192 <= got[k] <= 1536)
         got = paint.check(job(w=720, h=1280))
         self.assertEqual((got['w'], got['h']), (720, 1280))
 
@@ -98,7 +98,7 @@ class ScriptTest(unittest.TestCase):
         j['items'][2]['look'] = 'gece'
         texts, code = strings(paint.script(j, 'work/k1'))
         self.assertEqual(sum(t.startswith('Turn this') for t in texts), 2)
-        self.assertEqual(re.findall(r'refs\[(\d)\], conds\[(\d)\]', code), [('0', '0'), ('1', '0'), ('2', '1'), ('3', '0')])
+        self.assertEqual(re.findall(r'\[refs\[(\d)\]\], conds\[(\d)\]', code), [('0', '0'), ('1', '0'), ('2', '1'), ('3', '0')])
 
     def test_without_mask_no_mask_is_painted(self):
         dgl = paint.script(paint.check(job(items=[item(), item(1, mask='')])), 'work/k1')
@@ -113,6 +113,19 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(len(texts), len(plain[0]))
         for t in texts:
             self.assertNotRegex(t, r'[{}"\\\n$]')
+
+    def test_whole_place_is_a_second_picture(self):
+        texts, code = strings(paint.script(paint.check(job(items=[item(), item(1, place='s1.jpg')])), 'work/k1'))
+        self.assertIn('[refs[0]], conds[0]', code)
+        self.assertIn('[refs[1], places[0]], conds[1]', code)
+        self.assertIn('work/k1/s1.jpg', texts)
+        self.assertEqual(sum(paint.PLACE in t for t in texts), 1)
+        self.assertNotIn('places', paint.script(paint.check(job()), 'work/k1'))
+
+    def test_find_uses_its_own_recipe_and_no_mask(self):
+        dgl = paint.script(paint.check(job(w=384, h=224, items=[item(find=True, mask='')])), 'work/k1')
+        self.assertIn(paint.FIND, strings(dgl)[0])
+        self.assertNotIn('green =', dgl)
 
     def test_wish_wins_over_look(self):
         texts, _ = strings(paint.script(paint.check(job(items=[item(wish='Add a dragon')])), 'work/k1'))

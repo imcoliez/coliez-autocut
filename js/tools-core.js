@@ -678,7 +678,22 @@
     return out;
   }
 
-  const api = { picturePieces, pictureChains, tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, momentLines, momentRange, teaserCut, hookFirst, punchMoments, zoomPlan, zoomFilter };
+  // Timeline zamani -> Shorts cikti zamani. Klipler arasindaki bosluk ciktida yoktur (parcalar art arda eklenir): bosluktan
+  // sonraki yazi ve vurgular bosluk kadar kaymasin. dur: ciktinin suresi
+  function timeMap(clips, s, e) {
+    const segs = [];
+    let dur = 0;
+    for (const c of clips.slice().sort((a, b) => a.start - b.start)) {
+      const a = Math.max(s, c.start), b = Math.min(e, c.end);
+      if (b - a < MIN_PIECE) continue;
+      segs.push({ a, b, off: dur });
+      dur += b - a;
+    }
+    const at = (t) => { const g = segs.find((x) => t < x.b); return g ? g.off + Math.max(0, t - g.a) : dur; };
+    return { dur, at };
+  }
+
+  const api = { timeMap, picturePieces, pictureChains, tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, momentLines, momentRange, teaserCut, hookFirst, punchMoments, zoomPlan, zoomFilter };
   root.ACTOOLS = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

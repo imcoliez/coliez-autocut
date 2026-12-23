@@ -5,7 +5,7 @@
   const A = window.ACF, CS = window.ACCOVERSTYLE, SC = window.ACSCENETEXT;
   if (!A || !CS || !SC) return;
   const fs = require('fs'), path = require('path');
-  const { T, log } = A;
+  const { T, log } = A, SJ = window.ACSUBJECT;
   const STUDIO = () => window.ACSTUDIO;   // bu dosyadan sonra yuklenir
   const FILES = ['bin/sd-cli.exe', 'models/flux2-klein-4b-Q4_K_M.gguf', 'models/qwen3-4b-Q4_K_M.gguf', 'models/flux2-vae.safetensors'];
   const WIDE = [1024, 576], TALL = [720, 1280], REF_LONG = 1024, FLAT = 7;
@@ -38,22 +38,49 @@
     return Math.sqrt(Math.max(0, q / (n * n) - s * s)) < FLAT;
   }
   const writeJpg = (c, file) => { const u = c.toDataURL('image/jpeg', 0.95); fs.writeFileSync(file, Buffer.from(u.slice(u.indexOf(',') + 1), 'base64')); };
-  // Karenin ortasindan kirpar: oyunun kenarlardaki gostergeleri disarida kalir, karakter buyur
-  function writeRef(img, file, size, zoom) {
+  // Karakter bulunduysa ona yakinlasir; yoksa karenin ortasindan kirpar: oyunun kenarlardaki gostergeleri disarida kalir
+  const found = new WeakMap();   // kare -> {part, colors}: ayni kare yeniden cizilince karakter bir daha aranmaz
+  function writeRef(img, file, size, zoom, look) {
     const k = REF_LONG / Math.max(...size), W = Math.round(size[0] * k), H = Math.round(size[1] * k), c = document.createElement('canvas');
     c.width = W; c.height = H;
     const fit = Math.min(img.width / W, img.height / H) / zoom, sw = W * fit, sh = H * fit;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d'), own = look && found.get(img), box = own ? SJ.crop(own.part, img.width, img.height, W / H, look) : null;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) * 0.55, sw, sh, 0, 0, W, H);
+    if (box) g.drawImage(img, box.x, box.y, box.w, box.h, 0, 0, W, H);
+    else g.drawImage(img, (img.width - sw) / 2, (img.height - sh) * 0.55, sw, sh, 0, 0, W, H);
     writeJpg(c, file);
+    return !!box;
   }
   const wipe = (dir) => { try { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); fs.rmdirSync(dir); } catch (e) { /* sonraki temizlikte */ } };
+
+  // ---------- karakteri bulma ----------
+  const FIND_LONG = 384, GRID = 96;
+  // frames: [{img, face}]; sonuc found'a yazilir. Bulunamazsa sahne oldugu gibi kullanilir
+  async function locate(frames, statId) {
+    const list = frames.filter((f, i) => !found.has(f.img) && frames.findIndex((x) => x.img === f.img) === i);
+    if (!list.length || !ready()) return;
+    const tall = list[0].img.height > list[0].img.width, size = tall ? [224, FIND_LONG] : [FIND_LONG, 224];
+    await session(size, 'karakter', T('Karakterin aranıyor'), { statId }, (dir) => list.map((f, i) => {
+      writeRef(f.img, path.join(dir, `r${i}.jpg`), size, 1);
+      return { ref: `r${i}.jpg`, find: true, seed: 3, out: `o${i}.png` };
+    }), async (dir, i) => {
+      const img = list[i].img, gw = tall ? Math.round(GRID * 0.56) : GRID, gh = tall ? GRID : Math.round(GRID * 0.56), read = (im) => { const c = document.createElement('canvas'); c.width = gw; c.height = gh; const g = c.getContext('2d'); g.drawImage(im, 0, 0, gw, gh); return g.getImageData(0, 0, gw, gh).data; };
+      const m = read(await keep(path.join(dir, `o${i}.png`))), grid = new Float32Array(gw * gh);
+      for (let k = 0; k < grid.length; k++) grid[k] = m[k * 4 + 1] - Math.max(m[k * 4], m[k * 4 + 2]) > 60 ? 0 : 1;
+      const face = list[i].face, part = SJ.main(grid, gw, gh, face && { x: face.x + face.w / 2, y: face.y + face.h / 2 }), on = new Uint8Array(gw * gh);
+      if (part) for (const k of part.cells) on[k] = 1;
+      // kiyafet: bas (ust ucte bir) sayilmaz; arkadan sac, onden yuz gorunur ve ayni kisi farkli cikar
+      const neck = part ? (part.box.y0 + (part.box.y1 - part.box.y0) * 0.33) * gh : 0;
+      found.set(img, { part, colors: part ? SJ.colors(read(img), (k) => (k >= neck * gw ? on[k] : 0)) : null });
+    });
+  }
 
   // items: [{img, look, wish, seed, zoom}]; o: {game, tall, statId, barId, onDone(i, resim, karakterResmi)}. Donus: cizilen adet
   // Cizilemeyen kapak bir kez daha, baska bir tohumla denenir (yapay zeka hic calismadiysa denenmez)
   async function paint(items, o) {
     if (!items.length || !ready()) return 0;
+    const plain = items.filter((it) => !it.wish && it.look);
+    if (plain.length) await locate(plain, o.statId);
     const done = new Set(), pass = (idx, fresh) => paintOnce(idx.map((i) => (fresh ? Object.assign({}, items[i], { seed: seedOf() }) : items[i])),
       Object.assign({}, o, { onDone: (k, pic, mask) => { done.add(idx[k]); o.onDone(idx[k], pic, mask); } }));
     await pass(items.map((x, i) => i), false);
@@ -63,41 +90,43 @@
     return done.size;
   }
   const active = new Set();   // suren cizimlerin klasorleri: ayni anda baslayan ikinci is onlari silmez
-  async function paintOnce(items, o) {
-    const size = o.tall ? TALL : WIDE, base = root(), work = path.join(base, 'work'), id = 'k' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), dir = path.join(work, id);
+  // Bir cizim isi: klasor acilir, girdi yazilir, biten her resim onReady(dir, i) ile hemen kullanilir, klasor silinir
+  async function session(size, stage, label, o, make, onReady) {
+    const base = root(), work = path.join(base, 'work'), id = 'k' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), dir = path.join(work, id), waits = [];
     fs.mkdirSync(dir, { recursive: true });
     active.add(id);
     for (const d of fs.readdirSync(work)) if (!active.has(d)) wipe(path.join(work, d)); // yarida kesilen isten kalanlar
-    const got = [], waits = [];
     try {
-      const job = { game: o.game || '', w: size[0], h: size[1], items: items.map((it, i) => {
-        writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.wish ? 1 : CS.zoomOf(it.look)));
-        return { ref: `r${i}.jpg`, look: it.look, wish: it.wish || '', seed: it.seed || seedOf(), out: `o${i}.png`, mask: `m${i}.png` };
-      }) };
       const input = path.join(dir, 'is.json');
-      fs.writeFileSync(input, JSON.stringify(job), 'utf8');
-      const show = async (i) => {
-        try {
-          const pic = await keep(path.join(dir, `o${i}.png`));
-          if (isFlat(pic)) return;
-          let mask = null;
-          try { mask = await keep(path.join(dir, `m${i}.png`)); } catch (e) { /* karaktersiz: yazi onde kalir */ }
-          got.push(i);
-          o.onDone(i, pic, mask);
-        } catch (e) { log('⚠ ' + e.message); }
-      };
+      fs.writeFileSync(input, JSON.stringify({ game: o.game || '', w: size[0], h: size[1], items: make(dir) }), 'utf8');
       await STUDIO().run(STUDIO().P.mainPy(), [STUDIO().P.script('paint.py'), '--root', base, '--work', 'work/' + id, '--input', input, '--llama', STUDIO().P.llama()], o.statId || null, o.barId || null,
         (ev) => {
-          if (ev.asama !== 'kapak_resmi') return;
+          if (ev.asama !== stage) return;
           const e = document.getElementById('info');
-          if (e) e.textContent = `${T('Kapaklar yapay zekâyla çiziliyor')} ${ev.sira}/${ev.toplam}`;
-          if (ev.sira > 0) waits.push(show(ev.sira - 1));
+          if (e) e.textContent = `${label} ${ev.sira}/${ev.toplam}`;
+          if (ev.sira > 0) waits.push(onReady(dir, ev.sira - 1).catch((x) => log('⚠ ' + x.message)));
         });
     } catch (e) {
-      if (A.isCancelled && A.isCancelled()) throw e;
+      if (e.cancelled || (A.isCancelled && A.isCancelled())) throw e;
       log('⚠ ' + T('Kapak yapay zekâsı çalışmadı, videodaki kareler kullanılıyor: ') + e.message);
     } finally { await Promise.all(waits); active.delete(id); wipe(dir); }   // yarida kalsa da biten son resim kaybolmaz
-    return got.length;
+  }
+  async function paintOnce(items, o) {
+    const size = o.tall ? TALL : WIDE;
+    let got = 0;
+    await session(size, 'kapak_resmi', T('Kapaklar yapay zekâyla çiziliyor'), o, (dir) => items.map((it, i) => {
+const near = writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.wish ? 1 : CS.zoomOf(it.look)), it.wish ? '' : it.look);
+      if (near) writeRef(it.img, path.join(dir, `s${i}.jpg`), size, 1);   // karaktere yakinlasinca cevreyi de gosterir
+      return { ref: `r${i}.jpg`, place: near ? `s${i}.jpg` : '', look: it.look, wish: it.wish || '', seed: it.seed || seedOf(), out: `o${i}.png`, mask: `m${i}.png` };
+    }), async (dir, i) => {
+      const pic = await keep(path.join(dir, `o${i}.png`));
+      if (isFlat(pic)) return;
+      let mask = null;
+      try { mask = await keep(path.join(dir, `m${i}.png`)); } catch (e) { /* karaktersiz: yazi onde kalir */ }
+      got++;
+      o.onDone(i, pic, mask);
+    });
+    return got;
   }
 
   // Duz Turkce istek -> {resim, yazi, fx, yer}. Yazi modeli yoksa istek oldugu gibi resme gider
@@ -200,5 +229,31 @@
     return d.subject;
   }
 
-  window.ACPAINT = { ready, paint, understand, editor, learn, picks, subjectFor, keep };
+  // ---------- onden gorunen yuzler (Windows'un kendi bulucusu; yoksa bos doner) ----------
+  const FACE_WAIT = 60000;
+  async function faces(files) {
+    const none = files.map(() => []);
+    if (process.platform !== 'win32' || !files.length) return none;
+    const dir = path.join(A.outDir(), 'kapak_yazi'), list = path.join(dir, `yuz_${Date.now().toString(36)}.txt`);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(list, files.map((f) => path.win32.normalize(f)).join('\r\n'), 'utf8');
+      const exe = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const r = await A.runProc(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', STUDIO().P.script('faces.ps1'), '-List', list], { timeout: FACE_WAIT, keep: 400 * files.length + 4000 });
+      for (const ln of r.text.split(/\r?\n/)) {
+        if (!/^\{"i":\d+/.test(ln)) continue;
+        const v = JSON.parse(ln);
+        if (none[v.i]) none[v.i] = v.faces.map(([x, y, w, h]) => ({ x, y, w, h }));
+      }
+    } catch (e) { /* yuz bilgisi olmadan devam */ } finally { try { fs.unlinkSync(list); } catch (e) { /* yok */ } }
+    return none;
+  }
+  // Isik cizgisi: 'auto' tarza gore, 'on' hepsinde, 'off' hic
+  const glowOf = (d) => {
+    const v = (id, x) => { const e = document.getElementById(id); return e && e.value ? e.value : x; }, mode = v('th_glow', 'auto');
+    return mode === 'off' || (mode === 'auto' && !CS.GLOWS.includes(d.look)) ? null : { color: v('th_glowcol', '#ffb52e'), k: (+v('th_glowk', 100) || 100) / 100 };
+  };
+  const located = (img) => found.get(img) || null;
+
+  window.ACPAINT = { ready, paint, locate, located, faces, glowOf, understand, editor, learn, picks, subjectFor, keep };
 })();

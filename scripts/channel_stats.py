@@ -52,7 +52,7 @@ def parse_about(html):
 
 
 def about(ch):
-    url = ci.channel_url(ch).rstrip('/') + '/about'
+    url = ci.channel_url(ch, 'about')
     # SOCS=CAI: AB'deki cerez sayfasinda 'tumunu reddet' secimi
     req = urllib.request.Request(url, headers={'User-Agent': ci.UA, 'Accept-Language': 'en', 'Cookie': 'SOCS=CAI'})
     with urllib.request.urlopen(req, timeout=ci.TIMEOUT) as resp:
@@ -83,9 +83,12 @@ def feed(cid):
         return parse_feed(ci.read_capped(resp, ci.RSS_MAX).decode('utf-8', 'replace'))
 
 
-def long_list(ch, ytdlp, lang):
+def long_list(ch, ytdlp, lang, ids=None):
+    """ids: verilirse kanalin kimligi buna eklenir (kanal sayfasi okunamazsa kullanilir)."""
     d = ci.ytdlp_json(ytdlp, ['--playlist-items', '1-%d' % LONG_MAX, '--extractor-args', 'youtubetab:approximate_date',
-                              '--extractor-args', 'youtube:lang=' + lang, ci.channel_url(ch).rstrip('/') + '/videos'], ci.TIMEOUT * 2)
+                              '--extractor-args', 'youtube:lang=' + lang, ci.channel_url(ch, 'videos')], ci.TIMEOUT * 2)
+    if ids is not None and ci.CID_RE.fullmatch(d.get('channel_id') or ''):
+        ids.append(d['channel_id'])
     return [{'id': e.get('id') or '', 'baslik': e.get('title') or '', 't': e.get('timestamp'), 'izlenme': e.get('view_count'),
              'begeni': None, 'sure': e.get('duration')} for e in d.get('entries') or [] if e.get('id')]
 
@@ -133,7 +136,7 @@ def tried(errors, name, fn, empty):
     try:
         return fn()
     except Exception as e:  # noqa: BLE001 - diger kaynaklarla devam edilir
-        errors.append('%s: %s' % (name, str(e)[-120:]))
+        errors.append('%s: %s' % (name, str(e) if isinstance(e, RuntimeError) else ci.friendly(str(e))))
         return empty
 
 
@@ -141,14 +144,14 @@ TOP = 5  # en cok izlenenler listesinin kucuk resimleri (js/chstats.js TOP ile a
 
 
 def collect(ch, ytdlp, out, lang):
-    errors, path = [], os.path.join(out, 'istatistik.json')
+    errors, ids, path = [], [], os.path.join(out, 'istatistik.json')
     old = load(path)
     with ThreadPoolExecutor(max_workers=3) as ex:
         fa = ex.submit(tried, errors, 'sayfa', lambda: about(ch), {})
-        fl = ex.submit(tried, errors, 'yt-dlp', lambda: long_list(ch, ytdlp, 'en'), [])
-        ft = ex.submit(tried, errors, 'yt-dlp basliklar', lambda: long_list(ch, ytdlp, lang), [])
+        fl = ex.submit(tried, errors, 'yt-dlp', lambda: long_list(ch, ytdlp, 'en', ids), [])
+        ft = ex.submit(tried, errors, 'yt-dlp basliklar', lambda: long_list(ch, ytdlp, lang, ids), [])
         a, longs = fa.result(), with_titles(fl.result(), ft.result())
-    cid = a.get('id') or ''
+    cid = a.get('id') or (ids[0] if ids else '')   # kimliksiz kalirsa buyume gecmisi silinirdi
     rss = tried(errors, 'rss', lambda: feed(cid), []) if cid else []
     if not a.get('abone') and not longs and not rss:
         raise RuntimeError('Kanal istatistikleri alınamadı. İnternet bağlantını kontrol et.')

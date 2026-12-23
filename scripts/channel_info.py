@@ -74,11 +74,20 @@ def progress(**kw):
     print('PROGRESS ' + json.dumps(kw, ensure_ascii=False), flush=True)
 
 
-def channel_url(ch):
+TAB_RE = re.compile(r'/(?:featured|videos|shorts|streams|live|playlists|community|posts|about)$', re.I)
+
+
+def channel_url(ch, tab=''):
+    """Kanalin adresi; tab ('videos', 'about') verilirse o sekme. Turkce harfli kulp (@çağrı) adreste %C3.. olarak gider,
+    yapistirilan linkteki '?si=...' ve sekme adi atilir (yoksa '/videos' yanlis yere ekleniyordu)."""
     c = safe_channel(ch)
     if not c:
         raise RuntimeError('Gecersiz kanal: yalnizca @kulp ya da https YouTube linki kabul edilir.')
-    return c if c.startswith('https://') else 'https://www.youtube.com/' + c
+    u = urllib.parse.urlsplit(c if c.startswith('https://') else 'https://www.youtube.com/' + c)
+    path, query = urllib.parse.quote(u.path, safe="/%@:~!$&'()*+,;="), urllib.parse.quote(u.query, safe="/%@:~!$&'()*+,;=?")
+    if tab:
+        path, query = TAB_RE.sub('', path.rstrip('/')) + '/' + tab, ''
+    return 'https://' + u.netloc + path + ('?' + query if query else '')
 
 
 def pick_avatar(thumbs):
@@ -94,26 +103,37 @@ def ytdlp_json(ytdlp, args, timeout=TIMEOUT):
     try:
         return ytdlp_run.run(ytdlp, ['--flat-playlist', '-J'] + args, timeout)
     except ytdlp_run.YtdlpError as e:
+        sys.stderr.write('yt-dlp: %s\n' % str(e).strip()[-600:])   # ham metin yalnizca hata kaydina girer
         raise RuntimeError(friendly(str(e))) from None
 
 
 NET_RE = ytdlp_run.NET_RE
+CERT_RE = re.compile(r'CERTIFICATE_VERIFY|certificate verify|\[SSL', re.I)
 
 
 def friendly(err):
-    """yt-dlp hatasindan kullaniciya gosterilecek kisa mesaj."""
+    """yt-dlp / internet hatasindan kullaniciya gosterilecek kisa mesaj (ham Ingilizce metin gosterilmez)."""
+    if ytdlp_run.NO_START in err:
+        return 'YouTube bilgisini okuyan araç başlatılamadı. Antivirüs engellemiş olabilir; kurulumu yeniden çalıştır.'
+    if CERT_RE.search(err):
+        return 'YouTube ile güvenli bağlantı kurulamadı. Bilgisayarın tarih ve saatini, antivirüsün web korumasını kontrol et.'
     if NET_RE.search(err):
         return 'İnternete bağlanılamadı. Bağlantını kontrol edip tekrar dene.'
     if re.search(r'404|not exist|not found|unavailable', err, re.I):
         return 'Kanal bulunamadı. Adını ya da linkini kontrol et.'
-    return 'YouTube yanıt vermedi: ' + err.strip()[-200:]
+    return 'YouTube şu an yanıt vermiyor. Biraz sonra tekrar dene.'
+
+
+def handle_of(d):
+    h = urllib.parse.unquote(str(d.get('uploader_id') or ''))
+    return h if h.startswith('@') else ''
 
 
 def info_of(d):
     """Kanal ya da video ciktisindan kanal bilgisi (video linki de yapistirilabilir)."""
     cid = d.get('channel_id') or ''
     return {'id': cid if CID_RE.fullmatch(cid) else '', 'ad': (d.get('channel') or d.get('uploader') or d.get('title') or '').strip(),
-            'kulp': d.get('uploader_id') if str(d.get('uploader_id') or '').startswith('@') else '', 'abone': d.get('channel_follower_count'),
+            'kulp': handle_of(d), 'abone': d.get('channel_follower_count'),
             'url': pick_avatar(d.get('thumbnails')) if d.get('_type') == 'playlist' else ''}
 
 
@@ -183,7 +203,7 @@ def parse_search(d):
             url = 'https:' + url
         url = https_only(url)
         out.append({'id': cid, 'ad': (e.get('channel') or e.get('title') or '').strip(),
-                    'kulp': e.get('uploader_id') or '', 'abone': e.get('channel_follower_count'), 'url': url})
+                    'kulp': handle_of(e), 'abone': e.get('channel_follower_count'), 'url': url})
     return out[:SEARCH_MAX]
 
 
@@ -237,7 +257,7 @@ ATOM = '{http://www.w3.org/2005/Atom}'
 def titles_ytdlp(ch, ytdlp, lang='tr'):
     # lang: YouTube basliklari izleyicinin diline otomatik cevirir; kanalin kendi dili istenir
     d = ytdlp_json(ytdlp, ['--playlist-items', '1-%d' % TITLES_MAX, '--extractor-args', 'youtube:lang=' + lang,
-                           channel_url(ch).rstrip('/') + '/videos'], TIMEOUT * 2)
+                           channel_url(ch, 'videos')], TIMEOUT * 2)
     return [e.get('title', '') for e in d.get('entries') or [] if e.get('title')], d.get('channel_id') or d.get('id') or ''
 
 
@@ -284,23 +304,35 @@ def merge_titles(*lists):
     return out
 
 
+def saved_titles(path):
+    """Kayitli basliklar; dosya yoksa ya da bozuksa bos liste."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            d = json.load(f)
+        return [t for t in d if isinstance(t, str)] if isinstance(d, list) else []
+    except (OSError, ValueError):
+        return []
+
+
 def fetch_titles(ch, ytdlp, out, lang='tr'):
     """RSS (orijinal basliklar, en yeni 15) + yt-dlp (daha eski videolar); ikisi de olmazsa kayitli liste."""
     errors, rss, yt = [], [], []
     try:
         rss = titles_rss(ch)
     except Exception as e:  # noqa: BLE001 - diger kaynakla devam edilir
-        errors.append('rss: ' + str(e)[-120:])
+        errors.append('rss: ' + friendly(str(e)))
     try:
         yt = titles_ytdlp(ch, ytdlp, lang)[0]
     except Exception as e:  # noqa: BLE001
-        errors.append('yt-dlp: ' + str(e)[-120:])
+        errors.append('yt-dlp: ' + (str(e) if isinstance(e, RuntimeError) else friendly(str(e))))
     titles = merge_titles(rss, yt)
     src = '+'.join(n for n, l in (('rss', rss), ('ytdlp', yt)) if l)
     if titles:
-        json.dump(titles[:TITLES_MAX], open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
-    elif os.path.exists(out):
-        titles, src = json.load(open(out, encoding='utf-8')), 'kayitli'
+        with open(out + '.part', 'w', encoding='utf-8') as f:   # yarida kesilirse eski liste bozulmaz
+            json.dump(titles[:TITLES_MAX], f, ensure_ascii=False, indent=0)
+        os.replace(out + '.part', out)
+    elif saved_titles(out):
+        titles, src = saved_titles(out), 'kayitli'
     return titles, src, errors
 
 

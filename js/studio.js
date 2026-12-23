@@ -25,12 +25,12 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     mainPy: () => first(ptr('python.txt'), path.join(RT, 'python', 'python.exe')),
     paint: () => path.join(RT, 'paint'), // kapak resmi: program + modeller (js/paint.js)
     script: (n) => path.join(A.extDir(), 'scripts', n),
-    ytdlp: () => first(ptr('ytdlp.txt'), path.join(RT, 'tools', 'yt-dlp.exe')),
+    ytdlp: () => first(ptr('ytdlp.txt'), path.join(RT, 'tools', 'yt-dlp.exe'), path.join(RT, 'tools', 'yt-dlp-yeni.exe')),
     llama: () => first(ptr('llama.txt'), path.join(RT, 'llm', 'bin', 'llama-server.exe')),
     llm: () => first(ptr('llm_model.txt'), path.join(RT, 'llm', 'models', 'gemma-4-12b-it-Q4_K_M.gguf'), path.join(RT, 'llm', 'models', 'gemma-4-12b-it-UD-IQ3_XXS.gguf'))
   };
   // Yerel yazi modeli (llama.cpp + gguf) gereken araclar: model yoksa uzun dokum okumadan once acik hata
-  const LLM_SCRIPTS = ['video_meta.py', 'cover_text.py', 'moments.py', 'sub_check.py', 'cover_wish.py'];
+  const LLM_SCRIPTS = ['video_meta.py', 'cover_text.py', 'moments.py', 'sub_check.py', 'cover_wish.py', 'bot.py'];
   const PAINT = 'paint.py'; // kapak resmi: yazi modeliyle ayni sirada, ondan once yazi modeli kapatilir (ikisi birden karta sigmaz)
   function needLlm() {
     if (!P.llama() || !P.llm()) throw new Error(T('Yazı modeli kurulu değil. Kurulumu çalıştır.'));
@@ -44,7 +44,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
 
   // Python ortami: kullanici klasoru ASCII degilse kurulumun yazdigi ASCII model onbellegi (hf_home.txt) kullanilir.
   function pyEnv() {
-    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', KMP_DUPLICATE_LIB_OK: 'TRUE' });
+    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', KMP_DUPLICATE_LIB_OK: 'TRUE', COLIEZ_PANEL_PID: String(process.pid) }); // panel aniden kapanirsa betikler de kapanir (scripts/job_object.py)
     const hf = ptr('hf_home.txt');
     if (hf) { env.HF_HOME = hf; env.HF_HUB_CACHE = hf; }
     delete env.HF_HUB_OFFLINE;
@@ -57,12 +57,14 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   let proc = null, net = null, stops = 0;
   const queues = { llm: Promise.resolve(), net: Promise.resolve() };
   // onEvent: her ilerleme olayi (istege bagli)
+  const cancelled = () => Object.assign(new Error(T('İptal edildi.')), { cancelled: true });   // cagiran bunu gorunce yeni is baslatmaz
+  let closing = false;   // panel yenilenirken baslatilan is sahipsiz kalir ve ekran kartini tutar
   function run(py, args, statId, barId, onEvent) {
     const name = path.basename(String(args[0] || '')), isPaint = name === PAINT, isLlm = LLM_SCRIPTS.indexOf(name) >= 0, q = isLlm || isPaint ? 'llm' : 'net', at = stops;
     const p = queues[q].then(() => {
-      if (at !== stops) throw new Error(T('İptal edildi.'));
+      if (at !== stops) throw cancelled();
       if (isPaint) { if (host) host.close(); return start(py, args, statId, barId, false, '', onEvent, true); }
-      return isLlm ? withModel(py, args, statId, barId, at) : start(py, args, statId, barId, false);
+      return isLlm ? withModel(py, args, statId, barId, at, onEvent) : start(py, args, statId, barId, false);
     });
     queues[q] = p.catch(() => {});
     return p;
@@ -73,7 +75,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     spawn: () => spawn(P.mainPy(), ['-I', '-X', 'utf8', P.script('llm.py'), '--serve', P.llama(), P.llm()], { windowsHide: true, env: pyEnv() })
   }) : null;
   const hasModel = () => !!(P.mainPy() && P.llama() && P.llm());
-  function warm() { if (host && hasModel() && !host.isOpen()) { host.ready(); host.touch(); } }
+  function warm() { if (!closing && host && hasModel() && !host.isOpen()) { host.ready(); host.touch(); } }
   // "Hepsini yap" surerken model adimlar arasinda kapanip yeniden yuklenmesin (her yukleme ~8 sn)
   let held = false;
   function hold(on) {
@@ -87,19 +89,20 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     noted = true; // panel acikken bir kez
     A.log('ℹ ' + T('Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Oyun ya da tarayıcı gibi açık programları kapatırsan hızlanır.'));
   }
-  async function withModel(py, args, statId, barId, at) {
-    if (!host || !hasModel()) return start(py, args, statId, barId, true);
+  async function withModel(py, args, statId, barId, at, onEvent) {
+    if (!host || !hasModel()) return start(py, args, statId, barId, true, '', onEvent);
     host.begin();
     try {
       if (statId) { $(statId).className = 'jobstat'; $(statId).textContent = T('Yazı modeli yükleniyor'); }
       const port = await host.ready();
       if (/:dar$/.test(port)) tightNote();
-      if (at !== stops) throw new Error(T('İptal edildi.'));
-      return await start(py, args, statId, barId, true, port);
+      if (at !== stops) throw cancelled();
+      return await start(py, args, statId, barId, true, port, onEvent);
     } finally { host.end(); }
   }
   function start(py, args, statId, barId, isLlm, port, onEvent, heavy) {
     return new Promise((resolve, reject) => {
+      if (closing) return reject(cancelled());
       if (!py) return reject(new Error(T('Python kurulu değil. Kurulumu çalıştır.')));
       if (isLlm) {
         try { needLlm(); } catch (e) { return reject(e); }
@@ -130,9 +133,10 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
       me.on('close', (code) => {
         free();
         if (code === 0) return resolve(last);
-        if (at !== stops) return reject(new Error(T('İptal edildi.')));
+        if (at !== stops) return reject(cancelled());
+        console.error(path.basename(String(args[0] || '')) + ': ' + C.errorText(tail, code)); // ham metin hata kaydina girer (js/diag.js)
         const msg = last && last.asama === 'hata' ? last.mesaj : C.errorText(tail, code);
-        reject(new Error(C.isModelMissing(msg) || C.isModelMissing(tail) ? T('Konuşma modelleri inmemiş. Ayarlar > Motoru kontrol et.') : msg));
+        reject(new Error(C.isModelMissing(msg) || C.isModelMissing(tail) ? T('Konuşma modelleri inmemiş. Ayarlar > Motoru kontrol et.') : T(msg)));
       });
     });
   }
@@ -145,7 +149,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     }
     catch (e) { try { p.kill(); } catch (e2) { /* zaten kapandi */ } }
   }
-  window.addEventListener('beforeunload', () => { if (host) host.close(); }); // panel yenilenirse / kapanirsa model acik kalmasin
+  window.addEventListener('beforeunload', () => { closing = true; killTree(proc); killTree(net); if (host) host.close(); }); // panel yenilenirse / kapanirsa model ve suren is acik kalmasin
   function stop() { stops++; killTree(proc); killTree(net); if (host) host.close(); }
 
   function fail(statId, e) {
@@ -211,7 +215,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
 
   // Bagli kanal: kart bilgisi (coliez_channel_info) varsa kayitli adres
   const channelArg = () => (chInfo() ? C.normalizeChannel($('v_channel').value) : '');
-  window.ACSTUDIO = { run, stop, warm, hold, cool: () => { if (host && !proc) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, hasModel, creator, subSettings, makePanel, channelArg,
+  window.ACSTUDIO = { run, stop, warm, hold, chatting: (on) => { if (host) host.setIdle(on ? window.ACWARM.IDLE_CHAT_MS : 0); }, cool: () => { if (host && !proc) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, hasModel, creator, subSettings, makePanel, channelArg,
     hasChannel: () => !!channelArg(), channelName: () => { const c = chInfo(); return c ? (c.ad || c.kulp || '') : ''; } };
 
   // ---------- Kanalim: ara, sec, bagla (yalnizca herkese acik bilgi) ----------
@@ -251,13 +255,19 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     }
     const ch = c.kulp || ('https://www.youtube.com/channel/' + c.id);
     $('v_channel').value = ch;
+    let changed = false;
+    try {
+      changed = localStorage.getItem('coliez_channel') !== ch;
+      // baska kanal: internet kesilirse eski kanalin kayitli basliklari yenisine ornek olmasin (js/meta.js)
+      if (changed) fs.unlinkSync(path.join(DATA, 'basliklar.json'));
+    } catch (e) { /* dosya yok */ }
     try {
       localStorage.setItem('coliez_channel', ch);
       localStorage.setItem('coliez_channel_info', JSON.stringify(Object.assign({ t: Date.now() }, c)));
     } catch (e) { /* yok say */ }
     // abone paneli kanali gostermeli: kanal degisince eski kanalin adi / resmi kalmaz
     if (c.ad) $('s_name').value = c.ad;
-    if (c.resim) $('s_avatar').value = c.resim;
+    if (c.resim) $('s_avatar').value = c.resim; else if (changed) $('s_avatar').value = '';
     subSave();
     $('ch2_list').innerHTML = '';
     $('ch2_stat').className = 'jobstat'; $('ch2_stat').textContent = T('Kanal bağlandı');
@@ -269,7 +279,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   // Ad, resim, abone sayisi ve son video gunde bir (resim dosyasi kayipsa hemen) sessizce yenilenir; internet yoksa kayitli bilgi kalir
   async function refresh(force) {
     const c = chInfo(), ch = channelArg();
-    if (!c || !ch || !P.ytdlp() || (!force && hasPicture(c) && Date.now() - (c.t || 0) < REFRESH_MS)) return;
+    if (!c || !ch || !P.mainPy() || (!force && hasPicture(c) && Date.now() - (c.t || 0) < REFRESH_MS)) return;
     try {
       const r = await fetchChannel(ch, null);
       const now = chInfo();

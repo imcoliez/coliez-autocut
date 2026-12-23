@@ -25,7 +25,7 @@
   const statsCache = new Map();
   const decided = new Map();   // dolgu onay modunda: kesim baslangici -> true (onayli) / false (reddedildi)
   const localCache = new Map(); // bolgesel esikler
-  const CACHE_VER = 3;
+  const CACHE_VER = 4; // 4: gec baslayan / ortasi eksik ses kendi zamaninda okunur
   const FAST_AUTO = 250;       // bu kadar kesimden sonra otomatik yeni-sequence (XML) modu
   const mediaOf = new Map();   // anahtar -> {file, stream}
   const probeCache = new Map();
@@ -339,8 +339,7 @@
   // ffmpeg ciktisini 16 kHz mono Int16 bloklari olarak isleyicilere verir.
   // Bellekte tum sesi tutmaz; UI'yi donmasin diye araya nefes verir.
   async function streamAudio(file, stream, handlers, label, duration) {
-    const args = ['-v', 'error', '-nostdin', '-i', file, '-vn', '-map', '0:a:' + (stream - 1),
-      '-ac', '1', '-ar', String(SR), '-f', 's16le', '-'];
+    const args = ['-v', 'error', '-nostdin', ...D.audioArgs(file, stream, SR), '-f', 's16le', '-'];
     let p;
     try { p = spawn(ffmpegPath(), args, { windowsHide: true }); }
     catch (e) { throw new Error('ffmpeg başlatılamadı: ' + e.message); }
@@ -1621,7 +1620,7 @@
 
   // ---------- konusma tanima (faster-whisper; yedek: whisper.cpp) ----------
   // Medya basina TEK transkript (kelime zamanli). Konusma korumasi, altyazi ve sansur ayni sonucu kullanir.
-  const TR_VER = 4; // 3: fisilti araliklari (quiet)
+  const TR_VER = 5; // 3: fisilti araliklari (quiet); 5: ses kendi zamaninda + dinlenemeyenler (unheard)
   const transcripts = new Map(); // anahtar -> {lo, hi, sig, segs, speech} (medya zamani)
   const protCache = new Map();
   let engine = null;
@@ -1769,8 +1768,7 @@
 
   // Medyanin bir araligini 16 kHz mono wav'a cikarir
   async function extractWav(media, stream, lo, dur, wav) {
-    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-ss', String(lo), '-t', String(dur),
-      '-i', media, '-vn', '-map', '0:a:' + (stream - 1), '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]);
+    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', ...D.audioArgs(media, stream, SR, lo, dur), '-c:a', 'pcm_s16le', wav]);
     if (cancel) throw new Error(T('İptal edildi.'));
     if (r.code !== 0 && /matches no streams|'0:a:\d+' for option 'map'/.test(r.text)) throw new Error(`${path.basename(media)}: ${T('bu dosyada dinlenecek ses yok.')}`);
     if (r.code !== 0 || !fs.existsSync(wav)) throw new Error(T('Ses çıkarılamadı: ') + r.text.slice(-200));
@@ -1883,7 +1881,7 @@
     protCache.clear();
     const cf = $('usecache').checked ? trCacheFile(g.media, g.stream, tr.sig) : null;
     if (cf) {
-      try { fs.writeFileSync(cf, JSON.stringify({ lo: x.lo, hi: x.hi, segs, speech: x.speech, quiet: x.quiet || [], lang: x.lang || '', chk: x.chk })); }
+      try { fs.writeFileSync(cf, JSON.stringify({ lo: x.lo, hi: x.hi, segs, speech: x.speech, quiet: x.quiet || [], unheard: x.unheard || [], lang: x.lang || '', chk: x.chk })); }
       catch (e) { log('ℹ ' + T('Transkript önbelleğe yazılamadı: ') + e.message); }
     }
     return x;
@@ -1940,12 +1938,13 @@
   // Aday kufurler kisa pencerede (±PAD sn) daha buyuk modelle yeniden dinlenir: uzun kayitta kayan
   // kelime zamani duzelir, VAD konusma parcasina oturtulur, sonra kesim sonrasi timeline'a tasinir.
   const REFINE_PAD = 3, REFINE_MODEL = 'medium';
-  async function refineCurses(cands, pieces, label) {
+  async function refineCurses(found, pieces, label) {
     const eng = await detectEngine();
-    if (!eng || eng.kind !== 'fw' || !cands.length) {
-      if (cands.length) log('ℹ ' + T('Hassas zamanlama için faster-whisper gerekir; ilk geçiş zamanları kullanılıyor.'));
-      return cands.map((w) => ({ ...w, confirmed: true }));
+    if (!eng || eng.kind !== 'fw' || !found.length) {
+      if (found.length) log('ℹ ' + T('Hassas zamanlama için faster-whisper gerekir; ilk geçiş zamanları kullanılıyor.'));
+      return found.map((w) => ({ ...w, confirmed: true }));
     }
+    const cands = S.uniqueMoments(found);
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coliez-r-'));
     try {
       // ust uste binen pencereler birlestirilir
@@ -1979,7 +1978,7 @@
       if (cancel) throw new Error(T('İptal edildi.'));
       if (!fs.existsSync(out)) {
         log('⚠ ' + T('Hassas zamanlama çalışmadı, ilk geçiş zamanları kullanılıyor: ') + r.text.slice(-200));
-        return cands.map((w) => ({ ...w, confirmed: true }));
+        return found.map((w) => ({ ...w, confirmed: true }));
       }
       const res = JSON.parse(fs.readFileSync(out, 'utf8')).windows || [];
       const byWin = new Map(wins.map((w, i) => [w, res[i] || { words: [] }]));
@@ -1989,8 +1988,7 @@
       for (const it of refined) {
         const sn = S.snapToSpeech(it, speechOf(it.key));
         const m = { ...it, s: sn.s, e: sn.e, ms: sn.s, me: sn.e, snapped: sn.snapped };
-        const mapped = D.mapSubtitles([m], pieces.filter((p) => p.key === it.key), 0.02);
-        if (mapped.length) outList.push(mapped[0]);
+        outList.push(...D.mapSubtitles([m], pieces.filter((p) => p.key === it.key), 0.02)); // timeline'daki butun kopyalar
       }
       return outList.sort((a, b) => a.s - b.s);
     } finally {
@@ -2245,7 +2243,7 @@
       const part = merged.slice(o, o + CH);
       const r = String(await evalJSXTimeout('censorChunk(' + JSON.stringify({
         seqId: st.seqId, fps: st.fps, ranges: part.map((x) => x.r), labels: part.map((x) => x.label),
-        tracks: st.tracks, media: st.media, fade: 0.012, mute, mark, ducks, duckTrack
+        tracks: st.tracks, media: st.media, fade: 0.012, mute, mark, ducks, duckTrack, duckRanges: duckTrack < 0 ? merged.map((x) => x.r) : []
       }) + ')', 300000));
       const q = r.split('|');
       if (q[0] !== 'OK') { log('⚠ Sansür hatası: ' + (q[1] || r)); return false; }
@@ -2299,8 +2297,7 @@
 
   async function playMedia(media, stream, t0, dur) {
     const file = path.join(os.tmpdir(), `coliez_dinle_${process.pid}.wav`);
-    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-ss', String(t0), '-t', String(dur), '-i', media,
-      '-vn', '-map', '0:a:' + (stream - 1), '-ac', '1', '-ar', '22050', '-c:a', 'pcm_s16le', file]);
+    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', ...D.audioArgs(media, stream, 22050, t0, dur), '-c:a', 'pcm_s16le', file]);
     if (r.code !== 0) { log('⚠ Ses çıkarılamadı: ' + r.text.slice(-120)); return; }
     try {
       if (audioEl) audioEl.pause();
@@ -2833,8 +2830,7 @@
     if (!hit) return;
     const t0 = Math.max(0, hit.m - 0.7), dur = Math.min(6, (b - a) + 1.4);
     const file = path.join(os.tmpdir(), `coliez_onizleme_${process.pid}.wav`);
-    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-ss', String(t0), '-t', String(dur), '-i', hit.c.media,
-      '-vn', '-map', '0:a:' + (hit.c.stream - 1), '-ac', '1', '-ar', '22050', '-c:a', 'pcm_s16le', file]);
+    const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', ...D.audioArgs(hit.c.media, hit.c.stream, 22050, t0, dur), '-c:a', 'pcm_s16le', file]);
     if (r.code !== 0) { log('⚠ Ses çıkarılamadı: ' + r.text.slice(-120)); return; }
     try {
       if (audioEl) { audioEl.pause(); }

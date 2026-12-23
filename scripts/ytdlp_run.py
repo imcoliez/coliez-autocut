@@ -8,16 +8,21 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import job_object  # noqa: E402
 
 OFFICIAL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/'
 NEW_NAME, MARK = 'yt-dlp-yeni.exe', 'yt-dlp-yeni.txt'
 RETRY_SEC = 24 * 3600        # basarisiz deneme gunde en cok bir kez tekrarlanir
 MAX_BYTES = 80 * 1024 * 1024
-NET_RE = re.compile(r'getaddrinfo|urlopen error|timed out|Unable to download (?:API|webpage).*(?:resolve|connect)|Failed to resolve', re.I)
+NET_RE = re.compile(r'getaddrinfo|urlopen error|timed out|proxy|Connection (?:reset|refused|aborted)|WinError 100\d\d|Unable to download (?:API|webpage).*(?:resolve|connect)|Failed to resolve', re.I)
 GONE_RE = re.compile(r'404|not exist|not found|unavailable', re.I)
+NO_START = 'yt-dlp baslatilamadi'
 _lock = threading.Lock()
 
 
@@ -27,15 +32,24 @@ class YtdlpError(RuntimeError):
 
 def _call(exe, args, timeout):
     try:
-        r = subprocess.run([exe] + args, capture_output=True, timeout=timeout, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        p = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except OSError as e:
+        raise YtdlpError('%s: %s' % (NO_START, e)) from None
+    # yt-dlp.exe asil isi bir alt surecte yapar: yalnizca kendisi kapatilirsa sure dolsa da alt surec bitene kadar beklenirdi
+    job = job_object.kill_with_parent(p)
+    try:
+        out, err = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         raise YtdlpError('timed out') from None
-    except OSError as e:
-        raise YtdlpError('yt-dlp baslatilamadi: %s' % e) from None
-    if r.returncode != 0:
-        raise YtdlpError(r.stderr.decode('utf-8', 'replace'))
+    finally:
+        job_object.close_job(job)
+        if p.poll() is None:
+            p.kill()
+    if p.returncode != 0:
+        raise YtdlpError(err.decode('utf-8', 'replace'))
     try:
-        return json.loads(r.stdout.decode('utf-8'))
+        return json.loads(out.decode('utf-8'))
     except ValueError:
         raise YtdlpError('yt-dlp cevabi okunamadi') from None
 
@@ -97,8 +111,15 @@ def _renew(folder, args, timeout, before):
             return None
 
 
+def home():
+    """Kurulumun yt-dlp'yi koydugu yer."""
+    la = os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), 'AppData', 'Local')
+    return os.path.join(la, 'ColiezAutoCut', 'runtime', 'tools', 'yt-dlp.exe')
+
+
 def run(ytdlp, args, timeout=60):
-    """yt-dlp ciktisi (JSON). Hata: YtdlpError."""
+    """yt-dlp ciktisi (JSON). Hata: YtdlpError. ytdlp bos olabilir (antivirus sildiyse): kurulum klasorune yenisi iner."""
+    ytdlp = ytdlp or home()
     folder = os.path.dirname(os.path.abspath(ytdlp))
     new = os.path.join(folder, NEW_NAME)
     before = os.path.exists(new)
