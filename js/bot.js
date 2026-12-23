@@ -171,7 +171,8 @@
   // ---------- kenardaki sohbet listesi: gruplar (kisinin kendi actigi), sonra gune gore; her baslik daraltilabilir ----------
   let shut = load(SHUT), menuFor = '', typing = '';   // daraltilan basliklar; menusu acik sohbet; yazi kutusu acik is ('ad' | 'grup')
   const saveChats = () => { save(CHATS, chats); drawChats(); };
-  function removeChat(c) { chats = chats.filter((x) => x.id !== c.id); save(CHATS, chats); if (chat.id === c.id) newChat(); else drawChats(); }
+  const wipeFiles = () => { if (!running && !listening && window.ACCLEAN) window.ACCLEAN.chats(); };
+  function removeChat(c) { wipeFiles(); chats = chats.filter((x) => x.id !== c.id); save(CHATS, chats); if (chat.id === c.id) newChat(); else drawChats(); }
   // Tek tikla silinir; yanlis basilirsa birkac saniye geri alinabilir
   const UNDO_MS = 8000;
   let undoTimer = 0;
@@ -184,6 +185,7 @@
   function removeAll() {
     if (!chats.length) return;
     const old = chats;
+    wipeFiles();
     chats = []; save(CHATS, chats); newChat();
     undoable('Bütün sohbetler silindi', () => { chats = chats.concat(old).slice(0, CHATS_MAX); saveChats(); });
   }

@@ -65,12 +65,30 @@
     }, 0);
   }
 
+  // Belgeler/ColiezAutoCut icindeki ara dosyalar: [alt klasor, ad kalibi, en az yas]. Altyazi .mov dosyalari timeline'da kullanilir, DOKUNULMAZ
+  const DAY = 24 * HOUR, WORK_RULES = [
+    ['bot', /^(soru|dur|ses)_[0-9a-z]+(\.json)?$/, HOUR],              // yarida kalan sohbet sorulari
+    ['', /^sequence_\d+_\d+\.xml$/, 7 * DAY],                           // Premiere iceri aldiktan sonra kullanmaz
+    ['', /^altyazi_vurgulu_[\w-]+\.ass$/, 7 * DAY],                      // .mov'un taslagi
+    ['', /^rapor_[\w-]+\.csv$/, 60 * DAY],
+    ['cache', /^[0-9a-z_-]+\.(acf|trj)$/i, 60 * DAY],                    // ses analizi ve dokum: gerekirse yeniden uretilir
+  ];
+  // only: yalnizca bu alt klasor, yasa bakmadan (sohbet silinince soru dosyalari hemen gider)
+  function cleanWork(fs, path, dir, now, only) {
+    return WORK_RULES.filter((r) => !only || r[0] === only).reduce((sum, [sub, name, min]) => list(fs, path.join(dir, sub)).filter((f) => name.test(f)).reduce((n, f) => {
+      const p = path.join(dir, sub, f);
+      let st = null;
+      try { st = fs.lstatSync(p); } catch (e) { return n; }
+      return st.isFile() && (only || now - st.mtimeMs >= min) ? n + remove(fs, path, p) : n;
+    }, sum), 0);
+  }
+
   function cleanAll(fs, path, o) {
-    return cleanTemp(fs, path, o.tmp, o.now) + cleanVoice(fs, path, o.voice) + (o.panels ? cleanPanels(fs, path, o.panels, o.now) : 0);
+    return (o.work ? cleanWork(fs, path, o.work, o.now) : 0) + cleanTemp(fs, path, o.tmp, o.now) + cleanVoice(fs, path, o.voice) + (o.panels ? cleanPanels(fs, path, o.panels, o.now) : 0);
   }
 
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') {
-    module.exports = { tempMatch, cleanTemp, cleanVoice, cleanPanels, cleanAll };
+    module.exports = { cleanWork, tempMatch, cleanTemp, cleanVoice, cleanPanels, cleanAll };
     return;
   }
 
@@ -80,13 +98,13 @@
   function run() {
     const la = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     try {
-      const freed = cleanAll(fs, path, { tmp: os.tmpdir(), voice: path.join(la, 'ColiezAutoCut', 'voice'), panels: path.join(la, 'ColiezAutoCut', 'panel', 'shorts'), now: Date.now() });
+      const freed = cleanAll(fs, path, { tmp: os.tmpdir(), voice: path.join(la, 'ColiezAutoCut', 'voice'), panels: path.join(la, 'ColiezAutoCut', 'panel', 'shorts'), work: A.outDir(), now: Date.now() });
       const mb = Math.round(freed / 1048576);
       if (mb >= 1) A.log(`✔ ${A.T('Geçici dosyalar silindi')}: ${mb} MB`);
       return freed;
     } catch (e) { A.log('ℹ ' + A.T('Geçici dosyalar silinemedi') + ': ' + e.message); return 0; }
   }
-  window.ACCLEAN = { run };
+  window.ACCLEAN = { run, chats: () => cleanWork(fs, path, A.outDir(), Date.now(), 'bot') };   // chats: silinen sohbetin diskteki soru dosyalari
   const studioBusy = () => !!(window.ACSTUDIO && window.ACSTUDIO.isRunning && window.ACSTUDIO.isRunning());
   setTimeout(() => { if (!A.isBusy() && !studioBusy()) run(); }, 20000); // yarim kalan islerin artiklari acilista gider
 })();

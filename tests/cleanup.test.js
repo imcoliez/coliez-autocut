@@ -50,3 +50,18 @@ test('cleanPanels: only week-old Shorts panels go', () => {
   assert.deepStrictEqual(fs.readdirSync(d).sort(), ['abone_paneli_0123456789ac.mov', 'baska.mov']);
   fs.rmSync(d, { recursive: true });
 });
+
+test('cleanWork removes old working files and never subtitle clips used on the timeline', () => {
+  const root = sandbox();
+  try {
+    const names = ['bot/soru_my0be9d6.json', 'bot/hazir.json', 'sequence_20261101_024521.xml', 'altyazi_vurgulu_20261207_101346.ass', 'altyazi_vurgulu_20261207_101346.mov', 'altyazi_20261207.srt', 'rapor_20261101.csv', 'cache/abc123.acf', 'log.txt'];
+    names.forEach((n) => put(root, n));
+    const left = () => names.filter((n) => fs.existsSync(path.join(root, n)));
+    C.cleanWork(fs, path, root, Date.now());
+    assert.deepStrictEqual(left(), names);                       // yeni dosyalar durur
+    C.cleanWork(fs, path, root, Date.now(), 'bot');
+    assert.ok(!left().includes('bot/soru_my0be9d6.json') && left().includes('bot/hazir.json') && left().includes('sequence_20261101_024521.xml'));
+    C.cleanWork(fs, path, root, Date.now() + 90 * 24 * HOUR);
+    assert.deepStrictEqual(left(), ['bot/hazir.json', 'altyazi_vurgulu_20261207_101346.mov', 'altyazi_20261207.srt', 'log.txt']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
