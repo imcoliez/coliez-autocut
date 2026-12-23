@@ -342,15 +342,15 @@ namespace ColiezStudioSetup
             new[] { T("Altyazı", "Subtitles"), T("Konuşmayı yazıya döker", "Turns speech into text") },
             new[] { T("Sansür", "Censoring"), T("Küfürleri ördek sesiyle kapatır", "Covers swearing with a duck sound") },
             new[] { "Shorts", T("En iyi anlardan dikey video", "Vertical clips of the best moments") },
-            new[] { T("Kapak", "Thumbnails"), T("Videodan kapak hazırlar", "Made from your video's frames") },
+            new[] { T("Kapak", "Thumbnails"), T("Videonun karesinden 10 seçenek", "10 options from your video's frames") },
             new[] { T("Başlık ve açıklama", "Title and description"), T("Kanalının düzenine uygun", "In your channel's own style") },
             new[] { T("Fragman", "Teaser"), T("Başa en iyi anlardan kısa giriş", "A short opening from the best moments") },
             new[] { T("Abone paneli", "Subscribe panel"), T("Abone, beğeni, yorum dediğin anda", "The moment you ask for it") },
         };
         static readonly string WhatInstalls = T(
-            "Premiere eklentisi, altyazı motoru ve altyazıyı denetleyen, en iyi anları seçen, kapak yazısını, başlığı, açıklamayı hazırlayan yerel yapay zekâ. " +
+            "Premiere eklentisi, altyazı motoru ve altyazıyı denetleyen, en iyi anları seçen, kapağı, başlığı ve açıklamayı hazırlayan yerel yapay zekâ. " +
             "Videoların hiçbir yere gönderilmeden işlenebilsin diye hepsi bilgisayarına kurulur. Tamamen ücretsiz; hesap ya da abonelik yok.",
-            "The Premiere extension, the subtitle engine and a local AI that proofreads subtitles, picks the best moments and writes your thumbnail text, title and description. " +
+            "The Premiere extension, the subtitle engine and a local AI that proofreads subtitles, picks the best moments and creates your thumbnail, title and description. " +
             "Everything is installed on your computer, so your videos never leave it. Completely free; no account, no subscription.");
 
         // pencere: 880 x 600 (8 px izgara); ust bant 72, alt bant 72, icerik kenar boslugu 32
@@ -606,8 +606,8 @@ namespace ColiezStudioSetup
             bool weak = Regex.IsMatch(p, "\"zayif\"\\s*:\\s*true");
             string hint = J(p, "not");
             if (weak)
-                Warn(T("Ayrı ekran kartı yok ve bellek " + Dec(J(p, "ram_gb")) + " GB: başlık, kapak yazısı ve açıklama yazdırmak yavaş olabilir. Kesim, altyazı ve Shorts normal çalışır.",
-                       "No dedicated graphics card and " + J(p, "ram_gb") + " GB of memory: writing titles, thumbnail text and descriptions may be slow. Cuts, subtitles and Shorts work normally."));
+                Warn(T("Ayrı ekran kartı yok ve bellek " + Dec(J(p, "ram_gb")) + " GB: başlık, kapak yazısı ve açıklama yazdırmak yavaş olabilir; kapaklar videodaki kareyle hazırlanır. Kesim, altyazı ve Shorts normal çalışır.",
+                       "No dedicated graphics card and " + J(p, "ram_gb") + " GB of memory: writing titles, thumbnail text and descriptions may be slow; thumbnails are made from the video frame itself. Cuts, subtitles and Shorts work normally."));
             else if (hint.Length > 0) { note.Text = hint; note.ForeColor = Theme.FgSoft; }
             if (!planOk) Warn(T("Yer yetmiyor: önce ", "Not enough space: free up ") + Math.Ceiling(need + 1 - free) + T(" GB yer aç.", " GB first."));
             note.AutoEllipsis = true;
@@ -678,6 +678,12 @@ namespace ColiezStudioSetup
             if (string.IsNullOrEmpty(s)) return null;
             if (Has(s, "altyazı motoru") || Has(s, "subtitle engine")) return T("Paneli Premiere Pro'ya ekler ve konuşmayı yazıya döken altyazı motorunu kurar.", "Adds the panel to Premiere Pro and installs the subtitle engine that turns speech into text.");
             if (Has(s, "Yerel yapay zekâ") || Has(s, "local AI is")) return T("En iyi anları seçen, kapak yazısı, başlık ve açıklama hazırlayan yapay zekâ kuruluyor.", "Installing the AI that picks the best moments and writes thumbnail text, titles and descriptions.");
+            // kapak cizen yapay zeka (manifest grubu "paint")
+            if (Has(s, "sd-cpp")) return T("Kapak çizen yapay zekâyı ekran kartında çalıştıran program.", "The program that runs the thumbnail AI on your graphics card.");
+            if (Has(s, "flux2-klein")) return T("Videonun karesinden yola çıkıp kapak resmini çizen yapay zekâ.", "The AI that paints the thumbnail picture, starting from your video's frame.");
+            if (Has(s, "qwen3")) return T("Kapağın nasıl görüneceğini ve yazdığın isteği resim çizen yapay zekâya anlatır.", "Explains the look of the thumbnail and your requests to the AI that paints it.");
+            if (Has(s, "flux2-vae")) return T("Videonun karesini yapay zekâya okutur, çizilen kapağı görüntüye çevirir.", "Lets the AI read your video's frame and turns what it paints into a picture.");
+            if (Has(s, "Kapak çizen yapay zekâ") || Has(s, "Thumbnail AI")) return T("Videonun karesinden uzun video ve Shorts kapakları çizer; hepsi bilgisayarında.", "Paints thumbnails for long videos and Shorts from your video's frames, all on your computer.");
             if (Has(s, "VC++") || Has(s, "vc_redist")) return T("Programların çalışması için gereken Microsoft bileşeni.", "A Microsoft component the programs need to run.");
             if (Has(s, "Araçlar") || Has(s, "Tools (")) return T("Kanalını bağlamak ve son başlıklarına bakmak için küçük bir araç.", "A small tool that links your channel and reads its latest titles.");
             if (Has(s, "yt-dlp")) return T("Kanalını bağlamak ve son başlıklarına bakmak için küçük bir araç.", "A small tool that links your channel and reads its latest titles.");
@@ -858,10 +864,22 @@ namespace ColiezStudioSetup
                 page.Controls.Add(l);
             }
             // ekran karti surumu bu bilgisayarda calismadi: her sey islemcide calisir (daha yavas), kullanici bilsin
-            if (JsonStr(ReadStatus("ai_status.json"), "gpu_fallback") == "true")
-                page.Controls.Add(At(L(T("Ekran kartı yapay zekâda kullanılamadı; işlemcide çalışacak (daha yavaş). Sürücüyü güncelleyip kurulumu tekrar çalıştırırsan yeniden denenir.",
-                                         "The graphics card couldn't be used for the AI; it will run on the CPU (slower). Update the driver and run the setup again to retry."),
-                    Theme.Text(9.5f), Theme.Warn), M, 386, cw, 44));
+            // kapak cizen yapay zeka kurulmadiysa kurulum yine basarilidir; tek cumleyle nedeni soylenir
+            string st = ReadStatus("ai_status.json"), paint = JsonStr(st, "paint"), extra = null;
+            if (JsonStr(st, "gpu_fallback") == "true")
+                extra = T("Ekran kartı yapay zekâda kullanılamadı: işlemcide, daha yavaş çalışacak ve kapaklar videodaki kareyle hazırlanacak. Sürücüyü güncelleyip kurulumu tekrar çalıştırırsan yeniden denenir.",
+                          "The graphics card couldn't be used for the AI: it will run on the CPU (slower) and thumbnails will use the video frame itself. Update the driver and run the setup again to retry.");
+            else if (paint == "space")
+                extra = T("Diskte yer yetmediği için kapak çizen yapay zekâ kurulmadı; kapaklar videodaki kareyle hazırlanır. Yer açıp kurulumu tekrar çalıştırırsan eklenir.",
+                          "The thumbnail AI wasn't installed because there wasn't enough disk space; thumbnails will use the video frame itself. Free up space and run the setup again to add it.");
+            else if (paint == "net" || paint == "failed")
+                extra = T("Kapak çizen yapay zekâ kurulamadı; kapaklar videodaki kareyle hazırlanır. Kurulumu tekrar çalıştırırsan yalnızca eksik kalan iner.",
+                          "The thumbnail AI couldn't be installed; thumbnails will use the video frame itself. Run the setup again and only the missing part is downloaded.");
+            if (extra != null) page.Controls.Add(At(L(extra, Theme.Text(9.5f), Theme.Warn), M, 384, cw, 56));
+            else if (paint == "card")
+                page.Controls.Add(At(L(T("Kapaklar videodaki kareyle hazırlanacak; kapak çizen yapay zekâ en az 4 GB bellekli ayrı bir ekran kartı ister.",
+                                         "Thumbnails will use the video frame itself; the AI that paints them needs a dedicated graphics card with at least 4 GB of memory."),
+                    Theme.Text(9.5f), Theme.Muted), M, 384, cw, 56));
         }
 
         void BuildFailure(int cw, int c1, int c2)
@@ -1182,7 +1200,7 @@ namespace ColiezStudioSetup
         // yalnizca tasarim onizlemesi (build.ps1 bunu derlemez): kurulumu baslatmadan sayfalari gosterir
         public void Preview(string which)
         {
-            if (which == "plan") { ShowPlan("{\"paket\":\"vulkan\",\"kart\":\"AMD Radeon RX 7600\",\"indirme_gb\":\"8.1\",\"disk_gb\":\"15.2\",\"surucu\":\"C\",\"bos_gb\":\"212.5\"}"); return; }
+            if (which == "plan") { ShowPlan("{\"paket\":\"vulkan\",\"kart\":\"AMD Radeon RX 7600\",\"indirme_gb\":\"14.3\",\"disk_gb\":\"21.5\",\"surucu\":\"C\",\"bos_gb\":\"212.5\"}"); return; }
             if (which == "zayif") { ShowPlan("{\"paket\":\"cpu\",\"kart\":\"Intel(R) UHD Graphics 620\",\"indirme_gb\":\"8.1\",\"disk_gb\":\"15.2\",\"surucu\":\"C\",\"bos_gb\":\"212.5\",\"ram_gb\":\"7.9\",\"zayif\":true}"); return; }
             if (which == "yer") { ShowPlan("{\"paket\":\"vulkan\",\"kart\":\"NVIDIA GeForce RTX 3060\",\"indirme_gb\":\"8.1\",\"disk_gb\":\"15.2\",\"surucu\":\"C\",\"bos_gb\":\"7.1\"}"); return; }
             if (which == "kurulum")
@@ -1200,6 +1218,7 @@ namespace ColiezStudioSetup
             if (which == "cokme") { crashed = true; Finish(false, 0, -1); }
             if (which == "eksik") { PreviewStatus = "{\"problems\": [\"vcredist\", \"llama\", \"gemma-4-12b\"], \"vc_reason\": \"declined\"}"; Finish(false, 0, 1); }
             if (which == "gpusuz") { PreviewStatus = "{\"gpu_fallback\": true, \"problems\": []}"; Finish(true, 0, 0); }
+            if (which == "kapaksiz") { PreviewStatus = "{\"paint\": \"failed\", \"problems\": []}"; Finish(true, 0, 0); }
         }
 #endif
     }

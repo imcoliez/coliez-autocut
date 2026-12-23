@@ -1,0 +1,191 @@
+// Kapak resmi cizdirme: kareyi scripts/paint.py'ye verir, biten resmi ve karakterin kalibini tek tek geri getirir.
+// Kurulu degilse ya da hata verirse hicbir sey bozulmaz: kapak videodaki kareyle kalir.
+(function () {
+  'use strict';
+  const A = window.ACF, CS = window.ACCOVERSTYLE, SC = window.ACSCENETEXT;
+  if (!A || !CS || !SC) return;
+  const fs = require('fs'), path = require('path');
+  const { T, log } = A;
+  const STUDIO = () => window.ACSTUDIO;   // bu dosyadan sonra yuklenir
+  const FILES = ['bin/sd-cli.exe', 'models/flux2-klein-4b-Q4_K_M.gguf', 'models/qwen3-4b-Q4_K_M.gguf', 'models/flux2-vae.safetensors'];
+  const WIDE = [1024, 576], TALL = [720, 1280], REF_LONG = 1024, FLAT = 7;
+  const root = () => STUDIO().P.paint();
+  const ready = () => !!STUDIO() && FILES.every((f) => fs.existsSync(path.join(root(), f)));
+  const seedOf = () => 1 + Math.floor(Math.random() * 1e6);
+
+  const loadImg = (file) => new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im); im.onerror = () => rej(new Error(T('Görsel açılamadı: ') + path.basename(file)));
+    im.src = A.fileUrlOf(file) + '?' + Date.now();
+  });
+  // Dosya silinince de kalsin diye tuvale alinir
+  async function keep(file) {
+    const im = await loadImg(file), c = document.createElement('canvas');
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    c.getContext('2d').drawImage(im, 0, 0);
+    return c;
+  }
+  // Tek renk / bos resim (surucu hatasi) kapaga konmaz
+  function isFlat(img) {
+    const c = document.createElement('canvas'), n = 32;
+    c.width = c.height = n;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data;
+    let s = 0, q = 0;
+    for (let i = 0; i < d.length; i += 4) { const y = (d[i] + d[i + 1] + d[i + 2]) / 3; s += y; q += y * y; }
+    s /= n * n;
+    return Math.sqrt(Math.max(0, q / (n * n) - s * s)) < FLAT;
+  }
+  const writeJpg = (c, file) => { const u = c.toDataURL('image/jpeg', 0.95); fs.writeFileSync(file, Buffer.from(u.slice(u.indexOf(',') + 1), 'base64')); };
+  // Karenin ortasindan kirpar: oyunun kenarlardaki gostergeleri disarida kalir, karakter buyur
+  function writeRef(img, file, size, zoom) {
+    const k = REF_LONG / Math.max(...size), W = Math.round(size[0] * k), H = Math.round(size[1] * k), c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const fit = Math.min(img.width / W, img.height / H) / zoom, sw = W * fit, sh = H * fit;
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) * 0.55, sw, sh, 0, 0, W, H);
+    writeJpg(c, file);
+  }
+  const wipe = (dir) => { try { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); fs.rmdirSync(dir); } catch (e) { /* sonraki temizlikte */ } };
+
+  // items: [{img, look, wish, seed, zoom}]; o: {game, tall, statId, barId, onDone(i, resim, karakterResmi)}. Donus: cizilen adet
+  async function paint(items, o) {
+    if (!items.length || !ready()) return 0;
+    const size = o.tall ? TALL : WIDE, base = root(), work = path.join(base, 'work'), id = 'k' + Date.now().toString(36), dir = path.join(work, id);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const d of fs.readdirSync(work)) if (d !== id) wipe(path.join(work, d)); // yarida kesilen isten kalanlar (ayni anda tek is calisir)
+    const got = [];
+    try {
+      const job = { game: o.game || '', w: size[0], h: size[1], items: items.map((it, i) => {
+        writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.wish ? 1 : CS.zoomOf(it.look)));
+        return { ref: `r${i}.jpg`, look: it.look, wish: it.wish || '', seed: it.seed || seedOf(), out: `o${i}.png`, mask: `m${i}.png` };
+      }) };
+      const input = path.join(dir, 'is.json');
+      fs.writeFileSync(input, JSON.stringify(job), 'utf8');
+      const show = async (i) => {
+        try {
+          const pic = await keep(path.join(dir, `o${i}.png`));
+          if (isFlat(pic)) return;
+          let mask = null;
+          try { mask = await keep(path.join(dir, `m${i}.png`)); } catch (e) { /* karaktersiz: yazi onde kalir */ }
+          got.push(i);
+          o.onDone(i, pic, mask);
+        } catch (e) { log('⚠ ' + e.message); }
+      };
+      const waits = [];
+      await STUDIO().run(STUDIO().P.mainPy(), [STUDIO().P.script('paint.py'), '--root', base, '--work', 'work/' + id, '--input', input, '--llama', STUDIO().P.llama()], o.statId || null, o.barId || null,
+        (ev) => {
+          if (ev.asama !== 'kapak_resmi') return;
+          const e = document.getElementById('info');
+          if (e) e.textContent = `${T('Kapaklar yapay zekâyla çiziliyor')} ${ev.sira}/${ev.toplam}`;
+          if (ev.sira > 0) waits.push(show(ev.sira - 1));
+        });
+      await Promise.all(waits);
+      if (got.length < items.length) log('ℹ ' + T('Bazı kapaklar çizilemedi, onlarda videodaki kare kullanıldı.'));
+    } catch (e) {
+      if (A.isCancelled && A.isCancelled()) throw e;
+      log('⚠ ' + T('Kapak yapay zekâsı çalışmadı, videodaki kareler kullanılıyor: ') + e.message);
+    } finally { wipe(dir); }
+    return got.length;
+  }
+
+  // Duz Turkce istek -> {resim, yazi, fx, yer}. Yazi modeli yoksa istek oldugu gibi resme gider
+  async function understand(wish, text) {
+    const plain = { resim: wish, yazi: null, fx: '', yer: -1 };
+    if (!STUDIO().P.llama() || !STUDIO().P.llm()) return plain;
+    const dir = path.join(A.outDir(), 'kapak_yazi'), inp = path.join(dir, 'dilek.json'), out = path.join(dir, 'dilek_sonuc.json');
+    fs.mkdirSync(dir, { recursive: true });
+    try { fs.unlinkSync(out); } catch (e) { /* yok */ }
+    fs.writeFileSync(inp, JSON.stringify({ wish, text }), 'utf8');
+    await STUDIO().run(STUDIO().P.mainPy(), [STUDIO().P.script('cover_wish.py'), '--input', inp, '--out', out, '--llama', STUDIO().P.llama(), '--model', STUDIO().P.llm()], null, null);
+    return Object.assign(plain, JSON.parse(fs.readFileSync(out, 'utf8')));
+  }
+
+  // ---------- secili kapagin duzenleme satirlari (uzun video ve Shorts ayni kodu kullanir) ----------
+  // p: kimliklerin basi; h: {cur() -> kapak, redraw(kapak), save(kapak), game(), tall, video(), stat}
+  const PICKS = 'coliez_coverstyle';
+  const picks = () => CS.parse(localStorage.getItem(PICKS));
+  const editors = [];
+  function learn(video, d) {
+    localStorage.setItem(PICKS, JSON.stringify(CS.record(picks(), video, { look: d.pic ? d.look : CS.RAW, fx: d.fx, spot: d.wide ? d.spot : undefined })));
+    paintSummary();
+  }
+  function paintSummary() {
+    const e = document.getElementById('th_taste'), s = CS.summary(picks());
+    if (e) e.textContent = s ? `${T('Öğrendiği tarzın')}: ${s.look === CS.RAW ? T('Videodaki kare') : T(CS.nameOf(CS.LOOKS, s.look))} + ${T(CS.nameOf(CS.FXS, s.fx))} (${s.n} ${T('seçim')})` : T('Henüz tarzını öğrenmedi: beğendiğin kapağa tıkla.');
+  }
+  const fill = (sel, list) => { sel.textContent = ''; for (const [v, t] of list) { const o = document.createElement('option'); o.value = v; o.textContent = T(t); sel.appendChild(o); } };
+  function editor(p, h) {
+    const $ = (n) => document.getElementById(p + n), look = $('look'), fx = $('fx'), wish = $('wish');
+    if (!look) return { sync() {} };
+    fill(look, [[CS.RAW, 'Videodaki kare']].concat(CS.LOOKS)); fill(fx, CS.FXS);
+    const all = [look, fx, wish, $('wishgo'), $('redraw'), $('undo')];
+    let busy = false;
+    const stat = (t, cls) => { const e = $('aistat'); e.className = 'jobstat' + (cls ? ' ' + cls : ''); e.textContent = t; };
+    const sync = () => {
+      const d = h.cur();
+      if (!d) return;
+      look.value = d.pic ? d.look : CS.RAW; fx.value = d.fx;
+      all.forEach((e) => { e.disabled = busy; });
+      if (!busy) { $('undo').disabled = !(d.past && d.past.length); $('redraw').disabled = !ready(); }
+    };
+    const push = (d) => { d.past = (d.past || []).concat({ pic: d.pic, mask: d.mask, look: d.look }).slice(-6); };
+    // tek kapagi cizdirir; wish verilirse elde olan resmi degistirir
+    async function one(d, o) {
+      if (A.isBusy()) return stat(T('Önce çalışan iş bitsin.'), 'err');
+      if (!ready()) return stat(T('Kapak yapay zekâsı kurulu değil. Kurulumu çalıştır.'), 'err');
+      busy = true; sync(); stat(T('Çiziliyor, yaklaşık yarım dakika sürer.'));
+      try {
+        const src = o.wish && d.pic ? d.pic : d.frame, n = await paint([{ img: src, look: o.look || d.look, wish: o.wish, zoom: o.wish && !d.pic ? CS.zoomOf(d.look) : undefined }], { game: h.game(), tall: h.tall,
+          onDone: (i, pic, mask) => { push(d); Object.assign(d, { pic, mask, look: o.look || d.look, subject: undefined, grade: null }); h.redraw(d); h.save(d); } });
+        stat(n ? '✔ ' + T('Kapak yenilendi') : T('Çizilemedi, kapak olduğu gibi kaldı.'), n ? 'ok' : 'err');
+      } catch (e) { stat(e.message, 'err'); } finally { busy = false; sync(); }
+    }
+    fx.onchange = () => { const d = h.cur(); if (!d) return; d.fx = fx.value; h.redraw(d); h.save(d); learn(h.video(), d); };
+    look.onchange = async () => {
+      const d = h.cur(), v = look.value;
+      if (!d) return;
+      if (v === CS.RAW) { if (d.pic) push(d); Object.assign(d, { pic: null, mask: null, subject: undefined, grade: null }); h.redraw(d); h.save(d); sync(); } else await one(d, { look: v });
+      learn(h.video(), d);
+    };
+    $('redraw').onclick = () => { const d = h.cur(); if (d) one(d, { look: d.look }); };
+    $('undo').onclick = () => {
+      const d = h.cur(), last = d && d.past && d.past[d.past.length - 1];
+      if (!last) return;
+      d.past = d.past.slice(0, -1);
+      Object.assign(d, last, { subject: undefined, grade: null }); h.redraw(d); h.save(d); sync();
+    };
+    $('wishgo').onclick = async () => {
+      const d = h.cur(), w = wish.value.trim();
+      if (!d || busy) return;
+      if (!w) return stat(T('Önce ne istediğini yaz.'), 'err');
+      if (A.isBusy()) return stat(T('Önce çalışan iş bitsin.'), 'err');
+      busy = true; sync(); stat(T('İsteğin okunuyor'));
+      let r;
+      try { r = await understand(w, d.text.filter(Boolean).join(' ')); } catch (e) { stat(e.message, 'err'); return; } finally { busy = false; sync(); }
+      if (r.yazi) { d.text = r.yazi.slice(0, 2); h.texts(d); }
+      if (r.fx && CS.okFx(r.fx)) d.fx = r.fx;
+      if (r.yer >= 0) { d.spot = r.yer; d.tOff = { x: 0, y: 0 }; }
+      h.redraw(d); h.save(d); sync();
+      if (r.resim) await one(d, { wish: r.resim }); else stat(r.yazi || r.fx || r.yer >= 0 ? '✔ ' + T('Kapak yenilendi') : T('Ne istediğini anlayamadım, başka türlü yazar mısın?'), r.yazi || r.fx || r.yer >= 0 ? 'ok' : 'err');
+    };
+    wish.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('wishgo').onclick(); } };
+    const me = { sync };
+    editors.push(me);
+    return me;
+  }
+  const reset = document.getElementById('th_tastereset');
+  if (reset) reset.onclick = () => { localStorage.removeItem(PICKS); paintSummary(); };
+  paintSummary();
+
+  // Karakterin kalibi bir kez hesaplanir (yakinlastirma degisirse yeniden)
+  function subjectFor(d, W, H, zoom) {
+    if (!d.pic || !d.mask) return null;
+    const key = [W, H, zoom || 1].join();
+    if (d.subject === undefined || d.subjectKey !== key) { d.subject = SC.subjectOf(d.mask, W, H, zoom); d.subjectKey = key; }
+    return d.subject;
+  }
+
+  window.ACPAINT = { ready, paint, understand, editor, learn, picks, subjectFor, keep };
+})();

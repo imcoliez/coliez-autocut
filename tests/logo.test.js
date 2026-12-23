@@ -56,3 +56,90 @@ test('nameScore forgives a small typo but not a different game', () => {
   assert.ok(L.nameScore('Far Cry 5', 'Far Cry 6') < L.MATCH_MIN);
   assert.ok(L.nameScore('Portal', 'Mortal') < L.MATCH_MIN || L.nameScore('Portal', 'Portal') === 1);
 });
+
+// ---------- "bunu mu demek istediniz" ----------
+const EXAMPLES = {
+  mincraft: 'Minecraft', gta5: 'Grand Theft Auto V', 'gta bes': 'Grand Theft Auto V', 'GTA BEŞ': 'Grand Theft Auto V',
+  warband: 'Mount & Blade: Warband', 'mount blade': 'Mount & Blade: Warband', 'cs 2': 'Counter-Strike 2', pubg: 'PUBG: BATTLEGROUNDS',
+  valorantt: 'VALORANT', fortnayt: 'Fortnite', zomboid: 'Project Zomboid', 'euro truck': 'Euro Truck Simulator 2', roblks: 'Roblox',
+  banerlord: 'Mount & Blade II: Bannerlord', 'phasmofobia': 'Phasmophobia', 'stardew': 'Stardew Valley', rocketleague: 'Rocket League',
+  'market simülatörü': 'Supermarket Simulator', 'red ded redemption 2': 'Red Dead Redemption 2', 'supermarket sim': 'Supermarket Simulator'
+};
+
+test('suggest returns the intended game first for misspelled, short and Turkish-ised names', () => {
+  for (const [q, want] of Object.entries(EXAMPLES)) {
+    const got = L.suggest(q);
+    assert.strictEqual(got[0] && got[0].name, want, `${q} -> ${JSON.stringify(got.slice(0, 3))}`);
+    assert.ok(got[0].score >= L.SUGGEST_MIN && got[0].score <= 1, q);
+  }
+});
+
+test('suggest stays silent for correct names and weak matches', () => {
+  const none = ['Minecraft', 'minecraft', 'VALORANT', 'Counter Strike 2', 'Grand Theft Auto 5', 'Euro Truck Simulator 2', 'R.E.P.O.', 'Rust',
+    'PUBG: Battlegrounds', 'Far Cry 5', '', 'a', 'xq', 'simulator', 'oyun', 'the', 'qwertyuiop', 'Far Cry 9', 'dust'];
+  for (const q of none) assert.deepStrictEqual(L.suggest(q), [], q);
+});
+
+test('suggest ranks by score, never repeats a name and honours max', () => {
+  const got = L.suggest('mount blade');
+  assert.ok(got.some((x) => x.name === 'Mount & Blade II: Bannerlord'));
+  assert.deepStrictEqual(got.map((x) => x.score), got.map((x) => x.score).slice().sort((a, b) => b - a));
+  assert.strictEqual(new Set(got.map((x) => x.name)).size, got.length);
+  assert.strictEqual(L.suggest('mount blade', 1).length, 1);
+  assert.ok(!L.suggest('far cry').some((x) => !/^Far Cry/.test(x.name)));
+});
+
+// Ag taklidi: route(url) -> { status, body } ya da null (baglanti hatasi)
+const https = require('https');
+const { EventEmitter } = require('events');
+async function withNet(route, fn) {
+  const real = https.get, urls = [];
+  https.get = (url, opts, cb) => {
+    urls.push(String(url));
+    const req = new EventEmitter();
+    req.destroy = (e) => req.emit('error', e || new Error('kapandi'));
+    process.nextTick(() => {
+      const r = route(String(url));
+      if (!r) return req.emit('error', new Error('ENOTFOUND'));
+      const res = new EventEmitter();
+      res.statusCode = r.status || 200; res.headers = r.headers || {}; res.resume = () => {};
+      cb(res);
+      res.emit('data', Buffer.from(typeof r.body === 'string' ? r.body : JSON.stringify(r.body || {})));
+      res.emit('end');
+    });
+    return req;
+  };
+  try { return await fn(urls); } finally { https.get = real; }
+}
+const steam = (...names) => ({ body: { items: names.map((name, i) => ({ type: 'app', id: i + 1, name })) } });
+
+test('suggestGames works offline', () => withNet(() => null, async () => {
+  assert.strictEqual((await L.suggestGames('mincraft'))[0], 'Minecraft');
+  assert.deepStrictEqual(await L.suggestGames('Minecraft'), []);
+}));
+
+test('suggestGames adds good online names, drops weak and junk ones, survives a broken source', () => withNet(
+  (u) => (u.includes('storesearch') ? steam('Manor Lords™', 'Manor Lords Soundtrack', 'Lord of the Manor Tycoon') : { status: 500, body: 'x' }),
+  async () => assert.deepStrictEqual(await L.suggestGames('manor lors'), ['Manor Lords'])));
+
+test('suggestGames says nothing when an online source knows the typed name', () => withNet(
+  (u) => (u.includes('storesearch') ? steam('Dome Keeper', 'Dome Keeper 2') : { body: {} }),
+  async () => assert.deepStrictEqual(await L.suggestGames('Dome Keeper'), [])));
+
+test('suggestGames remembers online names for offline use and only sends the game name', async () => {
+  await withNet((u) => (u.includes('storesearch') ? steam('Ostriv') : { body: 'bozuk' }),
+    async () => assert.deepStrictEqual(await L.suggestGames('ostrv'), ['Ostriv']));
+  await withNet(() => null, async (urls) => {
+    assert.deepStrictEqual(await L.suggestGames('ostrv'), ['Ostriv']);
+    for (const u of urls) assert.ok(/^https:\/\/(store\.steampowered\.com|www\.wikidata\.org|en\.wikipedia\.org)\//.test(u), u);
+  });
+});
+
+test('suggestGames keeps partial suggestions for a series name and hides editions of a suggestion', () => withNet(
+  (u) => (u.includes('storesearch') ? steam('Forza Horizon 5', 'Forza Horizon 5 Premium Edition') :
+    { body: { search: [{ label: 'Forza', description: 'video game series' }] } }),
+  async () => assert.deepStrictEqual(await L.suggestGames('forza'), ['Forza Horizon 5', 'Forza Horizon 4'])));
+
+test('a redirect to a broken address does not crash', () => withNet(
+  () => ({ status: 302, headers: { location: 'http://[bozuk' } }),
+  async () => assert.strictEqual((await L.suggestGames('mincraft'))[0], 'Minecraft')));

@@ -518,6 +518,10 @@
 <script defer src="js/focus.js"></script>
 <script defer src="js/tools-core.js"></script>
 <script defer src="js/tools.js"></script>
+<script defer src="js/titlefx.js"></script>
+<script defer src="js/scenetext.js"></script>
+<script defer src="js/coverstyle.js"></script>
+<script defer src="js/paint.js"></script>
 <script defer src="js/shortcover.js"></script>
 <script defer src="js/covertext.js"></script>
 <script defer src="js/subcheck.js"></script>
@@ -802,12 +806,17 @@
       <div id="vr_covers" class="thumbs vthumbs"></div>
       <div id="vr_cedit" style="display:none">
         <div class="hint">Shorts kapakları: birine tıkla, yazıyı değiştir, yazıyı ya da logoyu sürükleyerek yerini ayarla, başka kare seç. Her değişiklik dosyaya anında kaydedilir.</div>
-        <input id="vr_cl1" type="text" placeholder="1. satır (beyaz)">
-        <input id="vr_cl2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
+        <input id="vr_cl1" type="text" placeholder="1. satır">
+        <input id="vr_cl2" type="text" placeholder="2. satır" style="margin-top:4px">
         <div id="vr_calts" class="mini" style="display:none" title="Yerel modelin yazdığı diğer seçenekler"></div>
         <div class="row"><label>Yazı boyutu</label><input id="vr_csize" type="range" min="50" max="160" step="5" value="100"></div>
         <div class="row"><label class="chk" style="flex:1"><input id="vr_clogo" type="checkbox" checked> Oyun logosu</label><input id="vr_clogosize" type="range" min="40" max="200" step="5" value="100" title="Logo boyutu (%)"></div>
-        <div class="mini"><button id="vr_cprev" class="sec">Önceki kare</button><button id="vr_cnext" class="sec">Sonraki kare</button><button id="vr_creset" class="sec">Yazı yerini sıfırla</button></div>
+        <div class="row"><label>Resim tarzı</label><select id="vr_clook"></select></div>
+        <div class="row"><label>Yazı tarzı</label><select id="vr_cfx"></select></div>
+        <div class="row"><input id="vr_cwish" type="text" maxlength="300" style="flex:1" placeholder="Ne değişsin? ör. arkada patlama olsun, yazıyı kırmızı yap"><button id="vr_cwishgo" class="sec tiny">Uygula</button></div>
+        <div class="mini"><button id="vr_credraw" class="sec" title="Aynı kareyi yapay zekâya yeniden çizdirir">Yeniden çiz</button><button id="vr_cundo" class="sec" title="Bir önceki resme döner">Resmi geri al</button></div>
+        <div id="vr_caistat" class="jobstat"></div>
+        <div class="mini"><button id="vr_cprev" class="sec">Önceki kare</button><button id="vr_cnext" class="sec">Sonraki kare</button><button id="vr_cspot" class="sec">Yazının yerini değiştir</button><button id="vr_creset" class="sec">Yazı yerini sıfırla</button></div>
       </div>
       <button id="vr_cload" class="sec" title="Daha önce çıkarılmış (Hepsini yap dahil) Shorts kapaklarını açıp yazısını değiştir">Shorts kapaklarını aç ve düzenle</button>
       <div id="vr_cloadstat" class="jobstat"></div>
@@ -886,42 +895,44 @@
       <div class="hint">Altyazıyı okuyup videonun en heyecanlı anlarından kare alır, oyunun logosunu internetten bulur, kapak yazısını kendisi yazar ve kapak önerir. Ayarlar bütün kapaklara anında uygulanır ve hatırlanır.</div>
       <div class="row"><label>Oyun <small>(boşsa kendisi bulur)</small></label><input id="th_game" type="text" placeholder="ör. Minecraft" style="width:140px"></div>
       <div id="th_suggest" class="mini"></div>
-      <div class="row"><label>Kaç öneri</label><select id="th_n"><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option></select></div>
+      <div class="row"><label>Kaç öneri</label><select id="th_n"><option value="3">3</option><option value="5">5</option><option value="10" selected>10</option></select></div>
+      <label class="chk" title="Videonun karesini gerçekçi bir film karesi gibi yeniden çizer. Her şey bu bilgisayarda yapılır, internet gerekmez."><input id="th_ai" type="checkbox" checked> Kapakları yapay zekâ çizsin (uzun video ve Shorts)</label>
+      <div class="row"><span id="th_taste" class="hint" style="flex:1"></span><button id="th_tastereset" class="sec tiny" title="Öğrendiği tarzı siler, kapaklar yeniden karışık gelir">Tarzı sıfırla</button></div>
       <div class="row"><label>Logo: <b id="th_logo">aranmadı</b></label></div>
       <div id="th_logos" class="logos"></div>
       <div class="row"><button id="th_logonext" class="sec tiny" title="Bulunan diğer logolara ve yazı logosuna geçer">Başka logo</button><button id="th_logoretry" class="sec tiny" title="İnternette yeniden arar">Yeniden ara</button><button id="th_logopick" class="sec tiny">Dosyadan seç</button></div>
       <button id="th_go" class="go">Kapak önerileri yap</button>
       <div id="th_list" class="thumbs"></div>
       <div id="th_edit" style="display:none">
-        <div class="hint">Beğendiğin kapağa tıkla; yazıyı değiştir, düzeni çevir, kaydet.</div>
+        <div class="hint">Beğendiğin kapağa tıkla: tarzını öğrenir, sonraki videoların kapaklarını o tarzda yapar.</div>
         <div class="hint">Yazıyı, logoyu ya da bölüm numarasını kapağın üstünde sürükleyerek yerini değiştir.</div>
-        <input id="th_l1" type="text" placeholder="1. satır (beyaz)">
-        <input id="th_l2" type="text" placeholder="2. satır (sarı)" style="margin-top:4px">
+        <input id="th_l1" type="text" placeholder="1. satır">
+        <input id="th_l2" type="text" placeholder="2. satır" style="margin-top:4px">
         <div id="th_alts" class="mini" style="display:none" title="Yerel modelin yazdığı diğer seçenekler"></div>
-        <div class="mini"><button id="th_prev" class="sec" title="Biraz önceki kareyi al">◀ Kare</button><button id="th_next" class="sec" title="Biraz sonraki kareyi al">Kare ▶</button><button id="th_layout" class="sec">Düzeni değiştir</button><button id="th_posreset" class="sec" title="Yazı ve logoyu düzenin yerine geri koy">Konumu sıfırla</button></div>
+        <div class="row"><label>Resim tarzı</label><select id="th_look"></select></div>
+        <div class="row"><label>Yazı tarzı</label><select id="th_fx"></select></div>
+        <div class="row"><input id="th_wish" type="text" maxlength="300" style="flex:1" placeholder="Ne değişsin? ör. arkada patlama olsun, yazıyı kırmızı yap"><button id="th_wishgo" class="sec tiny">Uygula</button></div>
+        <div class="mini"><button id="th_redraw" class="sec" title="Aynı kareyi yapay zekâya yeniden çizdirir">Yeniden çiz</button><button id="th_undo" class="sec" title="Bir önceki resme döner">Resmi geri al</button></div>
+        <div id="th_aistat" class="jobstat"></div>
+        <div class="mini"><button id="th_prev" class="sec" title="Biraz önceki kareyi al">◀ Kare</button><button id="th_next" class="sec" title="Biraz sonraki kareyi al">Kare ▶</button><button id="th_layout" class="sec">Yazının yerini değiştir</button><button id="th_posreset" class="sec" title="Yazı ve logoyu düzenin yerine geri koy">Konumu sıfırla</button></div>
         <div class="mini"><button id="th_save">Kaydet</button><button id="th_open" class="sec">Klasörü aç</button></div>
       </div>
       <div id="th_stat" class="jobstat"></div>
       <div class="sechd">Ayarlar</div>
       <details class="sub"><summary>Yazı</summary>
-        <div class="row"><label>Yazı tipi</label><select id="th_font"><option value="impact" selected>Impact</option><option value="arialblack">Arial Black</option><option value="bahnschrift">Bahnschrift</option><option value="segoe">Segoe UI Black</option></select></div>
+        <div class="row"><label>Yazı tipi</label><select id="th_font"><option value="segoe" selected>Segoe UI Black</option><option value="impact">Impact</option><option value="arialblack">Arial Black</option><option value="bahnschrift">Bahnschrift</option></select></div>
         <div class="row"><label>Boyut</label><input id="th_tsize" type="range" min="60" max="150" step="5" value="100"><span id="th_tsize_v" class="val"></span></div>
-        <div class="row"><label>Renkler</label><input id="th_c1" type="color" value="#ffffff" class="col" title="1. satır"><input id="th_c2" type="color" value="#ffd600" class="col" title="2. satır"></div>
-        <div class="row"><label>Kenar kalınlığı</label><input id="th_stroke" type="range" min="0" max="200" step="10" value="100"><span id="th_stroke_v" class="val"></span></div>
+        <div class="row"><label class="chk" style="flex:1"><input id="th_own" type="checkbox"> Kendi rengim</label><input id="th_owncol" type="color" value="#ffd600" class="col"></div>
+        <div class="row"><label>Yazının çevresindeki duman</label><input id="th_fog" type="range" min="0" max="150" step="10" value="100"><span id="th_fog_v" class="val"></span></div>
         <div class="row"><label>Eğim</label><input id="th_tilt" type="range" min="-15" max="15" step="1" value="0"><span id="th_tilt_v" class="val"></span></div>
         <label class="chk"><input id="th_upper" type="checkbox" checked> BÜYÜK HARF</label>
-        <div class="row"><label class="chk" style="flex:1"><input id="th_tbox" type="checkbox"> Yazı kutusu</label><input id="th_tboxcol" type="color" value="#000000" class="col"></div>
-        <label class="chk"><input id="th_glow" type="checkbox"> Parlama</label>
-        <div class="row"><label>Parlama şiddeti</label><input id="th_glowsize" type="range" min="10" max="100" step="5" value="50"><span id="th_glowsize_v" class="val"></span></div>
-        <div class="row"><label class="chk" style="flex:1"><input id="th_glowauto" type="checkbox" checked> Yazı rengiyle parlasın</label><input id="th_glowcol" type="color" value="#ffd600" class="col" title="Parlama rengi"></div>
-        <label class="chk"><input id="th_shadow" type="checkbox" checked> Gölge</label>
       </details>
       <details class="sub"><summary>Görüntü</summary>
         <div class="row"><label>Parlaklık</label><input id="th_bright" type="range" min="60" max="150" step="5" value="100"><span id="th_bright_v" class="val"></span></div>
-        <div class="row"><label>Kontrast</label><input id="th_contrast" type="range" min="60" max="170" step="5" value="110"><span id="th_contrast_v" class="val"></span></div>
-        <div class="row"><label>Renk doygunluğu</label><input id="th_sat" type="range" min="0" max="200" step="5" value="125"><span id="th_sat_v" class="val"></span></div>
+        <div class="row"><label>Kontrast</label><input id="th_contrast" type="range" min="60" max="170" step="5" value="100"><span id="th_contrast_v" class="val"></span></div>
+        <div class="row"><label>Renk doygunluğu</label><input id="th_sat" type="range" min="0" max="200" step="5" value="100"><span id="th_sat_v" class="val"></span></div>
         <div class="row"><label>Yakınlaştırma</label><input id="th_zoom" type="range" min="100" max="170" step="5" value="100"><span id="th_zoom_v" class="val"></span></div>
-        <div class="row"><label>Kenar karartma</label><input id="th_vigs" type="range" min="0" max="100" step="5" value="35"><span id="th_vigs_v" class="val"></span></div>
+        <div class="row"><label>Kenar karartma</label><input id="th_vigs" type="range" min="0" max="100" step="5" value="15"><span id="th_vigs_v" class="val"></span></div>
         <div class="row"><label>Renk tonu</label><input id="th_tint" type="range" min="-50" max="50" step="5" value="0" title="Sola soğuk (mavi), sağa sıcak (turuncu)"><span id="th_tint_v" class="val"></span></div>
       </details>
       <details class="sub"><summary>Bölüm numarası (#1, #2)</summary>

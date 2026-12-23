@@ -1,15 +1,15 @@
-// Coliez AutoCut - Kapak (thumbnail) yapici: videonun en heyecanli 5 anindan kare alir, oyunun logosunu internetten
-// (Steam) bulur, konusmadan kapak yazisi cikarir ve 5 farkli duzende 1280x720 kapak onerir.
+// Kapak (thumbnail) yapici: videonun en iyi anlarindan kare alir, yerel yapay zekaya cizdirir (js/paint.js), yaziyi ve oyunun
+// logosunu sahnenin icine yerlestirir (js/scenetext.js) ve 1280x720 kapak secenekleri verir. Secilen tarz ogrenilir (js/coverstyle.js).
 (function () {
   'use strict';
-  const A = window.ACF, X = window.ACTOOLS, U = window.ACTOOLS_UI;
-  if (!A || !X || !U) return;
+  const A = window.ACF, X = window.ACTOOLS, U = window.ACTOOLS_UI, SC = window.ACSCENETEXT, CS = window.ACCOVERSTYLE, P = window.ACPAINT;
+  if (!A || !X || !U || !SC || !CS || !P) return;
   const { $, T, log, S, sourceJob } = A;
   const fs = require('fs');
   const os = require('os');
   const path = require('path');
 
-  const TW = 1280, TH = 720, N_DEF = 5, FRAME_STEP = 1.5, YT_MAX_BYTES = 2 * 1024 * 1024, JPG_QUALITY = 0.92;
+  const TW = 1280, TH = 720, N_DEF = 10, FRAME_STEP = 1.5, YT_MAX_BYTES = 2 * 1024 * 1024, JPG_QUALITY = 0.92;
   const BORDER = 14, BORDER_IN = 3, BORDER_COLOR = '#FFD600';
   const CAND_KEY = 'coliezautocut_logocands2', CAND_MAX = 8, CAND_DAYS = 30;
   const SET_KEY = 'coliezautocut_thumb', GAME_KEY = 'coliezautocut_game', LOGO_KEY = 'coliezautocut_logos', LOGO_SIZE_KEY = 'coliezautocut_logosize';
@@ -209,7 +209,7 @@
   // tepki aninin cevresinde 6 + anin geneline yayilmis 6 aday: aksiyonun en net, en iyi kadrajli karesi secilir.
   // Yakindaki karelerin hepsi harita / menu ise genis adaylardan gercek oyun goruntusu bulunur.
   const FRAME_OFFSETS = [-2.0, -1.0, -0.4, 0.3, 1.0, 1.8];
-  const PROBE_SEC = 0.5, PROBE_MAX = 8;
+  const PROBE_SEC = 0.5, PROBE_MAX = 8, SECOND_GAP = 1.2;
   const WIDE = 6, WIDE_COST = 6, WIDE_MIN_GAP = 2.2;
   const wideTimes = (item, t) => Array.from({ length: WIDE }, (_, i) => item.s + ((item.e - item.s) * (i + 0.5)) / WIDE).filter((x) => Math.abs(x - t) > WIDE_MIN_GAP);
   async function bestFrame(vr, t, base, item) {
@@ -228,6 +228,8 @@
     const pts = cands.map((c, i) => (C && C.frameScore ? C.frameScore(c.data, c.W, c.H) : liveliness(c.img)) - still[i] - c.cost);
     // en iyi kareden baslayarak: yarim saniye once ya da sonra goruntu hic degismediyse menu / harita ekranidir, siradakine gecilir
     const order = cands.map((c, i) => i).sort((a, b) => pts[b] - pts[a]);
+    // ayni an icin ikinci kapak baska kareden yapilir
+    const pick = (i) => { const o = order.find((j) => Math.abs(cands[j].t - cands[i].t) > SECOND_GAP && !still[j]); return { img: cands[i].img, t: cands[i].t, second: o === undefined ? null : { img: cands[o].img, t: cands[o].t } }; };
     if (C && C.stillPenalties) {
       for (const i of order.slice(0, PROBE_MAX)) {
         const c = cands[i], file = `${base}_s.jpg`;
@@ -236,10 +238,10 @@
           try { c.probe = framePixels(await loadImg(await grabFrame(vr, c.t, file, sec))).data; } catch (e) { continue; }
           if (C.stillPenalties([c])[0]) { still1 = true; break; }
         }
-        if (!still1) return c.img;
+        if (!still1) return pick(i);
       }
     }
-    return cands[order[0]].img;
+    return pick(order[0]);
   }
   const loadImg = (file) => new Promise((resolve, reject) => {
     const im = new Image();
@@ -255,25 +257,20 @@
     bahnschrift: '"Bahnschrift SemiBold Condensed", Bahnschrift, Impact, sans-serif',
     segoe: '"Segoe UI Black", "Arial Black", sans-serif'
   };
-  const SET_IDS = ['th_n', 'th_font', 'th_tsize', 'th_c1', 'th_c2', 'th_stroke', 'th_tilt', 'th_glow', 'th_glowsize', 'th_glowcol', 'th_glowauto', 'th_shadow',
-    'th_upper', 'th_tbox', 'th_tboxcol', 'th_bright', 'th_contrast', 'th_sat', 'th_zoom', 'th_vigs', 'th_tint',
+  const SET_IDS = ['th_n', 'th_ai', 'th_font', 'th_tsize', 'th_own', 'th_owncol', 'th_fog', 'th_tilt', 'th_upper', 'th_bright', 'th_contrast', 'th_sat', 'th_zoom', 'th_vigs', 'th_tint',
     'th_ep', 'th_epno', 'th_eppre', 'th_eppos', 'th_epsize', 'th_epcol',
     'th_mark', 'th_mcol', 'th_msize', 'th_logosize', 'th_logoalpha', 'th_frame', 'th_fcol', 'th_fw', 'th_fmt'];
   const num = (id, def) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : def; };
   let ST = null;
-  const GLOW_MAX_BLUR = 70;
   function readSettings() {
     ST = {
-      font: FONTS[$('th_font').value] || FONTS.impact,
+      font: FONTS[$('th_font').value] || FONTS.segoe,
       ts: num('th_tsize', 100) / 100,
-      c1: $('th_c1').value || '#FFFFFF', c2: $('th_c2').value || '#FFD600',
-      stroke: num('th_stroke', 100) / 100,
+      own: $('th_own').checked ? $('th_owncol').value : '', fog: num('th_fog', 100) / 100,
       tilt: (num('th_tilt', 0) * Math.PI) / 180,
-      glow: $('th_glow').checked ? num('th_glowsize', 50) / 100 : 0, glowAuto: $('th_glowauto').checked,
-      glowCol: $('th_glowcol').value || '#FFD600', shadow: $('th_shadow').checked,
-      filter: `brightness(${num('th_bright', 100)}%) contrast(${num('th_contrast', 100)}%) saturate(${num('th_sat', 100)}%)`,
-      zoom: num('th_zoom', 100) / 100, vig: num('th_vigs', 35) / 100, tint: num('th_tint', 0) / 100,
-      upper: $('th_upper').checked, tbox: $('th_tbox').checked, tboxcol: $('th_tboxcol').value || '#000000',
+      bright: num('th_bright', 100), contrast: num('th_contrast', 100), sat: num('th_sat', 100),
+      zoom: num('th_zoom', 100) / 100, vig: num('th_vigs', 15) / 100, tint: num('th_tint', 0) / 100,
+      upper: $('th_upper').checked,
       mark: $('th_mark').value, mcol: $('th_mcol').value || '#FF2A2A', msize: num('th_msize', 100) / 100,
       logoAlpha: num('th_logoalpha', 100) / 100,
       ep: $('th_ep').checked, epPos: $('th_eppos').value, epSize: num('th_epsize', 100) / 100, epPre: $('th_eppre').value, epCol: /^#[0-9a-f]{6}$/i.test($('th_epcol').value) ? $('th_epcol').value : BORDER_COLOR,
@@ -282,77 +279,21 @@
     return ST;
   }
 
-  // Shorts kapagindaki hafif otomatik renk ayari; paneldeki kaydiricilar bunun ustune uygulanir
-  function gradeOf(d) {
-    const C = window.ACSHCOVER;
-    if (!C || !C.autoGrade || !d.img) return '';
-    if (!d.grade) d.grade = C.autoGrade(framePixels(d.img).data);
-    return ` brightness(${d.grade.b}%) contrast(${d.grade.c}%) saturate(${d.grade.s}%)`;
+  // Paneldeki kaydiricilar; videodaki ham kareye ek olarak otomatik canlandirma (yapay zekanin cizdigi resim zaten islenmis gelir)
+  const RAW_CONTRAST = 1.1, RAW_SAT = 1.2;
+  function filterOf(d) {
+    if (d.pic) return `brightness(${ST.bright}%) contrast(${ST.contrast}%) saturate(${ST.sat}%)`;
+    if (!d.grade) d.grade = window.ACSHCOVER ? window.ACSHCOVER.autoGrade(framePixels(d.frame).data) : { b: 100, c: 100, s: 100 };
+    return `brightness(${ST.bright}%) contrast(${ST.contrast * RAW_CONTRAST}%) saturate(${ST.sat * RAW_SAT}%) brightness(${d.grade.b}%) contrast(${d.grade.c}%) saturate(${d.grade.s}%)`;
   }
 
   // ---------- cizim ----------
   const HUD_ZOOM = 1.2, CROP_X = 0.62, CROP_Y = 0.25;
-  function strokeText(g, t, x, y, fill, stroke) {
-    if (!t) return;
-    g.lineJoin = 'round'; g.miterLimit = 2;
-    const sw = stroke * ST.stroke;
-    if (ST.shadow) {
-      g.save(); g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 18; g.shadowOffsetX = 8; g.shadowOffsetY = 10;
-      g.fillStyle = '#000'; g.fillText(t, x, y); g.restore();
-    }
-    if (ST.tbox) {
-      const w = g.measureText(t).width, fs = parseInt(g.font, 10) || 80, pad = fs * 0.18;
-      const al = g.textAlign, x0 = al === 'right' ? x - w : al === 'center' ? x - w / 2 : x;
-      g.save(); g.shadowColor = 'transparent'; g.fillStyle = hexA(ST.tboxcol, 0.82);
-      g.fillRect(x0 - pad, y - fs * 0.86, w + 2 * pad, fs * 1.0); g.restore();
-    }
-    if (sw > 0) { g.lineWidth = sw; g.strokeStyle = '#000'; g.strokeText(t, x, y); }
-    // parlama: siddet 0..1 -> bulaniklik ve kat sayisi; renk yazi rengi ya da secilen renk
-    if (ST.glow > 0) {
-      g.save();
-      g.shadowColor = ST.glowAuto ? fill : ST.glowCol;
-      g.shadowBlur = GLOW_MAX_BLUR * ST.glow;
-      g.fillStyle = g.shadowColor;
-      const passes = 1 + Math.round(ST.glow * 2);
-      for (let i = 0; i < passes; i++) g.fillText(t, x, y);
-      g.restore();
-    }
-    g.fillStyle = fill; g.fillText(t, x, y);
-  }
-  // S / C cengeli ve I / O / U noktasi komsu satirin kalin kenarinin altinda kalmasin
-  const lineGap = window.ACSHCOVER ? window.ACSHCOVER.lineGap : () => 0;
-  function fitFont(g, lines, maxW, start) {
-    const mw = Math.min(TW - 80, maxW * ST.ts);
-    let size = Math.round(start * ST.ts);
-    for (; size > 30; size -= 4) {
-      g.font = `${size}px ${ST.font}`;
-      if (Math.max(...lines.map((l) => g.measureText(l).width)) <= mw) break;
-    }
-    return size;
-  }
   // Logo boyutu (%): paneldeki kaydiricidan, butun kapaklara uygulanir
   const logoScale = () => {
     const v = Number($('th_logosize') && $('th_logosize').value) || LOGO_SIZE_DEF;
     return Math.min(LOGO_SIZE_MAX, Math.max(LOGO_SIZE_MIN, v)) / 100;
   };
-  // Logoyu cizer; kullanicinin surukledigi kaydirmayi (d.lOff) uygular ve tiklama icin kutusunu (d.lBox) saklar
-  function drawLogo(g, d, x, y, maxW, maxH, alignRight) {
-    const logo = d.logo;
-    d.lBox = null;
-    if (!logo) return;
-    const s = logoScale();
-    const k = Math.min(maxW * s / logo.width, maxH * s / logo.height);
-    const w = logo.width * k, h = logo.height * k;
-    // alttaki logolar alt kenara yaslanir; buyuyunce kapaktan tasmaz
-    const top = y > TH / 2 ? Math.max(0, y + maxH - h) : y;
-    g.save();
-    g.globalAlpha = ST.logoAlpha;
-    g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 14; g.shadowOffsetY = 3;
-    const lx = (alignRight ? x - w : x) + d.lOff.x, ly = top + d.lOff.y;
-    g.drawImage(logo, lx, ly, w, h);
-    g.restore();
-    d.lBox = { x: lx, y: ly, w, h };
-  }
   function drawFrame(g) {
     const B = ST.fw;
     if (!(B > 0)) return;
@@ -361,10 +302,6 @@
     g.lineWidth = BORDER_IN; g.strokeStyle = '#000';
     g.strokeRect(B + BORDER_IN / 2, B + BORDER_IN / 2, TW - 2 * B - BORDER_IN, TH - 2 * B - BORDER_IN);
   }
-  const hexA = (hex, a) => {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')), c = m ? m[1] : '000000';
-    return `rgba(${parseInt(c.slice(0, 2), 16)},${parseInt(c.slice(2, 4), 16)},${parseInt(c.slice(4, 6), 16)},${a})`;
-  };
   function drawVignette(g, k) {
     const gr = g.createRadialGradient(TW / 2, TH / 2, TH * 0.35, TW / 2, TH / 2, TW * 0.62);
     gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(0,0,0,${(0.5 * k).toFixed(2)})`);
@@ -410,116 +347,51 @@
     }
     g.restore();
   }
-  // 7 duzen: 0 sag alt egik (Coliez), 1 sol buyuk + karartma, 2 ust orta, 3 yakin plan + sol alt, 4 alt bant,
-  // 5 ortada dev yazi, 6 sagda renkli panel
+  const caseOf = (t) => {
+    const v = String(t || '').trim();
+    if (ST.upper) return v.toLocaleUpperCase('tr');
+    const low = v.toLocaleLowerCase('tr');
+    return low.charAt(0).toLocaleUpperCase('tr') + low.slice(1);
+  };
+  // Kapak: resim + renk ayarlari, sonra logo ve yazi sahnenin icine (karakterin arkasina), en ustte numara ve cerceve
   function render(cv, d) {
-    const g = cv.getContext('2d');
+    const g = cv.getContext('2d'), src = d.pic || d.frame;
     if (!ST) readSettings();
     g.clearRect(0, 0, TW, TH);
-    // hafif yakinlastirma ve yukari kayik kirpma: oyunun alt kosedeki yazilari / haritasi kadrajdan cikar
-    const zoom = (d.layout === 3 ? 1.28 : HUD_ZOOM) * ST.zoom;
-    const sw = d.img.width / zoom, sh = d.img.height / zoom;
+    // ham karede hafif yakinlastirma: oyunun alt kosedeki yazilari / haritasi kadrajdan cikar
+    const zoom = (d.pic ? 1 : HUD_ZOOM) * ST.zoom, sw = src.width / zoom, sh = src.height / zoom;
     g.save();
-    g.filter = ST.filter + gradeOf(d);
-    g.drawImage(d.img, (d.img.width - sw) * CROP_X, (d.img.height - sh) * CROP_Y, sw, sh, 0, 0, TW, TH);
+    g.filter = filterOf(d);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, (src.width - sw) * (d.pic ? 0.5 : CROP_X), (src.height - sh) * (d.pic ? 0.5 : CROP_Y), sw, sh, 0, 0, TW, TH);
     g.restore();
     if (ST.tint) drawTint(g, ST.tint);
     if (ST.vig > 0) drawVignette(g, ST.vig);
     drawMark(g, d);
-    const caseOf = (t) => {
-      const v = String(t || '');
-      if (ST.upper) return v.toLocaleUpperCase('tr');
-      const low = v.toLocaleLowerCase('tr');
-      return low.charAt(0).toLocaleUpperCase('tr') + low.slice(1);
-    };
-    const [l1, l2] = d.text.map(caseOf);
-    const lines = [l1, l2].filter(Boolean);
-    if (!lines.length) lines.push(' ');
-    const c1 = ST.c1, c2 = ST.c2, gap = lineGap(l1, l2);
-    g.textBaseline = 'alphabetic';
-    // yazi: surukleme kaydirmasi (d.tOff) + ek egim; bant duzeninde bant da yaziyla birlikte kayar
-    g.save(); g.translate(d.tOff.x, d.tOff.y);
-    if (ST.tilt) { g.translate(TW / 2, TH / 2); g.rotate(ST.tilt); g.translate(-TW / 2, -TH / 2); }
-    if (d.layout === 0) {
-      const size = fitFont(g, lines, 640, 118);
-      g.save(); g.translate(TW - 60, TH - 70); g.rotate(-0.06); g.textAlign = 'right';
-      strokeText(g, l2, 0, 0, c2, size * 0.2);
-      strokeText(g, l1, 0, -size * (1.02 + gap), c1, size * 0.2);
-      g.restore();
-      endText(g, d);
-    } else if (d.layout === 1) {
-      const gr = g.createLinearGradient(0, 0, TW * 0.7, 0);
-      gr.addColorStop(0, 'rgba(0,0,0,.78)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.fillRect(0, 0, TW, TH);
-      const size = fitFont(g, lines, 600, 132);
-      g.textAlign = 'left';
-      strokeText(g, l1, 56, TH / 2 - 10 - size * gap, c1, size * 0.18);
-      strokeText(g, l2, 56, TH / 2 + size * 0.98, c2, size * 0.18);
-      endText(g, d);
-    } else if (d.layout === 2) {
-      const size = fitFont(g, lines, 1100, 120);
-      g.textAlign = 'center';
-      strokeText(g, l1, TW / 2, size + 40, c2, size * 0.2);
-      strokeText(g, l2, TW / 2, size * (2.05 + gap) + 40, c1, size * 0.2);
-      endText(g, d);
-    } else if (d.layout === 3) {
-      const size = fitFont(g, lines, 760, 124);
-      g.textAlign = 'left';
-      strokeText(g, l1, 50, TH - 60 - size * (1.02 + gap), c2, size * 0.2);
-      strokeText(g, l2, 50, TH - 60, c1, size * 0.2);
-      endText(g, d);
-    } else if (d.layout === 5) {
-      // ortada dev yazi: arka plan hafif kararir, 2. satir cok buyuk
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, TW, TH);
-      const s1 = fitFont(g, [l1], 1000, 92);
-      g.textAlign = 'center';
-      strokeText(g, l1, TW / 2, TH / 2 - 40 - s1 * gap, c1, s1 * 0.2);
-      const s2 = fitFont(g, [l2], 1180, 190);
-      strokeText(g, l2, TW / 2, TH / 2 + s2 * 0.82, c2, s2 * 0.18);
-      endText(g, d);
-    } else if (d.layout === 6) {
-      // bolunmus: sagda renkli panel, yazi panelin icinde; solda goruntu
-      const px = TW * 0.56;
-      g.fillStyle = 'rgba(8,12,28,.9)'; g.fillRect(px, 0, TW - px, TH);
-      g.fillStyle = c2; g.fillRect(px, 0, 12, TH);
-      const size = fitFont(g, lines, TW - px - 80, 120);
-      g.textAlign = 'left';
-      strokeText(g, l1, px + 44, TH / 2 - 10 - size * gap, c1, size * 0.14);
-      strokeText(g, l2, px + 44, TH / 2 + size * 1.0, c2, size * 0.14);
-      endText(g, d);
-    } else {
-      const size = fitFont(g, [lines.join(' ')], 1150, 96);
-      g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, TH - size - 70, TW, size + 70);
-      g.textAlign = 'center';
-      g.font = `${size}px ${ST.font}`;
-      const w1 = g.measureText(l1 + ' ').width, w2 = g.measureText(l2).width, x0 = (TW - w1 - w2) / 2;
-      g.textAlign = 'left';
-      strokeText(g, l1 + ' ', x0, TH - 45, c1, size * 0.16);
-      strokeText(g, l2, x0 + w1, TH - 45, c2, size * 0.16);
-      endText(g, d);
-    }
-    drawEpisode(g, d);
+    const res = SC.draw(g, { img: src, W: TW, H: TH, subject: P.subjectFor(d, TW, TH, zoom), lines: d.text.map(caseOf), style: d.fx, color: ST.own, font: ST.font, scale: ST.ts, tilt: ST.tilt,
+      spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, fog: ST.fog, logo: d.logo ? { img: d.logo, scale: logoScale(), alpha: ST.logoAlpha, off: d.lOff } : null });
+    d.lBox = res.lBox; d.at = res.spot;
+    drawEpisode(g, d, res);
     if (ST.frame) drawFrame(g);
   }
-  // Bolum numarasi rozeti (#3): kose secilir ya da duzenin bos kosesine gider; logoyla cakisirsa altina / ustune kayar
-  const EP_FREE = ['rt', 'lt', 'lb', 'rt', 'rt', 'lt', 'lt'], EP_SIZE = 84, EP_EDGE = 40;
+  // Bolum numarasi rozeti (#3): kose secilir ya da en bos koseye gider; logoyla cakisirsa altina / ustune kayar
+  const EP_SIZE = 84;
   let autoEp = { name: '', n: 0 }, curVideo = { name: '', media: '' };
   const epFromName = (s) => { const m = /(?<!\p{L})(?:b[öo]l[üu]m|episode|ep|part|#)[\s._-]*(\d{1,4})(?!\d)/iu.exec(String(s || '')); return m ? +m[1] : 0; };
   function episodeNo() {
     const own = Math.floor(num('th_epno', 0)) || Math.floor(+($('m_episode') && $('m_episode').value) || 0);
     return own || (autoEp.name && autoEp.name === curVideo.name && autoEp.n) || epFromName(path.basename(curVideo.media || '')) || epFromName(curVideo.name);
   }
-  function drawEpisode(g, d) {
+  function drawEpisode(g, d, res) {
     d.eBox = null;
     const no = ST.ep ? episodeNo() : 0;
     if (!no) return;
     const t = ST.epPre + no, fs2 = Math.round(EP_SIZE * ST.epSize), px = fs2 * 0.26, h = Math.round(fs2 * 1.16), off = d.eOff || { x: 0, y: 0 };
-    const pos = ST.epPos === 'auto' ? EP_FREE[d.layout] || 'rt' : ST.epPos;
     g.save();
     g.font = `${fs2}px ${ST.font}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     const w = Math.round(g.measureText(t).width + 2 * px);
-    const x = pos[0] === 'l' ? EP_EDGE : TW - EP_EDGE - w;
-    let y = pos[1] === 't' ? EP_EDGE : TH - EP_EDGE - h;
+    const c0 = ST.epPos === 'auto' ? SC.bestCorner(w, h, TW, TH, [res.box, res.lBox], res.subject) : Object.assign(SC.cornerAt(ST.epPos, w, h, TW, TH), { pos: ST.epPos }), pos = c0.pos, x = c0.x;
+    let y = c0.y;
     const b = d.lBox;
     if (b && x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y) y = pos[1] === 't' ? b.y + b.h + 14 : b.y - h - 14;
     const X0 = x + off.x, Y0 = y + off.y;
@@ -537,23 +409,9 @@
     autoEp = { name: String(name || ''), n: +n || 0 };
     if (ST && ST.ep && thumbs.length && autoEp.name === curVideo.name) rerenderAll();
   }
-  // Duzenin logo yeri; yazi cizimi bittikten sonra kaydirma geri alinip logo cizilir
-  const LOGO_SLOT = [
-    [40, 36, 330, 150, false], [TW - 40, 36, 300, 140, true], [TW - 40, TH - 170, 300, 130, true],
-    [40, 36, 300, 140, false], [40, 36, 300, 140, false],
-    [TW - 40, TH - 170, 300, 130, true], [TW - 40, 36, 300, 140, true]
-  ];
-  const N_LAYOUTS = 7;
-  // ilk 5 oneride en farkli gorunen duzenler once gelir
-  const LAYOUT_ORDER = [0, 5, 1, 6, 3, 2, 4];
-  function endText(g, d) {
-    g.restore();
-    const s = LOGO_SLOT[d.layout] || LOGO_SLOT[0];
-    drawLogo(g, d, s[0], s[1], s[2], s[3], s[4]);
-  }
-
   // ---------- arayuz ----------
   let thumbs = [], selected = 0, thDir = null, lastVr = null;
+  const N_SPOTS = SC.spotsOf(false).length;
   function renderList() {
     const box = $('th_list');
     box.textContent = '';
@@ -573,6 +431,7 @@
     const d = thumbs[k];
     $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1];
     renderAlts(d);
+    ed.sync();
     thumbs.forEach((x, i) => x.cv && x.cv.classList.toggle('on', i === k));
   }
   // yerel modelin yazdigi diger secenekler: tikla, kapaga gelsin
@@ -593,6 +452,7 @@
   function startDrag(ev, k) {
     ev.preventDefault();
     select(k);
+    P.learn(curVideo.media || curVideo.name, thumbs[k]);   // tiklanan kapagin tarzi ogrenilir
     const d = thumbs[k], cv = d.cv, r = cv.getBoundingClientRect(), sc = TW / r.width;
     const px = (ev.clientX - r.left) * sc, py = (ev.clientY - r.top) * sc;
     const b = d.lBox;
@@ -729,7 +589,7 @@
   const TH_LEN = 30; // kapak anlari 30 sn'lik pencerelerle aranir
   let coverVr = null; // kapak anlari kendi durumunda: Shorts sekmesindeki an listesi degistirilmez
   $('th_go').onclick = () => sourceJob(async (f) => {
-    const N = +$('th_n').value || N_DEF;
+    const count = +$('th_n').value || N_DEF, N = CS.momentCount(count);
     // eski an listesi yalnizca ayni sequence, ayni klip uzunlugu (fragman 6 sn'lik anlarla arar), yeterli sayi ve
     // degismemis timeline icin kullanilir; yoksa yeniden hesaplanir
     const end = parseFloat(String(await A.evalJSX('getSeqEnd()'))) || 0;
@@ -750,22 +610,42 @@
     const items = vr.items.slice(0, N);
     // yazilar: her anin konusmasindan yerel model (olaya dayali); olmazsa eski yontem
     const opts = window.ACCOVERTEXT ? await window.ACCOVERTEXT.write(vr, items.map((it, k) => ({ id: k, s: it.s, e: it.e, it })), game) : null;
+    const zero = () => ({ x: 0, y: 0 }), plan = CS.plan(count, P.picks()), shots = [];
     for (let k = 0; k < items.length; k++) {
       $('info').textContent = `${T('Kare alınıyor')} ${k + 1}/${items.length}`;
-      const t = loudestAt(items[k], vr);
-      const img = await bestFrame(vr, t, path.join(thDir, `_kare_${k + 1}`), items[k]);
-      const alts = opts ? opts.get(String(k)) || [] : [];
-      thumbs.push({ t, img, logo, alts, text: alts.length ? alts[0].slice() : textFor(items[k], vr), layout: LAYOUT_ORDER[k % N_LAYOUTS], tOff: { x: 0, y: 0 }, lOff: { x: 0, y: 0 }, mOff: { x: 0, y: 0 } });
+      shots.push(await bestFrame(vr, loudestAt(items[k], vr), path.join(thDir, `_kare_${k + 1}`), items[k]));
+    }
+    // once her an bir kez, sonra en iyi anlar baska kare, baska yazi ve baska tarzla
+    for (let k = 0; k < count && shots.length; k++) {
+      const m = k % shots.length, again = Math.floor(k / shots.length), s = (again % 2 && shots[m].second) || shots[m], alts = opts ? opts.get(String(m)) || [] : [];
+      thumbs.push(Object.assign({ t: s.t, frame: s.img, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));
     }
     selected = 0;
     $('th_l1').value = thumbs[0].text[0]; $('th_l2').value = thumbs[0].text[1];
     renderList();
-    const files = saveAll();
+    select(0);
+    const files = saveAll(), painted = await paintAll(game);
     for (const n of fs.readdirSync(thDir)) if (/^_kare_/.test(n)) { try { fs.unlinkSync(path.join(thDir, n)); } catch (e) { /* kalabilir */ } }
     if (ST.ep && !episodeNo()) log('ℹ ' + T('Bölüm numarası bulunamadı: Kapak > Bölüm numarası bölümüne elle yaz.'));
-    log(`✔ ${files.length} ${T('kapak önerisi hazır')} (1280x720): ${thDir}`);
+    log(`✔ ${files.length} ${T('kapak önerisi hazır')} (1280x720${painted ? `, ${painted} ${T('yapay zekâ çizimi')}` : ''}): ${thDir}`);
     return `${files.length} ${T('kapak önerisi hazır')} · ${T('beğendiğine tıkla, yazıyı düzenle')}`;
   }, 'th_stat', null, T('Kapaklar hazırlanıyor'));
+
+  // Secili kapagin yapay zeka satirlari: resim tarzi, yazi malzemesi, istek kutusu, yeniden ciz, geri al
+  const ed = P.editor('th_', { cur: () => thumbs[selected], redraw: (d) => render(d.cv, d), save: (d) => { if (thDir) saveThumb(d, thumbs.indexOf(d)); }, game: () => $('th_game').value.trim(), tall: false,
+    video: () => curVideo.media || curVideo.name, texts: (d) => { $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1]; } });
+  // Kapaklari sirayla cizdirir; biten kapak listede hemen degisir
+  async function paintAll(game) {
+    const list = thumbs.filter((d) => d.look !== CS.RAW);
+    if (!$('th_ai').checked || !list.length) return 0;
+    if (!P.ready()) { log('ℹ ' + T('Kapak yapay zekâsı kurulu değil: kapaklar videodaki karelerle yapıldı.')); return 0; }
+    return P.paint(list.map((d) => ({ img: d.frame, look: d.look, seed: d.seed })), { game, statId: 'th_stat', onDone: (i, pic, mask) => {
+      const d = list[i];
+      Object.assign(d, { pic, mask, subject: undefined });
+      render(d.cv, d); saveThumb(d, thumbs.indexOf(d));
+      if (thumbs[selected] === d) ed.sync();
+    } });
+  }
 
   const applyEdit = () => {
     const d = thumbs[selected];
@@ -778,7 +658,7 @@
   $('th_l2').oninput = applyEdit;
   $('th_layout').onclick = () => {
     const d = thumbs[selected];
-    if (d) { d.layout = (d.layout + 1) % N_LAYOUTS; d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); }
+    if (d) { d.spot = ((d.at || 0) + 1) % N_SPOTS; d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); P.learn(curVideo.media || curVideo.name, d); }
   };
   $('th_posreset').onclick = () => {
     const d = thumbs[selected];
@@ -786,13 +666,20 @@
   };
   // 1.1.0'daki tek logo boyutu ayari yeni ayar kaydina tasinir
   if (!localStorage.getItem(SET_KEY) && localStorage.getItem(LOGO_SIZE_KEY)) $('th_logosize').value = localStorage.getItem(LOGO_SIZE_KEY);
+  // Yapay zekali kapaga geciste eski varsayilanlar (sayi, font, renk guclendirme, koyu kenar) bir kez yenilenir
+  if (!localStorage.getItem('coliezautocut_thumb3')) {
+    try {
+      const o = JSON.parse(localStorage.getItem(SET_KEY) || 'null');
+      if (o) { for (const [k, v] of [['th_n', '5'], ['th_font', 'impact'], ['th_contrast', '110'], ['th_sat', '125'], ['th_vigs', '35']]) if (String(o[k]) === v) delete o[k]; localStorage.setItem(SET_KEY, JSON.stringify(o)); }
+    } catch (e) { /* bozuk ayar: varsayilanlar gecerli */ }
+    localStorage.setItem('coliezautocut_thumb3', '1');
+  }
   U.bindPrefs(SET_KEY, SET_IDS, rerenderAll);
   const pct = (v) => v + '%';
-  ['th_tsize', 'th_stroke', 'th_bright', 'th_contrast', 'th_sat', 'th_zoom', 'th_logosize', 'th_logoalpha'].forEach((id) => U.showVal(id, pct));
+  ['th_tsize', 'th_fog', 'th_bright', 'th_contrast', 'th_sat', 'th_zoom', 'th_logosize', 'th_logoalpha'].forEach((id) => U.showVal(id, pct));
   U.showVal('th_tilt', (v) => v + '°');
   U.showVal('th_fw', (v) => v + ' px');
   U.showVal('th_vigs', pct);
-  U.showVal('th_glowsize', pct);
   U.showVal('th_msize', pct);
   U.showVal('th_epsize', pct);
   U.showVal('th_tint', (v) => (+v > 0 ? T('sıcak') + ' ' : +v < 0 ? T('soğuk') + ' ' : '') + Math.abs(+v));
@@ -813,11 +700,14 @@
     const t = Math.max(0, d.t + dir * FRAME_STEP);
     const tmp = path.join(thDir, `_kare_kaydir_${selected + 1}.jpg`);
     try {
-      d.grade = null; d.img = await loadImg(await grabFrame(lastVr, t, tmp));
+      const img = await loadImg(await grabFrame(lastVr, t, tmp));
+      if (d.pic) d.past = (d.past || []).concat({ pic: d.pic, mask: d.mask, look: d.look }).slice(-6);
+      Object.assign(d, { frame: img, pic: null, mask: null, subject: undefined, grade: null });
       d.t = t;
       render(d.cv, d);
       saveThumb(d, selected);
-      $('th_stat').className = 'jobstat ok'; $('th_stat').textContent = `${T('Kare')}: ${A.ytTime(t)}`;
+      $('th_stat').className = 'jobstat ok'; $('th_stat').textContent = `${T('Kare')}: ${A.ytTime(t)}` + ($('th_ai').checked && P.ready() ? ' · ' + T('Beğendiysen Yeniden çiz\'e bas.') : '');
+      ed.sync();
     } catch (e) {
       log('⚠ ' + e.message);
     } finally {

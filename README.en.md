@@ -78,13 +78,23 @@ Uses the same AI selection as the teaser: scores the best moments out of 100, te
 - Zooms on loud moments, shake, flash and a choice of backgrounds.
 - Title, channel name and closing text.
 - Clearer speech and audio leveled to -14 LUFS.
-- An editable 1080x1920 cover for every clip.
+- An editable 1080x1920 cover for every clip, drawn by the same AI.
 
 <br clear="both">
 
 ### Thumbnails
 
-Picks sharp frames, finds the game's logo and writes a short text about the moment. It recognizes the game by itself; if you type a name, it searches while you type and shows the logos it finds, even if you misspell it. You can put an episode number such as #1 in a corner. Click a suggestion to change the text, font, colors, frame, layout or logo, and drag items on the image. Saved as a 1280x720 PNG or JPG.
+Takes frames from the best moments, and the AI on your computer turns them into 10 thumbnails that look like film stills. A short text about the moment and the game's logo are added.
+
+- **Works with every game:** it draws from your own frame, not from memory, so a game you have never filmed before is fine too. The character's pose and the scene are kept, on-screen gauges are removed.
+- **Bright and vivid** by default, so it stands out at small size. Golden light, sunset, close-up and night styles are one click away.
+- **Text and logo sit inside the scene:** behind the character, with the scene's light and smoke. The text is never baked in; change it in the panel whenever you like.
+- **Ask in plain words:** write "add an explosion behind" and the thumbnail is redrawn. You can undo it.
+- **Learns your style:** click the ones you like and the next videos follow that style. This stays on your computer and can be reset.
+- **Game logo:** it recognizes the game by itself; if you type a name, it searches while you type, even if you misspell it.
+- **Episode number** such as #1 in a corner, if you want it.
+
+The thumbnail AI needs a dedicated graphics card with 4 GB of memory or more. Without one, thumbnails are made from the video frame; text, logo and editing stay the same. Saved as a 1280x720 PNG or JPG.
 
 ### Subscribe panel
 
@@ -138,14 +148,14 @@ If Windows shows "Windows protected your PC", choose *More info > Run anyway*. T
 | **System** | Windows 10 or 11 (64-bit) |
 | **Premiere Pro** | 2020 (14.0) or later. Tested on 2025 |
 | **Memory** | 8 GB is enough; 16 GB is recommended for titles, thumbnail text and moment selection |
-| **Graphics card** | AMD, NVIDIA and Intel Arc cards speed things up. Without one it runs on the CPU, more slowly |
-| **Disk and download** | About 8 GB to download and about 9 GB once installed. Keep 15 GB free during setup. |
+| **Graphics card** | AMD, NVIDIA and Intel Arc cards speed things up. Without one it runs on the CPU, more slowly. The thumbnail AI needs 4 GB of graphics memory or more |
+| **Disk and download** | With a 4 GB or larger graphics card, about 15 GB to download and 16 GB once installed; keep 23 GB free during setup. Cards with 12 GB or more also get a larger writing model: about 17 GB to download, 28 GB free. Without such a card, about 9 GB to download and 16 GB free. |
 
 macOS, Premiere Elements and Premiere Rush are not supported.
 
 ## Privacy and security
 
-- **Your video, voice and text are never sent anywhere.** Speech recognition and the AI run on your computer. There is no tracking.
+- **Your video, voice, text and thumbnails are never sent anywhere.** Speech recognition and the AI run on your computer. There is no tracking.
 - **The internet is only used** for installing, checking for updates, public channel information and game logos. After installation it also works offline.
 - **Updates are signed.** An update with a bad signature, or an older version, is not installed.
 - **Downloads are pinned and verified with SHA256**, and come from this repository's own backup; the official source is only the fallback.

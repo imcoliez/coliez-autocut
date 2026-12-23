@@ -7,6 +7,7 @@
 # Ne kurar (%LOCALAPPDATA%\ColiezAutoCut\runtime):
 #   llm\bin | llm\cpu  yazı modelini çalıştıran program (llama.cpp Vulkan: AMD, NVIDIA, Intel kartlarda; yoksa işlemci)
 #   llm\models\        Gemma 4 12B (fragman ve Shorts anları, kapak yazısı, başlık, açıklama)
+#   paint\             kapak resmini çizen yapay zekâ (4 GB+ kart; isteğe bağlı: inmezse kurulum yine başarılı sayılır)
 #   speech\            konuşma tanımanın ağır kısmını ekran kartında çalıştıran parça (4 GB+ kart)
 #   tools\             yt-dlp (kanal bağlama ve kanalın son başlıkları)
 #
@@ -85,6 +86,11 @@ function Get-Gpu {
 # plan ve kurulum ekranında gösterilecek not (Türkçe, İngilizce)
 $script:Note = @('', '')
 function Set-Note([string]$tr, [string]$en) { $script:Note = @($tr, $en) }
+# Kapak çizen yapay zekâ isteğe bağlıdır. Durumu: '' (kurulacak / kurulu) | card (kart yok ya da küçük) | gpu (kart denemede çalışmadı) |
+# space (disk) | net (internet) | failed (inmedi ya da açılmadı). Kurulu değilse kapaklar videodaki kareyle yapılır.
+$script:Paint = ''
+$script:Optional = $false   # isteğe bağlı parça inerken disk dolarsa kurulum durmaz
+$PaintExe = Join-Path $RT 'paint\bin\sd-cli.exe'
 # ---------------------------------------------------------------- dosyalar
 # Hızlı SHA256: tek okuma, 1 MB tampon, Windows'un yerel (CNG) uygulaması. Birden çok parça verilirse sırayla okur;
 # $OutFile verilirse parçaları aynı geçişte o dosyada birleştirir (birleştirme + doğrulama tek okuma).
@@ -396,6 +402,7 @@ function Use-File($f) {
 }
 # Disk doldu (indirme/açma yazamadı): kurulum anlamlı bir "yer yetmiyor" sonucuyla durur (çıkış 3)
 function Stop-IfDiskFull([double]$MinGb = 0.3) {
+  if ($script:Optional) { return }
   $free = Get-FreeBytes $RT
   if ($free -lt 0) { return }   # ağ klasörü vb.: boş yer ölçülemiyor
   if ($free -lt $MinGb * $GB) {
@@ -403,7 +410,8 @@ function Stop-IfDiskFull([double]$MinGb = 0.3) {
     exit 3
   }
 }
-function Install-Files([string[]]$Groups) {
+# $Bad: inmeyen / açılmayan parçaların yazılacağı liste (isteğe bağlı parçalar için ayrı liste verilir)
+function Install-Files([string[]]$Groups, $Bad = $Problems) {
   $ok = $true
   $all = @($Man.files | Where-Object { ($Groups -contains $_.group) -and (Use-File $_) -and -not (Test-Ok $_) })
   # indirilmiş ama açılmamış zip'ler yeniden inmez, yalnızca açılır
@@ -411,7 +419,7 @@ function Install-Files([string[]]$Groups) {
   $res = @{}
   if ($dl.Count -gt 0) { $res = Get-Files $dl }
   foreach ($f in $all) {
-    if ($res.ContainsKey($f.id) -and -not $res[$f.id]) { $ok = $false; [void]$Problems.Add($f.id); continue }
+    if ($res.ContainsKey($f.id) -and -not $res[$f.id]) { $ok = $false; [void]$Bad.Add($f.id); continue }
     if ($f.kind -like 'zip:*') {
       $to = Get-ZipDir $f
       try {
@@ -428,13 +436,46 @@ function Install-Files([string[]]$Groups) {
         # zip doğrulanmış durur: bir sonraki çalıştırmada yeniden inmeden tekrar açılır
         Say "    açılamadı: $($_.Exception.Message)" "    could not unpack: $($_.Exception.Message)"
         Stop-IfDiskFull 1
-        $ok = $false; [void]$Problems.Add($f.id)
+        $ok = $false; [void]$Bad.Add($f.id)
       }
     }
   }
   # indirilenlerin hepsi (başarısız olsa da) ilerlemede sayılır
   foreach ($f in $dl) { $script:Done += [int64]$f.size }
   return $ok
+}
+
+# ---------------------------------------------------------------- kapak çizen yapay zekâ (isteğe bağlı)
+# Hangi nedenle olursa olsun kurulamazsa hata vermez: $script:Paint'e nedeni yazar, kurulum başarılı biter.
+function Install-Paint {
+  $bad = New-Object System.Collections.ArrayList
+  # program sonradan silindiyse (antivirüs) zip yeniden açılsın
+  if (-not (Test-Path $PaintExe)) { Remove-Item (Join-Path $RT 'paint\bin\.kurulum-tamam') -Force -ErrorAction SilentlyContinue }
+  $script:Optional = $true
+  try {
+    [void](Install-Files @('paint') $bad)
+  } catch {
+    Say "    $($_.Exception.Message)" "    $($_.Exception.Message)"
+    [void]$bad.Add('paint')
+  } finally { $script:Optional = $false }
+  if ($bad.Count -eq 0 -and (Test-Path $PaintExe)) { return }
+  $script:Paint = 'failed'
+  $free = Get-FreeBytes $RT
+  if ($free -ge 0 -and $free -lt $GB) {
+    # disk doldu: yarım kalan büyük parçalar yer kaplamasın
+    $script:Paint = 'space'
+    Get-ChildItem (Join-Path $RT 'paint\models') -Filter '*.s*.p*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem (Join-Path $RT 'paint\models') -Filter '*.part' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+  }
+}
+function Say-Paint {
+  switch ($script:Paint) {
+    'card' { Say '  Kapak çizen yapay zekâ atlandı: 4 GB ya da daha fazla bellekli ayrı bir ekran kartı ister. Kapaklar videodaki kareyle hazırlanır.' '  The thumbnail AI was skipped: it needs a dedicated graphics card with 4 GB of memory or more. Thumbnails are made from the video frame itself.' }
+    'gpu' { Say '  Kapak çizen yapay zekâ atlandı: ekran kartı denemede kullanılamadı. Kapaklar videodaki kareyle hazırlanır.' '  The thumbnail AI was skipped: the graphics card could not be used in the test. Thumbnails are made from the video frame itself.' }
+    'space' { Say '  ⚠ Kapak çizen yapay zekâ kurulmadı: diskte yer yetmedi. Kapaklar videodaki kareyle hazırlanır; yer açıp kurulumu tekrar çalıştırırsan eklenir.' '  ⚠ The thumbnail AI was not installed: not enough disk space. Thumbnails are made from the video frame itself; free up space and run the setup again to add it.' }
+    'net' { Say '  ⚠ Kapak çizen yapay zekâ kurulmadı: internete ulaşılamadı. Kapaklar videodaki kareyle hazırlanır; bağlantı gelince kurulumu tekrar çalıştırırsan eklenir.' '  ⚠ The thumbnail AI was not installed: the internet could not be reached. Thumbnails are made from the video frame itself; run the setup again when you are online to add it.' }
+    'failed' { Say '  ⚠ Kapak çizen yapay zekâ kurulamadı. Kapaklar videodaki kareyle hazırlanır; kurulumu tekrar çalıştırırsan kaldığı yerden devam eder.' '  ⚠ The thumbnail AI could not be installed. Thumbnails are made from the video frame itself; run the setup again and it continues where it left off.' }
+  }
 }
 
 # ---------------------------------------------------------------- yazı modelini çalıştıran program
@@ -485,14 +526,23 @@ if ($script:LowSpec) {
 $need = 0; $dl = 0
 $script:Vram = [double]$gpu.vram
 $maxF = [int64]0
+$paintDl = [int64]0; $paintNeed = [double]0; $paintMax = [int64]0   # isteğe bağlı kapak parçası ayrı toplanır
+if (@($Man.files | Where-Object { $_.group -eq 'paint' -and (Use-File $_) }).Count -eq 0) {
+  $script:Paint = 'card'
+  if (-not $script:LowSpec) {
+    Set-Note 'Kapaklar videodaki kareyle hazırlanacak; kapak çizen yapay zekâ 4 GB ya da daha fazla bellekli ayrı bir ekran kartı ister. Diğer her şey kurulur.' 'Thumbnails will be made from the video frame itself; the AI that paints them needs a dedicated graphics card with 4 GB of memory or more. Everything else is installed.'
+  }
+}
 foreach ($f in @($Man.files | Where-Object { Use-File $_ })) {
   if (-not (Test-Downloaded $f)) {
-    $dl += [int64]$f.size; $need += [int64]$f.size * $(if ($f.kind -like 'zip:*') { 2.5 } else { 1 })
-    if ([int64]$f.size -gt $maxF) { $maxF = [int64]$f.size }
+    $sz = [int64]$f.size; $room = $sz * $(if ($f.kind -like 'zip:*') { 2.5 } else { 1 })
+    if ($f.group -eq 'paint') { $paintDl += $sz; $paintNeed += $room; $paintMax = [math]::Max($paintMax, $sz) }
+    else { $dl += $sz; $need += $room; $maxF = [math]::Max($maxF, $sz) }
   }
 }
 # parça parça inen dosya birleştirilirken bir an parçalar + birleşmiş dosya birlikte durur
-$need += $maxF
+$coreNeed = $need + $maxF; $coreDl = $dl
+$need += $paintNeed + [math]::Max($maxF, $paintMax); $dl += $paintDl
 # hiçbir şey inmeyecekse (tekrar çalıştırma) disk ve internet denetimi gerekmez
 $nothingToDo = ($dl -eq 0)
 $dlGb = [math]::Round($dl / $GB, 1)
@@ -503,8 +553,9 @@ if (-not $drive) { $drive = [pscustomobject]@{ Name = '?'; Free = [double](1024 
 # altyazı motoru tarafı (faster-whisper ortamı, ffmpeg, konuşma modelleri) henüz kurulmadıysa o da bu sürücüye sayılır
 $coreGb = 0.0; $core = Get-CoreNeed
 foreach ($d in @($core.Keys)) { if ($d.TrimEnd(':') -eq $drive.Name) { $coreGb += $core[$d] } }
-if ($SkipAi) { $need = 0; $dl = 0; $dlGb = 0 }
+if ($SkipAi) { $need = 0; $dl = 0; $dlGb = 0; $coreNeed = 0; $coreDl = 0; $paintDl = 0 }
 $diskGb = [math]::Round($need / $GB + $coreGb + 1, 1)
+$coreDiskGb = [math]::Round($coreNeed / $GB + $coreGb + 1, 1)   # kapak parçası olmadan gereken
 # indirme: yazı modeli + altyazı motoru ve konuşma modelleri (ekranda gerçek toplam görünsün)
 $hubOk = Test-WhisperModels (Get-HfHub)
 $pyPtr = Read-Ptr 'python.txt'
@@ -517,6 +568,10 @@ if ($noteText) { Say "  Not: $($script:Note[0])" "  Note: $($script:Note[1])" }
 Say "Ekran kartı: $($gpu.name) → $kind" "Graphics card: $($gpu.name) → $kind"
 Say "İndirilecek: ~$dlGb GB · Gereken disk: ~$diskGb GB · Boş: $freeGb GB ($($drive.Name):)" "Download: ~$dlGb GB · Disk needed: ~$diskGb GB · Free: $freeGb GB ($($drive.Name):)"
 if ($Check) { exit 0 }
+# Yer yalnızca kapak parçasına yetmiyorsa ya da internet yokken yalnızca o eksikse: kurulum onsuz sürer
+if ($paintDl -gt 0 -and $freeGb -lt $diskGb + 1 -and ($coreDl -eq 0 -or $freeGb -ge $coreDiskGb + 1)) { $script:Paint = 'space' }
+elseif ($paintDl -gt 0 -and $coreDl -eq 0 -and $Curl -and -not (Test-Online)) { $script:Paint = 'net' }
+if ($script:Paint -in @('space', 'net')) { $dl = $coreDl; $diskGb = $coreDiskGb; $nothingToDo = ($dl -eq 0) }
 $script:Tot = [math]::Max([int64]1, [int64]$dl)
 Prog 0 'Başlıyor' -Force
 if (-not $nothingToDo -and $freeGb -lt $diskGb + 1) {
@@ -536,7 +591,7 @@ trap [System.IO.IOException] {
 }
 
 # ---------------------------------------------------------------- akış
-$t0 = Get-Date; $N = 5
+$t0 = Get-Date; $N = 6
 if ($SkipAi) {
   Say '• Yapay zekâ atlandı (-SkipAi). Kesim, altyazı ve sansür etkilenmez.' '• AI skipped (-SkipAi). Cuts, subtitles and censoring are not affected.'
   try { Write-Ptr 'ai_status.json' (([ordered]@{ date = (Get-Date).ToString('s'); skipped = $true; lowspec = [bool]$script:LowSpec; ram_gb = $ramGb; problems = @() }) | ConvertTo-Json) } catch { }
@@ -578,12 +633,17 @@ if ($llms.Count -gt 0) {
 }
 $yt = Join-Path $RT 'tools\yt-dlp.exe'
 if (Test-Path "$yt.ok") { Write-Ptr 'ytdlp.txt' $yt }
+Remove-OldParts
+# En sona bırakılır: buraya kadar kurulan her şey, bu parça inmese de çalışır durumdadır
+Step 6 $N 'Kapak çizen yapay zekâ' 'Thumbnail AI'
+if (-not $script:Paint -and $ll[1] -eq 'cpu') { $script:Paint = 'gpu' }   # kart denemede çalışmadı: 5 GB boşuna inmesin
+if (-not $script:Paint) { Install-Paint }
+if ($script:Paint) { Say-Paint } else { Say '  ✔ hazır' '  ✔ ready' }
 $st = [ordered]@{ date = (Get-Date).ToString('s'); gpu = $gpu.name; vendor = $gpu.vendor; vram_gb = $gpu.vram; ram_gb = $ramGb
   lowspec = [bool]$script:LowSpec; note = $script:Note[1]; gpu_fallback = [bool]($kind -ne 'cpu' -and $ll[1] -eq 'cpu')
-  vc_reason = [string]$script:VcReason; llama = $ll[1]; problems = @($Problems) }
+  vc_reason = [string]$script:VcReason; llama = $ll[1]; paint = $(if ($script:Paint) { $script:Paint } else { 'ok' }); problems = @($Problems) }
 try { Write-Ptr 'ai_status.json' ($st | ConvertTo-Json) } catch { }
 
-Remove-OldParts
 # kurulum bitti: indirme önbelleği artık gerekmez; eksik varsa sonraki deneme için kalır
 if ($Problems.Count -eq 0) { Remove-Item (Join-Path $RT 'cache\python') -Recurse -Force -ErrorAction SilentlyContinue }
 $sec = [int]((Get-Date) - $t0).TotalSeconds

@@ -707,7 +707,7 @@
     await prepareSubs(items);
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
-    if (window.ACSHCOVER) window.ACSHCOVER.reset();
+    if (window.ACSHCOVER) window.ACSHCOVER.reset(items.length);
     const src = vrState.f.clips[0], game = (window.ACTHUMB ? window.ACTHUMB.gameOf(src && src.media, vrState.name, vrState.words) : '');
     if ($('vr_cover').checked && window.ACSHCOVER && window.ACTHUMB) {
       try { window.ACSHCOVER.setLogo(await window.ACTHUMB.logoFor(game), game); } catch (e) { log('⚠ ' + T('Logo indirilemedi') + ': ' + e.message); }
@@ -749,6 +749,7 @@
     // bir isci hata verirse digerleri yeni is almaz; calisan kodlama Durdur ile oldurulur, hepsi bitince hata iletilir
     await Promise.all(Array.from({ length: conc }, () => worker().catch((e) => { if (!firstErr) firstErr = e; })));
     if (firstErr) throw firstErr;
+    if ($('vr_cover').checked && window.ACSHCOVER) await window.ACSHCOVER.paintAll(game);
     A.setProgress(1);
     vrState.dir = dir;
     log(`✔ ${items.length} ${T('dikey Shorts çıkarıldı')} (${fmt((Date.now() - t0) / 1000)}): ${dir}`);

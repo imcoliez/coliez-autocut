@@ -240,7 +240,8 @@
         await gate();
       };
       // en iyi anlar ve kapak yazilari tek model oturumunda hazirlanir; Shorts ve kapak adimlari hazirini kullanir
-      if (window.ACMOMENTS) window.ACMOMENTS.wantCovers(Math.max(want.shorts && $('vr_cover').checked ? +$('vr_n').value : 0, want.thumb ? +$('th_n').value : 0) && Math.max(+$('vr_n').value, +$('th_n').value) + 2);
+      const thN = window.ACCOVERSTYLE ? window.ACCOVERSTYLE.momentCount(+$('th_n').value) : +$('th_n').value;
+      if (window.ACMOMENTS) window.ACMOMENTS.wantCovers(Math.max(want.shorts && $('vr_cover').checked ? +$('vr_n').value : 0, want.thumb ? thN : 0) && Math.max(+$('vr_n').value, thN) + 2);
       if (want.teaser) await addTeaser();
 
       // 2a2) konusmada 'abone olun / begenin / yorumlara yazin' denen yerlere abone paneli

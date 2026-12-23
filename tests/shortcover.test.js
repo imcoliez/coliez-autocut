@@ -38,17 +38,6 @@ test('cover: a menu screen that does not move is penalised, moving gameplay is n
   assert.equal(C.stillPenalties([{ t: 5, data: menu, probe: pic((i) => i % 200) }])[0], 0);
 });
 
-test('shorts cover: text goes to the emptiest band, not over the busy subject', () => {
-  const W = 20, H = 100;
-  const a = new Uint8ClampedArray(W * H * 4);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const busy = j < 50 && (i + j) % 2;          // ust yari (ilk iki bant) cok ayrintili
-    const v = busy ? 230 : 90;
-    a.set([v, v, v, 255], (j * W + i) * 4);
-  }
-  assert.equal(C.textSpot(a, W, H), 0.62);
-});
-
 test('shorts cover: saved cover info is validated and clamped', () => {
   assert.equal(C.readMeta(null), null);
   assert.equal(C.readMeta({ text: ['A'] }), null);
@@ -57,12 +46,6 @@ test('shorts cover: saved cover info is validated and clamped', () => {
   assert.equal(m.size, 160);
   assert.deepEqual(m.alts, [['A', 'B']]);
   assert.deepEqual(m.tOff, { x: 5, y: 0 });
-});
-
-test('shorts cover: cedilla on the first line widens the gap, plain text does not', () => {
-  assert.equal(C.lineGap('ATLI', 'KALDI'), 0);
-  assert.ok(C.lineGap('TEK BAŞINA', 'OK YEDİK') > C.lineGap('ATLI', 'GERİ'));
-  assert.equal(C.lineGap('BAŞINA', ''), 0);
 });
 
 test('shorts cover: saved logo position and game come back, old files still open', () => {

@@ -23,13 +23,15 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   const first = (...ps) => ps.find((p) => p && fs.existsSync(p)) || '';
   const P = {
     mainPy: () => first(ptr('python.txt'), path.join(RT, 'python', 'python.exe')),
+    paint: () => path.join(RT, 'paint'), // kapak resmi: program + modeller (js/paint.js)
     script: (n) => path.join(A.extDir(), 'scripts', n),
     ytdlp: () => first(ptr('ytdlp.txt'), path.join(RT, 'tools', 'yt-dlp.exe')),
     llama: () => first(ptr('llama.txt'), path.join(RT, 'llm', 'bin', 'llama-server.exe')),
     llm: () => first(ptr('llm_model.txt'), path.join(RT, 'llm', 'models', 'gemma-4-12b-it-Q4_K_M.gguf'), path.join(RT, 'llm', 'models', 'gemma-4-12b-it-UD-IQ3_XXS.gguf'))
   };
   // Yerel yazi modeli (llama.cpp + gguf) gereken araclar: model yoksa uzun dokum okumadan once acik hata
-  const LLM_SCRIPTS = ['video_meta.py', 'cover_text.py', 'moments.py', 'sub_check.py'];
+  const LLM_SCRIPTS = ['video_meta.py', 'cover_text.py', 'moments.py', 'sub_check.py', 'cover_wish.py'];
+  const PAINT = 'paint.py'; // kapak resmi: yazi modeliyle ayni sirada, ondan once yazi modeli kapatilir (ikisi birden karta sigmaz)
   function needLlm() {
     if (!P.llama() || !P.llm()) throw new Error(T('Yazı modeli kurulu değil. Kurulumu çalıştır.'));
   }
@@ -54,10 +56,12 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   // ayni siradaki ikinci is hata vermez, birincisini bekler. Durdur: bekleyenler de iptal olur
   let proc = null, net = null, stops = 0;
   const queues = { llm: Promise.resolve(), net: Promise.resolve() };
-  function run(py, args, statId, barId) {
-    const isLlm = LLM_SCRIPTS.indexOf(path.basename(String(args[0] || ''))) >= 0, q = isLlm ? 'llm' : 'net', at = stops;
+  // onEvent: her ilerleme olayi (istege bagli)
+  function run(py, args, statId, barId, onEvent) {
+    const name = path.basename(String(args[0] || '')), isPaint = name === PAINT, isLlm = LLM_SCRIPTS.indexOf(name) >= 0, q = isLlm || isPaint ? 'llm' : 'net', at = stops;
     const p = queues[q].then(() => {
       if (at !== stops) throw new Error(T('İptal edildi.'));
+      if (isPaint) { if (host) host.close(); return start(py, args, statId, barId, false, '', onEvent, true); }
       return isLlm ? withModel(py, args, statId, barId, at) : start(py, args, statId, barId, false);
     });
     queues[q] = p.catch(() => {});
@@ -94,14 +98,14 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
       return await start(py, args, statId, barId, true, port);
     } finally { host.end(); }
   }
-  function start(py, args, statId, barId, isLlm, port) {
+  function start(py, args, statId, barId, isLlm, port, onEvent, heavy) {
     return new Promise((resolve, reject) => {
       if (!py) return reject(new Error(T('Python kurulu değil. Kurulumu çalıştır.')));
       if (isLlm) {
         try { needLlm(); } catch (e) { return reject(e); }
       }
       const me = spawn(py, ['-I', '-X', 'utf8'].concat(args), { windowsHide: true, env: Object.assign(pyEnv(), port ? { COLIEZ_LLM_PORT: port } : {}) });
-      if (isLlm) proc = me; else net = me;
+      if (isLlm || heavy) proc = me; else net = me;
       const free = () => { if (proc === me) proc = null; if (net === me) net = null; };
       const at = stops;
       if (window.ACPOWER) window.ACPOWER.track(me);
@@ -114,6 +118,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
         buf = r.rest;
         r.events.forEach((ev) => {
           last = ev;
+          if (onEvent) onEvent(ev);
           const t = C.describe(ev);
           if (t && statId) { $(statId).className = 'jobstat' + (t.error ? ' err' : ''); $(statId).textContent = T(t.text); }
           if (t && barId && t.pct != null) $(barId).style.width = Math.max(0, Math.min(100, t.pct)) + '%';

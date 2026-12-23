@@ -47,7 +47,7 @@ Videonu timeline'a koy, istediğin adımları aç, **Hepsini yap**'a bas. Coliez
 5. "Abone olun" dediğin yerlere abone paneli koyar.
 6. Altyazıyı dosya olarak çıkarır.
 7. Dikey YouTube Shorts videolarını hazırlar.
-8. Kapak, başlık, açıklama, bölüm ve etiket önerir.
+8. 10 kapak seçeneği çizer; başlık, açıklama, bölüm ve etiket önerir.
 
 Her adım ayrı ayrı da çalışır. İşlem sürerken duraklatabilir ya da durdurabilirsin. Kesmeden önce sequence yedeği alınır, kaynak dosyalarına hiç dokunulmaz.
 
@@ -136,21 +136,30 @@ Fragmanla aynı seçimi kullanır: yapay zekânın bulduğu en iyi anlara 100 ü
 - Her Shorts'ta kanalının adı ve resmiyle abone paneli: konuşmada istediysen tam o anda, istemediysen klibin ortasında çıkar. İstemezsen kapatırsın.
 - Instagram Reels ile uyumlu: yazılar, panel ve kapak iki uygulamanın da düğmelerinin altında kalmaz. Panel düğmesinde "Abone ol" ya da "Takip et" seçersin.
 - Konuşmayı netleştirme ve sesi -14 LUFS'a eşitleme.
-- Her Shorts için oyun logolu 1080x1920 kapak. Yazıyı sonradan değiştirir, yazının ve logonun yerini sürükleyerek ayarlarsın.
+- Her Shorts için oyun logolu 1080x1920 kapak. Uzun videonun kapağıyla aynı yapay zekâ çizer; yazıyı sonradan değiştirir, yazının ve logonun yerini sürükleyerek ayarlarsın.
 
 <br clear="both">
 
 ### Kapak
 
-Videodan net ve hareketli kareleri seçer, oyunun logosunu bulur, o anda olanı anlatan kısa bir yazı koyar. 3, 5 ya da 8 öneri çıkarır.
+Videonun en iyi anlarından kareler seçer, bilgisayarındaki yapay zekâ bu karelerden yola çıkarak filmden alınmış gibi duran kapaklar çizer. O anda olanı anlatan kısa bir yazı ve oyunun logosu da eklenir. Her video için 10 seçenek çıkar, istersen 3 ya da 5'e indirirsin.
+
+- **Her oyunda çalışır:** oyunu ezberden değil, senin karenden çizer. Kanalında ilk kez oynadığın ya da az bilinen bir oyun da olur. Karakterin duruşu ve sahne korunur, ekrandaki göstergeler temizlenir.
+- **Aydınlık ve canlı:** varsayılan tarz parlak ve renklidir, küçük boyda da kolay seçilir. İstersen altın ışık, gün batımı, yakın plan ya da gece gibi başka bir tarza geçersin.
+- **Yazı ve logo sahnenin içinde:** karakterin arkasına girer, sahnenin ışığını ve dumanını alır. Yazı resme işlenmez; panelden istediğin an değiştirirsin, Türkçe harfler bozulmaz.
+- **İstediğini düz Türkçeyle yaz:** "arkada patlama olsun" ya da "gece yap" yazman yeterli, seçtiğin kapak buna göre yeniden çizilir. Beğenmezsen geri alırsın.
+- **Tarzını öğrenir:** beğendiğin kapağa tıkladıkça sonraki videoların kapakları o tarzda gelir. Bu bilgi yalnızca senin bilgisayarında durur, istediğin an sıfırlarsın.
+- **Tamamen yerel ve ücretsiz:** kota ya da hesap yok, videondan hiçbir kare dışarı gönderilmez.
+
+Kapağı çizen yapay zekâ, 4 GB ya da daha fazla bellekli ayrı bir ekran kartı ister. Kartın yoksa ya da daha küçükse kapaklar videodaki kareyle hazırlanır; yazı, logo ve düzenleme aynı kalır.
 
 - **Oyun logosu:** oyunu videodan kendisi tanır. Adı elle yazarsan yazarken arar, bulduğu logoları resimli liste olarak gösterir; tıkladığın bütün kapaklara gelir. Yanlış yazılan oyun adını da düzeltir.
 - **Bölüm numarası:** istersen köşeye #1, #2 gibi numara koyar. Köşesini, boyutunu, rengini ve başındaki yazıyı sen seçersin.
 
 Beğendiğine tıkla ve düzenle:
-- **Yazı:** metin, yazı tipi, boyut, renk, eğim, kenar, gölge ve parlama.
+- **Yazı:** metin, yazı tipi, boyut, eğim ve yazı tarzı (altın, çelik, ateş, buz, neon ve diğerleri) ya da kendi rengin.
 - **Kare:** önceki ya da sonraki kareye geç, parlaklık, kontrast ve yakınlaştırmayı ayarla.
-- **Düzen:** tek kare ya da ortadan bölünmüş karşılaştırma. Yazıyı ve logoyu kapağın üstünde sürükle.
+- **Düzen:** yazıyı, logoyu ve bölüm numarasını kapağın üstünde sürükle ya da tek tuşla yazının yerini değiştir.
 - **İşaret ve çerçeve:** daire, ok ve renkli çerçeve.
 
 1280x720 PNG ya da JPG olarak kaydedilir.
@@ -231,14 +240,14 @@ Python, ffmpeg ya da model indirmekle uğraşmazsın. İnternet koparsa indirme 
 | **İşletim sistemi** | Windows 10 veya 11 (64 bit) |
 | **Premiere Pro** | 2020 (14.0) ve sonrası. 2025 sürümünde test edildi |
 | **Bellek** | 8 GB yeter; başlık, kapak yazısı ve an seçimi için 16 GB önerilir |
-| **Ekran kartı** | AMD, NVIDIA ve Intel Arc kartlar işi hızlandırır. Kart yoksa işlemciyle, daha yavaş çalışır |
-| **Disk ve indirme** | Yaklaşık 9 GB indirme, kurulumdan sonra yaklaşık 10 GB yer. Kurulum sırasında 16 GB boş alan olmalı. |
+| **Ekran kartı** | AMD, NVIDIA ve Intel Arc kartlar işi hızlandırır. Kart yoksa işlemciyle, daha yavaş çalışır. Kapak çizen yapay zekâ için 4 GB ya da daha fazla bellekli kart gerekir |
+| **Disk ve indirme** | 4 GB ve üstü ekran kartında yaklaşık 15 GB indirme, kurulumdan sonra yaklaşık 16 GB yer; kurulum sırasında 23 GB boş alan olmalı. 12 GB ve üstü kartta daha büyük yazı modeli de iner: yaklaşık 17 GB indirme, 28 GB boş alan. Kart yoksa ya da küçükse yaklaşık 9 GB indirme, 16 GB boş alan yeter |
 
 macOS, Premiere Elements ve Premiere Rush desteklenmiyor.
 
 ## Gizlilik ve güvenlik
 
-- **Videon, sesin ve yazıların hiçbir yere gönderilmez.** Konuşma tanıma ve yapay zekâ bilgisayarında çalışır. Kullanım takibi yoktur.
+- **Videon, sesin, yazıların ve kapakların hiçbir yere gönderilmez.** Konuşma tanıma ve yapay zekâ bilgisayarında çalışır. Kullanım takibi yoktur.
 - **İnternet yalnızca** kurulum, güncelleme kontrolü, herkese açık kanal bilgisi ve oyunun logosu için kullanılır. Kurulumdan sonra internetsiz de çalışır.
 - **Güncellemeler imzalıdır.** İmzası tutmayan ya da eski bir sürüm kurulmaz.
 - **İndirilen dosyalar SHA256 ile doğrulanır** ve sürümleri sabittir. Her şey bu deponun kendi yedeğinden iner; yedeğe ulaşılamazsa resmi kaynak denenir.
@@ -261,7 +270,7 @@ Kaynak dosyalarına dokunmaz, yalnızca timeline üzerindeki klipleri keser. Kes
 <details>
 <summary><b>Ekran kartım zayıf ya da yok, çalışır mı?</b></summary>
 <br>
-Çalışır. Altyazı ve yapay zekâ adımları işlemciyle daha uzun sürer, kesimin kendisi aynı kalır. Yapay zekâ hiç açılamazsa fragman ve Shorts anları ses ve kelimelere göre seçilir.
+Çalışır. Altyazı ve yapay zekâ adımları işlemciyle daha uzun sürer, kesimin kendisi aynı kalır. Kapaklar yapay zekâyla çizilmez, videodaki kareyle hazırlanır. Yapay zekâ hiç açılamazsa fragman ve Shorts anları ses ve kelimelere göre seçilir.
 </details>
 
 <details>
@@ -289,6 +298,7 @@ Buna göre tasarlandı: bütün parçaların sürümü sabit ve yedeği bu depod
 | Çok fazla ya da çok az kesiyor | Başka bir **Tempo** seç ya da **İnce ayar**'dan eşiği değiştir |
 | Mikrofon yerine oyun sesi analiz ediliyor | **Ayarlar > Gelişmiş analiz > Ses akışı**'nı mikrofon kanalına ayarla |
 | Kanal bulunamıyor | Kanalın `@ad` adresini ya da linkini yapıştır |
+| Kapaklar çizilmiyor, videodaki kareyle geliyor | Ekran kartının belleği 4 GB ya da daha fazlaysa kurulumu tekrar çalıştır, yalnızca eksik parça iner |
 | Bilgisayar yavaşlıyor | Sağ üstten **Nazik** modunu seç |
 | Güncellemeden sonra sorun çıktı | **Ayarlar > Önceki sürüme dön** |
 
@@ -330,6 +340,10 @@ Mimari, klasör yapısı ve sürüm çıkarma adımları [geliştirici kılavuzu
 | [FFmpeg](https://ffmpeg.org) | Ses ve video işleme | GPL / LGPL |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | Yerel dil modelini çalıştırma | MIT |
 | [Gemma 4 12B](https://huggingface.co/unsloth/gemma-4-12b-it-GGUF) | An seçimi, kapak yazısı, başlık, açıklama | Apache-2.0 |
+| [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | Kapak çizen modeli çalıştırma | MIT |
+| [FLUX.2 klein 4B](https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF) | Kapak resmini çizme | Apache-2.0 |
+| [FLUX.2 small decoder](https://huggingface.co/black-forest-labs/FLUX.2-small-decoder) | Çizilen kapağı görüntüye çevirme | Apache-2.0 |
+| [Qwen3-4B](https://huggingface.co/unsloth/Qwen3-4B-GGUF) | Kapak tarifini resim modeline anlatma | Apache-2.0 |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Kanal bilgisi | Unlicense |
 | [uv](https://github.com/astral-sh/uv), Python | Çalışma ortamı | MIT / Apache-2.0 / PSF |
 

@@ -1,29 +1,27 @@
-Coliez AutoCut - Adobe Premiere Pro eklentisi
+Coliez Studio - Adobe Premiere Pro eklentisi
 ====================================================
 
-KURULUM (her Windows bilgisayarda aynı)
-1) Zip'i bir klasöre çıkar.
-2) ColiezAutoCut klasöründeki Kur.bat dosyasına çift tıkla.
-3) Bitince Premiere'yi aç (açıksa kapatıp yeniden aç):
-   Pencere > Uzantılar > Coliez AutoCut
+KURULUM (önerilen)
+ColiezStudioKurulum.exe dosyasını indirip aç ve Kur'a bas:
+https://github.com/imcoliez/coliez-studio/releases/latest
+Gereken her şeyi indirir, kurar ve dener. Yönetici izni gerekmez.
+Bitince Premiere'i aç: Pencere > Uzantılar > Coliez Studio
 
-Kur.bat gereken her şeyi kendisi indirir ve o günün en güncel sürümlerini kurar:
-Python, faster-whisper (konuşma tanıma), konuşma modelleri, ffmpeg.
-Yönetici izni gerekmez. İlk kurulum internet hızına göre 5-20 dakika sürer (~2.5 GB).
-
-GÜNCELLEME
-Kur.bat'ı tekrar çalıştır ya da panelde: Ayarlar > "Güncelle".
-Yeni sürüm testten geçmezse çalışan eski sürüm korunur.
+ZIP İLE KURULUM
+Zip'i bir klasöre çıkar, ColiezAutoCut klasöründeki Kur.bat dosyasına çift tıkla.
+Bu yol yalnızca kesim, altyazı ve sansür için gerekenleri kurar. Kapak, başlık ve an seçimi
+için gereken yapay zekâyı kurulum programı (exe) kurar.
 
 SORUN OLURSA
-Kur.bat'ı tekrar çalıştır; kaldığı yerden devam eder.
+Kurulumu tekrar çalıştır; kaldığı yerden devam eder, yalnızca eksikler iner.
 Panelde Ayarlar > "Sistem testi" neyin eksik olduğunu gösterir.
 
 
-Coliez AutoCut - Adobe Premiere Pro extension
+Coliez Studio - Adobe Premiere Pro extension
 ====================================================
 
-SETUP: unzip, double-click Kur.bat inside the ColiezAutoCut folder, then open Premiere:
-Window > Extensions > Coliez AutoCut. It downloads and installs the latest Python,
-faster-whisper, speech models and ffmpeg by itself (no admin rights, ~2.5 GB the first time).
-UPDATE: run Kur.bat again, or in the panel: Settings > "Update".
+SETUP: download and run ColiezStudioKurulum.exe from the address above, then open Premiere:
+Window > Extensions > Coliez Studio. It downloads, installs and tests everything (no admin rights).
+ZIP: unzip and double-click Kur.bat inside the ColiezAutoCut folder. This installs only what cutting,
+subtitles and censoring need; the setup program installs the AI for thumbnails, titles and moments.
+PROBLEMS: run the setup again; it continues where it left off.

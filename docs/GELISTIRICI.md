@@ -32,6 +32,9 @@ js/
   dsp.js                 Ses analizi (eşik, dolgu, nefes)
   allinone.js            "Hepsini yap" akışı
   shortcover.js, thumb.js, logo-finder.js, covertext.js   Shorts kapağı, kapak yapıcı, logo bulma, kapak yazısı
+  paint.js               Kapak çizen yapay zekânın panel tarafı: kareyi paint.py'ye verir, istek kutusu, geri alma
+  coverstyle.js          Kapak tarzları ve seçilen kapaklardan tarz öğrenme (yalnızca bu bilgisayarda saklanır)
+  scenetext.js, titlefx.js   Yazıyı ve logoyu sahnenin içine yerleştirme, yazı görünümleri
   viral.js               Fragman ve Shorts: an seçimi, dışa aktarma
   moments.js             En iyi anları yerel modelle bulur (fragman, Shorts ve kapak aynı listeyi kullanır)
   subcheck.js            Altyazı denetimi: yanlış duyulan kelimeler (model önerir, ses doğrular)
@@ -47,7 +50,7 @@ scripts/
   common.ps1             Ortak PowerShell yardımcıları (yollar, Say, indirme)
   install.ps1            Kur.bat ve kurulum sihirbazının çağırdığı ana kurulum
   setup-runtime.ps1      Python + faster-whisper + Whisper modelleri + ffmpeg kurulum / güncelleme
-  setup-ai.ps1           Yazı modeli ortamı: ekran kartı algılama, llama.cpp, Gemma, yt-dlp, VC++
+  setup-ai.ps1           Yapay zekâ ortamı: ekran kartı algılama, llama.cpp, Gemma, kapak çizen yapay zekâ, yt-dlp, VC++
   update-extension.ps1   Eklentinin kendini GitHub'dan güncellemesi (-Rollback ile geri dönüş)
   get-whisper.ps1        whisper.cpp yedek motoru
   fw_transcribe.py       faster-whisper (vad / full / refine / score)
@@ -60,6 +63,8 @@ scripts/
   sub_check.py           Altyazı denetimi önerileri
   text_tools.py          Türkçe metin yardımcıları
   cover_text.py          Kapak yazısı seçenekleri ve denetimi
+  paint.py               Kapak resmini çizer (stable-diffusion.cpp + FLUX.2 klein 4B); kaynağı her zaman videonun karesidir
+  cover_wish.py          Panele yazılan kapak isteğini ayırır: görüntü, yazı, görünüm, yer
   channel_info.py        Kanal adı, resmi ve son başlıklar (anahtarsız)
   channel_stats.py       Kanal istatistikleri: kanal sayfası + RSS + yt-dlp (anahtarsız), panel tarafı js/chstats.js
   video_meta.py          Başlık, açıklama, bölüm ve etiket üretimi
@@ -90,6 +95,7 @@ Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de git deposudu
 - `python\`, `uv\`, `env-*\`: Whisper için Python ortamı. `python.txt` etkin yolu, `python.prev.txt` bir öncekini tutar; `bad.json` sorunlu sürümleri, `status.json` durumu kaydeder.
 - `ffmpeg-<sürüm>\` ve `ffmpeg.txt` (etkin yol, `*.prev.txt` geri dönüş).
 - `llm\bin` (Vulkan) ve `llm\cpu`: llama.cpp sunucusu; `llm\models\`: Gemma GGUF dosyası; `llama.txt`, `llm_model.txt` yolları tutar.
+- `paint\bin\` (`sd-cli.exe` ve dll'ler), `paint\models\` (`flux2-klein-4b-Q4_K_M.gguf`, `qwen3-4b-Q4_K_M.gguf`, `flux2-vae.safetensors`), `paint\work\` (çalışırken oluşur): kapak çizen yapay zekâ. `js/paint.js` ve `scripts/paint.py` tam bu yolları bekler; manifest'teki `dest` değerini değiştirirsen onları da değiştir.
 - Yazı modeli ekran kartında önce sıkıştırılmış kısa süreli hafıza ile açılır (`llm.py` içindeki `KV_Q8`; 8 GB kartta ~1,7 kat hızlı), olmazsa düz ayarla, o da olmazsa CPU ile.
 - Vulkan sürücüsü boş belleği öteki programları saymadan söyler; Premiere belleği doldurunca model taşar ve 3-7 kat yavaşlar. `vram.py` gerçek kullanımı Windows sayaçlarından okuyup `--fit-target` verir. Ölçülemezse ya da birden çok kart varsa llama.cpp'nin kendi ayarı kalır.
 - Konuşma tanımanın ağır kısmı (kodlayıcı) 4 GB+ kartta `gpu_encoder.py` ile çalışır (yalnızca `full` kipi, `large-v3-turbo`). Kart ilk kullanımda ayrı süreçte denenir: sonuç `REFERENCE` ile karşılaştırılır, hız ölçülür; karar `runtime\speech_gpu.json`'a yazılır, sürücü değişince yeniden denenir. Modelin dosyası değişirse `REFERENCE` de yenilenmelidir.
@@ -108,6 +114,8 @@ Kural: **hiçbir bileşen "en son sürüm"den indirilmez.** Hepsi `scripts/ai/ma
 - Python'un kendisi, altyazı motorunun paketleri ve Whisper modelleri de yedektedir (`core.json` içindeki `python`, `fw_wheels`, `whisper_models.*.files`; `tools/offline_backup.py`). Yani kurulum yalnızca bu depoya ihtiyaç duyar.
 - Panel, bileşenlerin internetteki yeni sürümlerine bakmaz; sürümler bilerek sabittir.
 - Kurulumdan sonra GPU gerçekten denenir; çalışmazsa CPU sürümüne geçilir.
+- Kapak çizen yapay zekâ (manifest'te `"group": "paint"`, yaklaşık 5 GB) isteğe bağlıdır ve en son adımda kurulur. Kart 4 GB'tan küçükse ya da denemede çalışmadıysa atlanır. Disk ya da internet yetmez, indirme olmazsa kurulum yine başarılı biter (çıkış 0). Sonuç `ai_status.json` içindeki `paint` alanındadır: `ok`, `card`, `gpu`, `space`, `net`, `failed`. `problems` listesine girmez; sihirbaz bitiş sayfasında bir cümleyle söyler. Kurulumu tekrar çalıştırmak yalnızca eksik dosyaları indirir.
+- Yeni bir indirme eklersen `installer/Kurulum.cs` içindeki `Purpose` listesine ne işe yaradığını Türkçe ve İngilizce yaz.
 - Kural istisnası: `yt-dlp` YouTube değiştikçe bozulabilir; bozulursa kendi yeni sürümünü indirip dener, olmazsa eskiye döner.
 
 ### Kurulum sihirbazı (`installer/`)
@@ -172,12 +180,12 @@ Kurallar:
 Model ve paket listesi değiştiğinde (yeni yazı modeli, yeni llama.cpp):
 
 ```powershell
-python -I tools/ai_backup.py <runtime klasörü> <çıkış klasörü>
+python -I tools/ai_backup.py <runtime klasörü> <çıkış klasörü> [id ya da grup ...]
 python -I tools/offline_backup.py <çalışma klasörü> <hugging face hub klasörü>
 gh release upload ai-1 <çıkış klasörü>/* --clobber
 ```
 
-`ai_backup.py` manifest'teki her dosyayı yedek adıyla (`dest` içindeki `/` yerine `__`) koyar ve 2 GB'tan büyükleri `parts` kadar parçaya böler; GitHub sürümlerinde tek dosya sınırı 2 GB'tır. Manifest'i değiştirirsen `created` ve gerekirse `mirror` etiketini (ör. `ai-2`) güncelle. Eski `ai-N` sürümlerini silme: eski eklenti sürümleri onlara bakar.
+`ai_backup.py` manifest'teki her dosyayı yedek adıyla (`dest` içindeki `/` yerine `__`) koyar ve 2 GB'tan büyükleri `parts` kadar parçaya böler; GitHub sürümlerinde tek dosya sınırı 2 GB'tır. Sona id ya da grup yazarsan yalnızca onları hazırlar (ör. `paint`). Manifest'i değiştirirsen `created` ve gerekirse `mirror` etiketini (ör. `ai-2`) güncelle. Eski `ai-N` sürümlerini silme: eski eklenti sürümleri onlara bakar.
 
 ## 7. Kendini güncelleme ve geri dönüş
 

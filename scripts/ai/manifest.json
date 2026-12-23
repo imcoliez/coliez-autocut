@@ -1,6 +1,6 @@
 {
  "version": 1,
- "created": "2026-12-21",
+ "created": "2026-12-23",
  "mirror": "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/",
  "files": [
   {
@@ -99,6 +99,66 @@
    "kind": "file",
    "group": "tools",
    "parts": 0
+  },
+  {
+   "id": "paint-engine",
+   "dest": "downloads/sd-cpp-1288-vulkan.zip",
+   "size": 32826391,
+   "sha256": "0dcd9653125f842912ee925caa1b2f483f1494934fcc5aff9709dcedc55032a0",
+   "urls": [
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__sd-cpp-1288-vulkan.zip",
+    "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1288-addada6/sd-master-addada6-bin-win-vulkan-x64.zip"
+   ],
+   "kind": "zip:paint/bin",
+   "group": "paint",
+   "parts": 0,
+   "vram_min": 4,
+   "card": true
+  },
+  {
+   "id": "paint-model",
+   "dest": "paint/models/flux2-klein-4b-Q4_K_M.gguf",
+   "size": 2604311104,
+   "sha256": "0b25d143c8469b342bc5af3bce92b783bf6b0636d285f7b2f75e38af63af9a15",
+   "urls": [
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__flux2-klein-4b-Q4_K_M.gguf",
+    "https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF/resolve/a09d5bb51ac4000ccd9643d10e9db3ed14200508/flux-2-klein-4b-Q4_K_M.gguf"
+   ],
+   "kind": "file",
+   "group": "paint",
+   "parts": 2,
+   "vram_min": 4,
+   "card": true
+  },
+  {
+   "id": "paint-text",
+   "dest": "paint/models/qwen3-4b-Q4_K_M.gguf",
+   "size": 2497281312,
+   "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
+   "urls": [
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__qwen3-4b-Q4_K_M.gguf",
+    "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf"
+   ],
+   "kind": "file",
+   "group": "paint",
+   "parts": 2,
+   "vram_min": 4,
+   "card": true
+  },
+  {
+   "id": "paint-vae",
+   "dest": "paint/models/flux2-vae.safetensors",
+   "size": 249519092,
+   "sha256": "ea4273f02d1fafbf8e1d1c2cf6018ed8748652eb0bf34f2dd91171f16f15ab62",
+   "urls": [
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__flux2-vae.safetensors",
+    "https://huggingface.co/black-forest-labs/FLUX.2-small-decoder/resolve/a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/full_encoder_small_decoder.safetensors"
+   ],
+   "kind": "file",
+   "group": "paint",
+   "parts": 0,
+   "vram_min": 4,
+   "card": true
   }
  ]
 }
