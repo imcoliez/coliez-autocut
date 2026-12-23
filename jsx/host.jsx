@@ -1,6 +1,6 @@
 // ExtendScript (ES3) - Premiere Pro tarafi. Mesajlar bilerek ASCII.
 function esc(s) {
-  return String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\x00-\x1f]/g, " ");   // satir sonu JSON'u bozar
 }
 
 function pad2(n) { return (n < 10 ? "0" : "") + n; }

@@ -12,7 +12,7 @@ function sandbox(fw, ff) {
   return rt;
 }
 const run = (rt, ai, models) => U.check({ fs, path, rt, core, status: { models }, ai });
-const ALL = { chat: true, paint: true, ytdlp: true };
+const ALL = { chat: true, paint: true, people: true, ytdlp: true };
 
 test('everything at the pinned version needs nothing', () => {
   const parts = run(sandbox('1.2.1', '9.1'), ALL, true);
@@ -29,6 +29,9 @@ test('nothing installed: setup and the installer are both needed, cover AI alone
   const empty = run(fs.mkdtempSync(path.join(os.tmpdir(), 'upd-')), {}, undefined);
   assert.ok(empty.every((p) => !p.ok) && U.needsSetup(empty) && U.needsExe(empty));
   assert.ok(!U.needsExe(run(sandbox('1.2.1', '9.1'), { chat: true, ytdlp: true }, true)));
+});
+test('old install that paints but cannot see people asks for the installer', () => {
+  assert.ok(U.needsExe(run(sandbox('1.2.1', '9.1'), Object.assign({}, ALL, { people: false }), true)));
 });
 test('every download tries the official site first and our own archive second', () => {
   const read = (f) => JSON.parse(fs.readFileSync(path.join(__dirname, '../scripts/ai', f), 'utf8').replace(/^\uFEFF/, ''));

@@ -77,11 +77,27 @@
   const EDGE = 0.032, CORNERS = ['lt', 'rt', 'lb', 'rb'], CORNER_COST = { lt: 0, rt: 0.02, lb: 0.05, rb: 0.3 };
   function cornerAt(pos, w, h, W, H) { const e = EDGE * W; return { x: pos[0] === 'l' ? e : W - e - w, y: pos[1] === 't' ? e : H - e - h - (pos === 'rb' && W > H ? TIME_H * H : 0), w, h }; }
   const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (a.w * a.h || 1);
+  // Karakterin kafasi (tuvalin orani): ana parcanin en ust dilimi. Yazi ve logo buraya gelmez, yuz hep gorunur
+  const HEAD_H = 0.2, HEAD_MIN = 0.16, HEAD_COST = 12, HEAD_TOUCH = 0.06;
+  function headOf(sub) {
+    if (!sub || !sub.alpha) return null;   // kalip yoksa kafanin yeri bilinmez
+    if (sub.head !== undefined) return sub.head;
+    const part = SUBJECT.main(sub.grid, sub.gw, sub.gh);
+    sub.head = null;
+    if (!part) return null;
+    const ys = part.cells.map((c) => Math.floor(c / sub.gw)), y0 = Math.min(...ys), tall = Math.max(...ys) + 1 - y0;
+    if (tall / sub.gh < HEAD_MIN) return null;
+    const rows = Math.max(1, Math.round(tall * HEAD_H)), xs = part.cells.filter((c, i) => ys[i] < y0 + rows).map((c) => c % sub.gw), x0 = Math.min(...xs), x1 = Math.max(...xs) + 1;
+    sub.head = { x: x0 / sub.gw, y: y0 / sub.gh, w: (x1 - x0) / sub.gw, h: rows / sub.gh };
+    return sub.head;
+  }
+  // Kutunun (piksel) kafaya binme payi: kafanin ne kadari ortuluyor ya da kucuk parcanin ne kadari kafanin ustunde
+  const onHead = (sub, b, W, H) => { const q = headOf(sub); if (!q || !b) return 0; const r = { x: q.x * W, y: q.y * H, w: q.w * W, h: q.h * H }; return Math.max(overlap(r, b), overlap(b, r)); };
   function bestCorner(w, h, W, H, boxes, sub) {
     let best = null, low = Infinity;
     for (const pos of CORNERS) {
       const c = cornerAt(pos, w, h, W, H), hid = sub ? covered(sub.grid, sub.gw, sub.gh, { x: c.x / W, y: c.y / H, w: w / W, h: h / H }) : 0;
-      const cost = boxes.reduce((s, b) => s + (b && b.w ? overlap(c, b) : 0), 0) * 3 + hid + CORNER_COST[pos];
+      const cost = boxes.reduce((s, b) => s + (b && b.w ? overlap(c, b) : 0), 0) * 3 + hid + CORNER_COST[pos] + HEAD_COST * onHead(sub, c, W, H);
       if (cost < low) { low = cost; best = Object.assign(c, { pos, hid }); }
     }
     return best;
@@ -97,7 +113,7 @@
     return true;
   }
 
-  const api = { stripHalo, bestCorner, cornerAt, MATERIALS, materialOf, keyGreen, maskOk, covered, bestSpot, spotsOf, HIDE_MAX, LETTER_HIDE_MAX };
+  const api = { stripHalo, bestCorner, cornerAt, headOf, onHead, MATERIALS, materialOf, keyGreen, maskOk, covered, bestSpot, spotsOf, HIDE_MAX, LETTER_HIDE_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
@@ -326,15 +342,15 @@
     return { block, x: x + off.x, y: y + off.y, w: block.width, h: block.height, letters: block.rows.flatMap((r) => letterBoxes(g, r, o.font || FONT).map((b) => ({ slot: r.slot, x: x + off.x + r.x + b.x, y: y + off.y + r.base - r.asc, w: b.w, h: r.asc }))) };
   }
   // Logonun yeri: yatayda en bos kose, dikeyde yazinin ustu (yer yoksa alti)
-  const LOGO_HIDE_MAX = 0.1, LOGO_WIDE = [0.26, 0.21], LOGO_TALL = [0.43, 0.09], TALL_TOP = 0.112;
+  const LOGO_HIDE_MAX = 0.1, LOGO_WIDE = [0.26, 0.21], LOGO_TALL = [0.43, 0.09], TALL_TOP = 0.112, TALL_END = 0.8;
   function logoBox(logo, p, sub, W, H) {
     const tall = H > W, max = tall ? LOGO_TALL : LOGO_WIDE, k = Math.min(max[0] * W / logo.img.width, max[1] * H / logo.img.height) * (logo.scale || 1);
     const w = logo.img.width * k, h = logo.img.height * k, off = logo.off || { x: 0, y: 0 };
     let c;
     if (tall) {
-      const up = p ? p.y - H * 0.022 - h : H * TALL_TOP;
-      c = { x: (W - w) / 2, y: up >= H * TALL_TOP || !p ? up : p.y + p.h + H * 0.03, w, h, hid: 0 };
-      c.hid = covered(sub.grid, sub.gw, sub.gh, { x: c.x / W, y: c.y / H, w: w / W, h: h / H });
+      const top = H * TALL_TOP, ys = p ? [p.y - H * 0.022 - h, p.y + p.h + H * 0.03, top, H * TALL_END - h].filter((y, i) => (i === 0 ? y >= top : i === 1 ? y + h <= H * TALL_END : i === 2 ? y + h < p.y : y > p.y + p.h)) : [top];
+      const all = (ys.length ? ys : [top]).map((y, i) => { const b = { x: (W - w) / 2, y, w, h }; b.hid = covered(sub.grid, sub.gw, sub.gh, { x: b.x / W, y: y / H, w: w / W, h: h / H }); b.cost = HEAD_COST * onHead(sub, b, W, H) + b.hid * 0.3 + i * 0.02; return b; });
+      c = all.reduce((a, b) => (b.cost < a.cost ? b : a));
     } else c = bestCorner(w, h, W, H, [p], sub);
     return Object.assign(c, { x: c.x + off.x, y: c.y + off.y });
   }
@@ -399,15 +415,15 @@
         for (const k of SHRINK) {
           const q = place(g, Object.assign({}, o, { lines, off: null, scale: (o.scale || 1) * k }), spots[i], W, H);
           if (!q) continue;
-          q.k = k; q.h0 = hidden(q, sub, W, H);
-          if (!blocked(q.h0)) return q;
-          first = first || q;
+          q.k = k; q.h0 = hidden(q, sub, W, H); q.head = onHead(sub, q, W, H);
+          if (!blocked(q.h0) && q.head < HEAD_TOUCH) return q;
+          if (!first || q.head < first.head - 0.02) first = q;
         }
         return first;
       };
       if (at < 0) {
         let low = Infinity;
-        spots.forEach((s, i) => { const q = tryAt(i); if (!q) return; const hq = q.h0, c = (blocked(hq) ? 1 : 0) + hq.max * 0.4 + hq.avg * 2 + i * 0.015 - 0.6 * (q.h * q.w) / (W * H); if (c < low) { low = c; at = i; p = q; } });
+        spots.forEach((s, i) => { const q = tryAt(i); if (!q) return; const hq = q.h0, c = (blocked(hq) ? 1 : 0) + HEAD_COST * q.head + hq.max * 0.4 + hq.avg * 2 + i * 0.015 - 0.6 * (q.h * q.w) / (W * H); if (c < low) { low = c; at = i; p = q; } });
       } else p = tryAt(at);
       if (p && o.off) p = place(g, Object.assign({}, o, { lines, scale: (o.scale || 1) * p.k }), spots[at], W, H);
     }

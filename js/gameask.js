@@ -7,6 +7,7 @@
   let timer = null, finish = null;
 
   function open(tip) {
+    if (finish) finish(null);   // eski soru acik kaldiysa cevapsiz kapanir, onu bekleyen is asili kalmaz
     return new Promise((res) => {
       let left = WAIT_SEC;
       const go = $('ga_ok'), skip = $('ga_skip'), box = $('ga_name'), label = () => { skip.textContent = `${T('Adsız devam et')}${timer ? ` (${left})` : ''}`; };
@@ -27,7 +28,7 @@
   async function need(media, name) {
     const game = TH.gameOf(media, name);
     if (game || TH.askedGame(media, name)) return game;
-    const got = await open(window.ACGAMEFIND ? window.ACGAMEFIND.find(media).maybe : '');
+    const got = await open(TH.hintGame(media, name));
     if (got !== null) TH.setGame(media, name, got);
     $('all_game').value = got || '';
     if (!got) log('ℹ ' + T('Oyunun adı bilinmiyor: başlık, etiket ve kapağa oyun adı yazılmayacak. İstersen Kapak sekmesindeki Oyun kutusuna yaz.'));
@@ -52,13 +53,14 @@
       if (!A.isBusy()) paint(TH.gameOf(media, name));
     } catch (e) { cur = { media: '', name: '' }; paint(''); } finally { reading = false; }   // acik sequence yok
   }
-  $('all_game').onchange = () => { TH.setGame(cur.media, cur.name, $('all_game').value); paint($('all_game').value.trim()); };
+  $('all_game').onchange = () => { if (!cur.media && !cur.name) return; TH.setGame(cur.media, cur.name, $('all_game').value); paint($('all_game').value.trim()); };
   window.addEventListener('focus', refresh);
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { last = 0; refresh(); }));
   setTimeout(refresh, GAP_MS);
   // Sohbetten: "oyunun adi Minecraft"
   async function say(v) {
-    last = 0; await refresh();
+    last = 0; reading = false; await refresh();
+    if (!cur.media && !cur.name) throw new Error(T('Önce videonun sequence\'ini aç.'));   // ad baska videoya yazilmasin
     TH.setGame(cur.media, cur.name, v); $('all_game').value = v; paint(v);
   }
   window.ACGAMEASK = { refresh, say, need, close: () => finish && finish(null) };

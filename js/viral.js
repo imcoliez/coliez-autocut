@@ -791,8 +791,8 @@
     await prepareSubs(items);
     if (A.isCancelled()) throw new Error(T('İptal edildi.'));
     if ($('vr_style').value !== 'none' && (review === undefined ? $('vr_subedit').checked : review) && window.ACEDITWORDS) await reviewSubs(items);
-    if (window.ACSHCOVER) window.ACSHCOVER.reset(items.length);
     const src = vrState.f.clips[0], game = (window.ACTHUMB ? window.ACTHUMB.gameOf(src && src.media, vrState.name, vrState.words) : '');
+    if (window.ACSHCOVER) window.ACSHCOVER.reset(items.length, game);
     if ($('vr_cover').checked && window.ACSHCOVER && window.ACTHUMB) {
       try { window.ACSHCOVER.setLogo(await window.ACTHUMB.logoFor(game), game); } catch (e) { log('⚠ ' + T('Logo indirilemedi') + ': ' + e.message); }
     }

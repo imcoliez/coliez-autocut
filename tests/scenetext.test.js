@@ -91,3 +91,14 @@ test('materialOf: known name, own colour, broken values fall back to gold', () =
     m.face.reduce((a, [k]) => { assert.ok(k >= a); return k; }, 0);
   }
 });
+
+test('the head of the character is found and the small piece never lands on it', () => {
+  const gw = 64, gh = 36, grid = new Float32Array(gw * gh);
+  for (let y = 4; y < 36; y++) for (let x = y < 11 ? 4 : 1; x < (y < 11 ? 12 : 18); x++) grid[y * gw + x] = 1;   // solda duran karakter
+  const sub = { alpha: true, grid, gw, gh }, h = S.headOf(sub);
+  assert.ok(h.y === 4 / 36 && h.x <= 4 / 64 && h.x + h.w >= 12 / 64);
+  assert.equal(S.headOf({ alpha: null, grid, gw, gh }), null);
+  assert.ok(S.onHead(sub, { x: 0, y: 0, w: 400, h: 300 }, 1280, 720) > 0.5);
+  assert.equal(S.onHead(sub, { x: 700, y: 0, w: 400, h: 300 }, 1280, 720), 0);
+  assert.ok(!S.bestCorner(300, 140, 1280, 720, [], sub).pos.startsWith('lt'));
+});

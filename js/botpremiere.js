@@ -10,9 +10,9 @@
     const s = String(text || '').trim().toLowerCase(), c = /(\d{1,3})((?::[0-5]?\d){1,2})/.exec(s);
     if (c) return (c[1] + c[2]).split(':').reduce((a, x) => a * 60 + Number(x), 0);
     const part = (re) => { const m = re.exec(s); return m ? Number(m[1].replace(',', '.')) : null; };
-    const h = part(/(\d+)\s*(?:saat|sa\b|hours?|h\b)/), m = part(/(\d+)\s*(?:dakika|dk|minutes?|min|m\b)/), sn = part(/(\d+(?:[.,]\d+)?)\s*(?:saniye|sn|seconds?|sec|s\b)/);
+    const h = part(/(\d+)\s*(?:saat|sa\b|hours?\b|h\b)/), m = part(/(\d+)\s*(?:dakika|dk|minutes?\b|min\b|m\b)/), sn = part(/(\d+(?:[.,]\d+)?)\s*(?:saniye|sn|seconds?\b|sec\b|s\b)/);
     if (h !== null || m !== null || sn !== null) return (h || 0) * 3600 + (m || 0) * 60 + (sn || 0);
-    if (/^(?:en )?(?:baş|bas|start|begin)/.test(s)) return 0;
+    if (/^(?:(?:en|videonun|the) )?(?:ba[şs](?:a|[ıi]|[ıi]na|tan|lang[ıi][çc](?:a|[ıi]|[ıi]na)?)?|start|beginning)(?: (?:git|dön|al|of the video))?[.!]?$/.test(s)) return 0;
     return /^\d+(?:[.,]\d+)?$/.test(s) ? Number(s.replace(',', '.')) : null;
   }
   // host.jsx botState() ciktisi -> modelin okuyacagi satirlar
@@ -29,23 +29,40 @@
     if (q.markCount) out.push(`İşaretler (${q.markCount}): ${q.marks.map((m) => `${at(m.t)} ${name(m.name)}`.trim()).join(', ')}`);
     return out.join('\n');
   }
-  const pure = { seconds, text, at };
+  // Kisa ve acik proje sorulari yapay zeka beklemeden, okunan durumdan hemen cevaplanir. Donus: [kalip, degerler...] ya da null (model cevaplar)
+  const QUICK_WORDS = 9;
+  function quick(q, d) {
+    const s = String(q || '').toLocaleLowerCase('tr').replace(/[?!.,]+/g, ' ').trim(), n = d && d.seq;
+    if (!n || s.split(/\s+/).length > QUICK_WORDS || /neden|niye|nasıl|why|how (?:do|can|to)/.test(s)) return null;
+    const clips = (l) => (l || []).reduce((a, x) => a + x.n, 0);
+    if (/(imleç|imlec|playhead).*(nerede|kaçta|nerde|where)|where.*playhead/.test(s)) return ['İmleç şu an {0} noktasında.', at(n.playhead)];
+    if (/(seçili|selected).*(kaç|how many)|(kaç|how many).*(seçili|selected)/.test(s)) return ['Şu an {0} klip seçili.', n.selCount];
+    if (/kaç (tane )?(klip|parça)|how many clips/.test(s)) return ['Açık sequence\'te {0} görüntü, {1} ses klibi var.', clips(n.video), clips(n.audio)];
+    if (/kaç (tane )?sequence|how many sequences/.test(s)) return ['Projede {0} sequence var.', d.seqCount];
+    if (/kaç (tane )?(işaret|marker)|how many markers/.test(s)) return ['Timeline\'da {0} işaret var.', n.markCount];
+    if (/(video|sequence|timeline|proje)\S*.*(kaç dakika|kaç saat|ne kadar sür|süresi)|how long is (the|my) (video|sequence|timeline)/.test(s)) return ['Süresi {0}.', at(n.end)];
+    if (/(hangi|which) sequence/.test(s)) return ['Şu an "{0}" açık.', n.name];
+    if (/\bfps\b|çözünürlü|resolution/.test(s)) return ['Sequence {0}, {1} fps.', `${n.w}x${n.h}`, n.fps];
+    return null;
+  }
+  const pure = { seconds, text, at, quick };
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   if (typeof window === 'undefined' || !window.ACF) return;
   const A = window.ACF, T = A.T;
-  const read = () => Promise.race([
-    Promise.resolve().then(() => A.evalJSX('botState()')).then((r) => text(JSON.parse(String(r)))).catch(() => ''),
-    new Promise((r) => setTimeout(r, WAIT_MS, ''))
+  const state = () => Promise.race([
+    Promise.resolve().then(() => A.evalJSX('botState()')).then((r) => JSON.parse(String(r))).catch(() => null),
+    new Promise((r) => setTimeout(r, WAIT_MS, null))
   ]);
+  const answer = (q, d) => { const a = quick(q, d); return a ? a.slice(1).reduce((t, v, i) => t.replace(`{${i}}`, () => String(v)), T(a[0])) : ''; };
   async function call(js) {
     const r = String(await A.evalJSX(js));
     if (!r.startsWith('OK')) throw new Error(T(r.replace(/^ERR:?\s*/, '')) || T('Olmadı'));
   }
   const time = (v) => { const s = seconds(v); if (s === null) throw new Error(T('Hangi zamana gideceğimi yaz, ör. 12:30.')); return s; };
   window.ACPRE = {
-    read,
+    state, text, answer,
     go: (v) => call(`botGo(${time(v)})`),
-    mark: (v) => { const s = seconds(v), note = s === null ? v : ''; return call(`botMark(${s === null ? -1 : s},${JSON.stringify(String(note || '').slice(0, 80))})`); },
+    mark: (v) => { const s = seconds(v), note = s === null ? v : String(v).replace(/^\s*\d[\d:]*(?:\s*['’]?[\p{L}]{1,2}(?=\s|$))?/u, '').trim(); return call(`botMark(${s === null ? -1 : s},${JSON.stringify(String(note || '').slice(0, 80))})`); },
     save: () => call('botSave()'),
     open: (v) => { if (!v) throw new Error(T('Açılacak sequence adını yaz.')); return call(`botOpen(${JSON.stringify(String(v))})`); }
   };

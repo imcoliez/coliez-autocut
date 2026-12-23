@@ -543,7 +543,7 @@
   }, ALIAS);
   // Turkce ek: GTA 5'TE, MINECRAFT'TA, CS2'DE, LOL'DE ...
   const SUFFIX = /['’`´]\s*(?:t[aeı]|d[aeı]|n[dt][ae]|[iıuü]n|[iıuü]|y[ae]|[ae]|l[ae]r[iı]?)(?![\p{L}])/iu;
-  const SKIP_NAME = /^(desktop|masaustu|videos?|videolar|captures?|recordings?|kayitlar|replays?|clips?|obs|radeon relive|nvidia|shadowplay|downloads?|indirilenler|edit|test|yeni|new|sequence|sekans|dizi|kayit|video|untitled|basliksiz|autocut test)( \d+)?$/i;
+  const SKIP_NAME = /^(desktop|masaustu|videos?|videolar|captures?|recordings?|kayitlar|replays?|clips?|obs|radeon relive|nvidia|shadowplay|downloads?|indirilenler|edit|test|yeni|new|sequence|sekans|dizi|kayit|video|untitled|basliksiz|autocut test|ekran kaydi|screen ?recordings?|bandicam|fraps|dxtory|streamlabs|medal|outplayed|xbox game bar|discord|(google )?chrome|(mozilla )?firefox|(microsoft |ms)edge|opera( gx)?|(file |windows )?explorer|dosya gezgini)( \d+)?$/i;
   // Bir addan oyunu bulur: bilinen ad > Turkce ekten onceki kisim > kisa temiz ad. Bulamazsa ''.
   function gameFromName(raw, knownOnly) {
     const s = String(raw || '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ').trim();

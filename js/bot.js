@@ -328,6 +328,8 @@
       add(c, m); bubble(m); atEnd(true);
       return;
     }   // acik komut: model beklenmez
+    const live = idea ? null : await window.ACPRE.state(), said = live && window.ACPRE.answer(q, live);
+    if (said) { const m = { role: 'assistant', content: said }; add(c, m); bubble(m); atEnd(true); return; }   // proje sorusu: Premiere'den okunan bilgi yeter
     if (!st.hasModel()) { const m = { role: 'assistant', content: T('Yazı modeli kurulu değil. Kurulumu çalıştır.') }; add(c, m); bubble(m); atEnd(true); return; }
     const { row, box, p } = bubble({ role: 'assistant', content: '' }), id = Date.now().toString(36), inp = path.join(dirOf(), `soru_${id}.json`), stop = path.join(dirOf(), `dur_${id}`);
     let part = '', done = false, fact = '', jobs = null;
@@ -353,7 +355,7 @@
       }
       if (done) return;
       const items = idea ? [] : X.related(q, X.collect());
-      const now0 = info(), look = idea ? '' : await window.ACPRE.read(), known = X.related(q, X.collect(), 10).filter((x) => x.kind !== 'button').map((x) => { const e = $(x.id); return `${x.where ? x.where + ' > ' : ''}${x.name}: ${e.type === 'checkbox' ? (e.checked ? 'açık' : 'kapalı') : x.options ? (e.options[e.selectedIndex] || {}).textContent || '' : e.value}`; }).join('\n');
+      const now0 = info(), look = live ? window.ACPRE.text(live) : '', known = X.related(q, X.collect(), 10).filter((x) => x.kind !== 'button').map((x) => { const e = $(x.id); return `${x.where ? x.where + ' > ' : ''}${x.name}: ${e.type === 'checkbox' ? (e.checked ? 'açık' : 'kapalı') : x.options ? (e.options[e.selectedIndex] || {}).textContent || '' : e.value}`; }).join('\n');
       write(inp, Object.assign(B.parts(now0), { premiere: look, panel: known, playing: (now0.video && now0.video.game) || '', messages: B.recent(c.msgs), me, stop, net: navigator.onLine !== false, want: !idea && X.wants(q, items), core: X.CORE.map((x) => `${x.id}: ${x.d}${x.arg ? ` (değer: ${x.arg})` : ''}`), items: items.map(X.line), ids: X.CORE.concat(items).map((x) => x.id) }, more));
       const end = await talkTo(inp, (ev) => {
         if (ev.asama === 'bot_not') fact = String(ev.metin || '').trim();

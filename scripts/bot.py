@@ -382,7 +382,7 @@ def main():
         L.progress(asama='bot_dusunuyor')
         guide, fix = idea(job, '\n'.join([x['content'] for x in chat if x['role'] == 'user'][:-4:-1]))      # en yeni soz once: seri adi / numara az once soylenmis olabilir
         todo = acts(m, job, chat) if job.get('want') and not guide else []
-        kind, q, q_en = ('yok', '', '') if todo or guide or GREET.match(question) or not worth_planning(question) else plan(m, messages(job, ctx), L.LOCAL, bool(job.get('net')) and must_look(question))
+        kind, q, q_en = ('yok', '', '') if todo or guide or GREET.match(question) or not worth_planning(question) or (job.get('premiere') and PREMIERE.search(question) and not must_look(question)) else plan(m, messages(job, ctx), L.LOCAL, bool(job.get('net')) and must_look(question))
         kind, q, q_en = as_game(kind, q, q_en, question)
         if not todo and kind == 'komut' and not job.get('want') and WANT.search(question) and not stopped():
             todo = acts(m, job, chat)

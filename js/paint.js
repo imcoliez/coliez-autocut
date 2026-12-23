@@ -54,6 +54,7 @@
   const wipe = (dir) => { try { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); fs.rmdirSync(dir); } catch (e) { /* sonraki temizlikte */ } };
 
   // ---------- karede gercekten insan var mi ----------
+  const seesPeople = () => { try { return fs.existsSync(path.join(root(), 'models', 'yolox_s.onnx')); } catch (e) { return false; } };
   // files -> her dosya icin [{x,y,w,h,p}] ya da null (bakilamadi: insan var denmez)
   async function people(files) {
     const none = files.map(() => null), model = path.join(root(), 'models', 'yolox_s.onnx');
@@ -81,10 +82,10 @@
     } finally { active.delete(path.basename(look)); wipe(look); }
     // insan olmayan kare: yalnizca sahne. Kalip cizdirilmez (hem uydurma olmaz hem zaman kazanilir)
     all.forEach((f) => { if (!who.get(f.img).length) found.set(f.img, { part: null, bald: false, empty: true, colors: null }); });
-    const list = all.filter((f) => who.get(f.img).length);
+    let list = all.filter((f) => who.get(f.img).length);
     if (!list.length) return;
     const tall = list[0].img.height > list[0].img.width, size = tall ? [224, FIND_LONG] : [FIND_LONG, 224];
-    await session(size, 'karakter', T('Karakterin aranıyor'), { statId }, (dir) => list.map((f, i) => {
+    const search = () => session(size, 'karakter', T('Karakterin aranıyor'), { statId }, (dir) => list.map((f, i) => {
       writeRef(f.img, path.join(dir, `r${i}.jpg`), size, 1);
       return { ref: `r${i}.jpg`, find: true, seed: 3, out: `o${i}.png` };
     }), async (dir, i) => {
@@ -106,6 +107,11 @@
       }
       found.set(img, { part, bald, empty: !part, colors: part ? SJ.colors(read(img), (k) => (k >= neck * gw ? on[k] : 0)) : null });
     });
+    do {   // sohbete cevap icin ara verildiyse kalan karelerde aramaya devam edilir
+      paused = false;
+      await search();
+      list = list.filter((f) => !found.has(f.img));
+    } while (paused && list.length);
   }
 
   // items: [{img, look, wish, seed, zoom}]; o: {game, tall, statId, barId, onDone(i, resim, karakterResmi)}. Donus: cizilen adet
@@ -186,12 +192,12 @@ const near = writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.
   const PICKS = 'coliez_coverstyle';
   const picks = () => CS.parse(localStorage.getItem(PICKS));
   const editors = [];
-  function learn(video, d) {
-    localStorage.setItem(PICKS, JSON.stringify(CS.record(picks(), video, { look: d.look, fx: d.fx, spot: d.wide ? d.spot : undefined })));
-    paintSummary();
+  function learn(video, d, game) {
+    localStorage.setItem(PICKS, JSON.stringify(CS.record(picks(), video, { look: d.look, fx: d.fx, game, spot: d.wide ? d.spot : undefined })));
+    paintSummary(game);
   }
-  function paintSummary() {
-    const e = document.getElementById('th_taste'), s = CS.summary(picks());
+  function paintSummary(game) {
+    const e = document.getElementById('th_taste'), s = CS.summary(picks(), game);
     if (e) e.textContent = s ? `${T('Öğrendiği tarzın')}: ${T(CS.nameOf(CS.LOOKS, s.look))} + ${T(CS.nameOf(CS.FXS, s.fx))} (${s.n} ${T('seçim')})` : T('Henüz tarzını öğrenmedi: beğendiğin kapağa tıkla.');
   }
   const fill = (sel, list) => { sel.textContent = ''; for (const [v, t] of list) { const o = document.createElement('option'); o.value = v; o.textContent = T(t); sel.appendChild(o); } };
@@ -224,12 +230,12 @@ const near = writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.
         stat(n ? '✔ ' + T('Kapak yenilendi') : T('Çizilemedi, kapak olduğu gibi kaldı.'), n ? 'ok' : 'err');
       } catch (e) { stat(e.message, 'err'); } finally { busy = drawing = false; sync(); }
     }
-    fx.onchange = () => { const d = h.cur(); if (!d) return; d.fx = fx.value; h.redraw(d); h.save(d); learn(h.video(), d); };
+    fx.onchange = () => { const d = h.cur(); if (!d) return; d.fx = fx.value; h.redraw(d); h.save(d); learn(h.video(), d, h.game()); };
     look.onchange = async () => {
       const d = h.cur(), v = look.value;
       if (!d) return;
       if (v === CS.RAW) { if (d.pic) push(d); Object.assign(d, { pic: null, mask: null, subject: undefined, grade: null }); h.redraw(d); h.save(d); sync(); } else await one(d, { look: v });
-      learn(h.video(), d);
+      learn(h.video(), d, h.game());
     };
     $('redraw').onclick = () => { const d = h.cur(); if (d) one(d, { look: d.look }); };
     $('undo').onclick = () => {
@@ -295,5 +301,5 @@ const near = writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.
   };
   const located = (img) => found.get(img) || null;
 
-  window.ACPAINT = { ready, paint, locate, located, faces, glowOf, understand, editor, learn, picks, subjectFor, keep };
+  window.ACPAINT = { ready, seesPeople, paint, locate, located, faces, glowOf, understand, editor, learn, picks, subjectFor, keep };
 })();

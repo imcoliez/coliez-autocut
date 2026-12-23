@@ -14,11 +14,13 @@
   function parse(text) {
     try { const v = JSON.parse(text || '[]'); return Array.isArray(v) ? v.filter((p) => p && okLook(p.look) && okFx(p.fx)).slice(-KEEP) : []; } catch (e) { return []; }
   }
-  // Ayni videoda son secilen gecerlidir. spot: yalnizca elle degistirildiyse
+  const gameKey = (g) => String(g || '').trim().toLocaleLowerCase('tr');
+  // Ayni videoda son secilen gecerlidir. g: hangi oyunda secildi (ad bilinmiyorsa bos). spot: yalnizca elle degistirildiyse
   function record(picks, video, s) {
     if (!okLook(s.look) || !okFx(s.fx)) return picks;
     const p = { v: String(video || ''), look: s.look, fx: s.fx };
     if (Number.isInteger(s.spot) && s.spot >= 0) p.spot = s.spot;
+    if (gameKey(s.game)) p.g = gameKey(s.game);
     return picks.filter((x) => x.v !== p.v).concat(p).slice(-KEEP);
   }
   // [{key, share}] buyukten kucuge
@@ -39,16 +41,18 @@
   // n kapagin tarzi. Secim yoksa hepsi farkli; secim varsa HEPSI secilen tarz(lar)da
   // Yapay zekasiz kare hicbir zaman tarz sayilmaz: onerilerin hepsi cizilir
   const drawn = (picks) => picks.filter((p) => p.look !== RAW);
-  function plan(n, all) {
-    const picks = drawn(all);
+  // game verilirse yalnizca o oyunda secilenler sayilir: bir oyunun tarzi baska oyunun kapagina tasinmaz
+  const ofGame = (picks, game) => (game === undefined ? picks : picks.filter((p) => gameKey(p.g) === gameKey(game)));
+  function plan(n, all, game) {
+    const picks = ofGame(drawn(all), game);
     if (!picks.length) return Array.from({ length: n }, (_, i) => ({ look: FIRST[i % FIRST.length][0], fx: FIRST[i % FIRST.length][1], spot: -1 }));
     const styles = deal(shares(picks, (p) => p.look + '|' + p.fx), n);
     const last = picks.slice(-3), spot = last.length && last.every((p) => p.spot === last[0].spot && p.spot !== undefined) ? last[0].spot : -1; // yer: son secimlerin hepsi ayniysa
     return styles.map((k) => ({ look: k.split('|')[0], fx: k.split('|')[1], spot }));
   }
   // Panelde gosterilen ozet: en cok secilen tarz
-  function summary(all) {
-    const picks = drawn(all);
+  function summary(all, game) {
+    const picks = ofGame(drawn(all), game);
     const top = shares(picks, (p) => p.look + '|' + p.fx)[0];
     return top ? { look: top.key.split('|')[0], fx: top.key.split('|')[1], n: picks.length } : null;
   }

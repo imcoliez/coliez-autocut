@@ -46,7 +46,7 @@ test('gameFromName reads the game from video titles and recorder file names', ()
     "Manor Lords'ta köy kurduk": 'Manor Lords'
   };
   for (const [t, g] of Object.entries(cases)) assert.strictEqual(L.gameFromName(t), g, t);
-  for (const t of ['Desktop', 'Kayıt 1', 'AutoCut Test', '']) assert.strictEqual(L.gameFromName(t), '', t);
+  for (const t of ['Desktop', 'Ekran Kaydı', 'Screen Recording', 'bandicam', 'Google Chrome', 'Discord', 'Kayıt 1', 'AutoCut Test', '']) assert.strictEqual(L.gameFromName(t), '', t);
   assert.strictEqual(L.gameFromName("Manor Lords'ta köy", true), '', 'known-only skips unknown games');
 });
 

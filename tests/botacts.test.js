@@ -53,3 +53,9 @@ test('karsilama saate gore; ad yoksa bosluk kalmaz', () => {
   assert.match(B.greet(8, 'Ali', 0).text, /Günaydın/); assert.match(B.greet(2, 'Ali', 0).text, /gece kuşu/); assert.match(B.greet(20, '', 0).text, /akşamlar/);
   assert.equal(B.title('a'.repeat(10)), 'a'.repeat(10)); assert.ok(B.title('kelime '.repeat(30)).length <= 46);
 });
+test('oyun adı yalnızca gerçekten ad söylenince kaydedilir', () => {
+  const P = require('../js/bot-acts.js').parse, name = (s) => { const r = P(s); return r && r[0].id === 'oyun_adi' ? r[0].deger : null; };
+  const ok = { 'oyunun adı minecraft': 'minecraft', 'Oyunun adı Moon Sweepers': 'Moon Sweepers', 'oynadığım oyun: peak': 'peak', 'oynadığım oyun Minecraft': 'Minecraft', "game's name is Peak": 'Peak' };
+  for (const k of Object.keys(ok)) assert.strictEqual(name(k), ok[k], k);
+  for (const k of ['oynadığım oyun çok sıkıcı', 'oynadığım oyun donuyor', 'the game is too dark', 'oyunun adı yanlış yazılmış', 'oyunun adı bilinmiyor', 'oyunun adı kapakta çıkmıyor', 'oyunun adı Minecraft değil', 'oyun adı yok']) assert.strictEqual(name(k), null, k);
+});

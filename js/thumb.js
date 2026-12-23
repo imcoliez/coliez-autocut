@@ -30,8 +30,9 @@
     return L && m ? L.gameFromName(m[1]) : '';
   }
   U.guessGame = guessGame;
-  // Her videonun oyunu ayri bulunur. Sira: bu video icin elle yazilan, dosya / klasor adindaki bilinen oyun, kayit sirasinda acik olan
-  // oyun (js/gamefind.js), konusmada gecen oyun, dosya adindan tahmin. Hicbiri yoksa BOS: baska videonun oyunu asla yazilmaz.
+  // Her videonun oyunu ayri bulunur. Sira: bu video icin elle yazilan, kaydin dosya adindaki bilinen oyun, kayit sirasinda acik olan oyun
+  // (js/gamefind.js), kayit programinin yazdigi ad, sequence / klasor adindaki bilinen oyun. Hicbiri yoksa BOS: baska videonun oyunu asla
+  // yazilmaz. Konusmada gecen oyun adi kanit degildir (baska oyundan soz edilmis olabilir): yalnizca soruda onerilir.
   const OWN_KEY = 'coliezautocut_gameown', OWN_MAX = 40;
   const ownGames = () => { try { const a = JSON.parse(localStorage.getItem(OWN_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   let typedGame = null;   // elle yazildi, hangi videoya ait oldugu ilk kullanimda belli olur
@@ -44,9 +45,9 @@
       typedGame = null;
     }
     const own = ownGames().find((x) => x[0] === key);
-    const names = [media && path.basename(media, path.extname(media)), media && path.basename(path.dirname(media)), seqName].filter(Boolean);
-    const known = L ? names.map((n) => L.gameFromName(n, true)).find(Boolean) : '';
-    const game = own ? own[1] : known || (window.ACGAMEFIND ? window.ACGAMEFIND.find(media).sure : '') || (words && words.length && spokenGame(words)) || guessGame(media) || '';
+    if (words && words.length) spoken.set(key, spokenGame(words) || '');
+    const known = (n) => (L && n ? L.gameFromName(n, true) : '');
+    const game = own ? own[1] : known(media && path.basename(media, path.extname(media))) || (window.ACGAMEFIND ? window.ACGAMEFIND.find(media).sure : '') || guessGame(media) || known(seqName) || known(media && path.basename(path.dirname(media))) || '';
     if (box.value.trim() !== game) { box.value = game; logoState = null; }
     return game;
   }
@@ -55,6 +56,9 @@
     typedGame = String(name || '').trim();
     return gameOf(media, seqName);
   }
+  // Sorudaki oneri (kendiliginden yazilmaz)
+  const spoken = new Map();
+  const hintGame = (media, seqName) => spoken.get(String(media || seqName || '').toLowerCase()) || (window.ACGAMEFIND ? window.ACGAMEFIND.find(media).maybe : '');
   const askedGame = (media, seqName) => ownGames().some((x) => x[0] === String(media || seqName || '').toLowerCase());
   // Konusmada en az 2 kez gecen bilinen oyun adi
   const SPOKEN = Object.assign({ minecraft: 'Minecraft', fortnite: 'Fortnite', valorant: 'VALORANT', roblox: 'Roblox', 'among us': 'Among Us',
@@ -563,7 +567,7 @@
     ev.preventDefault();
     select(k);
     thumbs[k].exp = true; pickUi();
-    P.learn(curVideo.media || curVideo.name, thumbs[k]);   // tiklanan kapagin tarzi ogrenilir
+    P.learn(curVideo.media || curVideo.name, thumbs[k], $('th_game').value);   // tiklanan kapagin tarzi ogrenilir
     const d = thumbs[k], cv = d.cv, r = cv.getBoundingClientRect(), sc = TW / r.width;
     const px = (ev.clientX - r.left) * sc, py = (ev.clientY - r.top) * sc;
     const b = d.lBox;
@@ -760,7 +764,7 @@
     const items = vr.items.slice(0, N);
     // yazilar: her anin konusmasindan yerel model (olaya dayali); olmazsa eski yontem
     const opts = window.ACCOVERTEXT ? await window.ACCOVERTEXT.write(vr, items.map((it, k) => ({ id: k, s: it.s, e: it.e, it })), game) : null;
-    const zero = () => ({ x: 0, y: 0 }), plan = CS.plan(count, P.picks()), shots = [];
+    const zero = () => ({ x: 0, y: 0 }), plan = CS.plan(count, P.picks(), game), shots = [];
     for (let k = 0; k < items.length; k++) {
       $('info').textContent = `${T('Kare alınıyor')} ${k + 1}/${items.length}`;
       checkCancel();
@@ -828,7 +832,7 @@
   $('th_l2').oninput = applyEdit;
   $('th_layout').onclick = () => {
     const d = thumbs[selected];
-    if (d) { d.spot = ((d.at || 0) + 1) % N_SPOTS; CP.unmove(d); d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); P.learn(curVideo.media || curVideo.name, d); }
+    if (d) { d.spot = ((d.at || 0) + 1) % N_SPOTS; CP.unmove(d); d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); P.learn(curVideo.media || curVideo.name, d, $('th_game').value); }
   };
   $('th_posreset').onclick = () => {
     const d = thumbs[selected];
@@ -922,5 +926,5 @@
   localStorage.removeItem(GAME_KEY);   // eski surumun 'son oyun' kaydi: yanlis videoya yaziliyordu
   // Coliez Bot icin: kapaklarin yazisi, tarzi, ani
   const brief = () => (thumbs.length ? { video: { name: curVideo.name, words: lastVr && lastVr.words, end: lastVr && lastVr.end }, covers: thumbs.map((d, k) => ({ text: d.text.filter(Boolean).join(' '), look: T((CS.LOOKS.find((x) => x[0] === d.look) || ['', ''])[1]), t: d.t, face: !!d.face, picked: !!d.exp, current: k === selected, img: d.pic || d.frame })) } : null);
-  window.ACTHUMB = { brief, waiting: (name) => thumbs.length > 0 && !thumbs.some((d) => d.saved) && (!name || A.baseVideoName(name) === A.baseVideoName(curVideo.name)), gameOf, setGame, askedGame, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
+  window.ACTHUMB = { brief, waiting: (name) => thumbs.length > 0 && !thumbs.some((d) => d.saved) && (!name || A.baseVideoName(name) === A.baseVideoName(curVideo.name)), gameOf, setGame, hintGame, askedGame, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
 })();

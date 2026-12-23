@@ -369,21 +369,21 @@ namespace ColiezStudioSetup
             "Hi, I'm Coliez. I made Coliez Studio to speed up my own videos: work that used to take hours now takes " +
             "minutes. If you like it, subscribing or a little support through the links on the right means a lot to me.");
         static readonly string[][] Features = {
+            new[] { "Chat Coliez", T("Ücretsiz yapay zekâ: sor, işi yaptır", "Free AI: ask it, let it do the job") },
             new[] { T("Kesim", "Cuts"), T("Sessiz ve boş anları atar", "Removes silent and dead moments") },
             new[] { T("Altyazı", "Subtitles"), T("Konuşmayı yazıya döker", "Turns speech into text") },
             new[] { T("Sansür", "Censoring"), T("Küfürleri ördek sesiyle kapatır", "Covers swearing with a duck sound") },
             new[] { "Shorts", T("En iyi anlardan dikey video", "Vertical clips of the best moments") },
             new[] { T("Kapak", "Thumbnails"), T("Videonun karesinden 10 seçenek", "10 options from your video's frames") },
             new[] { T("Başlık ve açıklama", "Title and description"), T("Kanalının düzenine uygun", "In your channel's own style") },
-            new[] { "Chat Coliez", T("Yaz ya da söyle, işi yapsın", "Type or speak, it does the job") },
             new[] { T("Kanal ekranı", "Channel screen"), T("Abone ve izlenmelerin tek yerde", "Your subscribers and views in one place") },
             new[] { T("Fragman", "Teaser"), T("Başa en iyi anlardan kısa giriş", "A short opening from the best moments") },
             new[] { T("Abone paneli", "Subscribe panel"), T("Abone, beğeni, yorum dediğin anda", "The moment you ask for it") },
         };
         static readonly string WhatInstalls = T(
-            "Premiere eklentisi, altyazı motoru ve altyazıyı denetleyen, en iyi anları seçen, kapağı, başlığı ve açıklamayı hazırlayan yerel yapay zekâ. " +
+            "Premiere eklentisi, altyazı motoru ve altyazıyı denetleyen, en iyi anları seçen, kapağı, başlığı ve açıklamayı hazırlayan ve Chat Coliez'i konuşturan yerel yapay zekâ. " +
             "Videoların hiçbir yere gönderilmeden işlenebilsin diye hepsi bilgisayarına kurulur. Tamamen ücretsiz; hesap ya da abonelik yok.",
-            "The Premiere extension, the subtitle engine and a local AI that proofreads subtitles, picks the best moments and creates your thumbnail, title and description. " +
+            "The Premiere extension, the subtitle engine and a local AI that proofreads subtitles, picks the best moments and creates your thumbnail, title and description, and talks to you as Chat Coliez. " +
             "Everything is installed on your computer, so your videos never leave it. Completely free; no account, no subscription.");
 
         // pencere: 880 x 600 (8 px izgara); ust bant 72, alt bant 72, icerik kenar boslugu 32

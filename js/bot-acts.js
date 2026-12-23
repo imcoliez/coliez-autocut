@@ -71,10 +71,17 @@
     if (t) return { id: /^isaret/.test(t[2]) ? 'isaret_koy' : 'zamana_git', deger: t[1] };
     return /^(?:projeyi|project[iy]i?|projemi) kaydet$|^save (?:the )?project$/.test(s) ? { id: 'proje_kaydet', deger: '' } : null;
   }
+  // "oyunun adı yanlış", "oynadığım oyun çok sıkıcı", "the game is too dark" ad degil cumledir: ad diye kaydedilmez
+  const NOT_NAME = /^(?:cok|yok|bos|eksik|yanlis|hatali|bilin|gorun|cikm|yaz[ıi]l|degis|neden|niye|hala|too|not|wrong|missing|empty)|(?:iyor|uyor|degil|yanlis|hatali|yok|yazilmis|olmus|wrong|missing)$/;
+  function isName(lead, value) {
+    if (/[:=]\s*$/.test(lead)) return true;
+    const proper = /^[\p{Lu}\d]/u.test(value), says = /ad[ıi]|ismi|name/i.test(lead);
+    return (proper || says) && !(proper ? /(?:iyor|uyor|degil|yanlis|hatali)$/ : NOT_NAME).test(fold(value));
+  }
   // "oyunun adı Moon Sweepers" / "oynadığım oyun: Minecraft"
   function gameName(text) {
     const m = /^(?:bu\s+)?(?:videodaki\s+|videonun\s+)?(?:oyun(?:un)?\s+(?:ad[ıi]|ismi)|oynad[ıi][ğg][ıi]m[ıi]?z?\s+oyun(?:un\s+ad[ıi])?|(?:the\s+)?game(?:'s)?\s+(?:name\s+)?is|oyun(?=\s*:))[\s:=]+(.{2,60}?)[.!]*$/i.exec(text.trim());
-    return m && !ASK.test(fold(m[1])) ? { id: 'oyun_adi', deger: m[1].replace(/^(?:bu|şu)\s*:\s*/i, '').trim() } : null;
+    return m && !ASK.test(fold(m[1])) && isName(m[0].slice(0, m[0].lastIndexOf(m[1])), m[1]) ? { id: 'oyun_adi', deger: m[1].replace(/^(?:bu|şu)\s*:\s*/i, '').trim() } : null;
   }
   // Kapagin resmi / yazisiyla ilgili istek: sozler oldugu gibi istek kutusuna gider ("kapaga patlama ekle gece olsun")
   const WISH = /^(?:\S+ ){0,2}kapa(?:k|g)(?:a|ta|taki|in|i|gin)?\b.*\b(?:ekle|olsun|koy|yap|degistir|cevir|kaldir|sil)$/, SETTING = /\b(?:boyut\S*|buyu\S*|kucu\S*|logo\S*|numara\S*|font\S*|yazi tip\S*|satir\S*|stil\S*|tarz\S*|shorts\S*|kapaklar\S*|kaydet|sec)\b/;
@@ -242,6 +249,7 @@
     const c = coreOf(j.id);
     if (c && NOW.indexOf(j.id) < 0 || j.it && j.it.kind === 'button') await idle(gone);
     if (gone()) return { ok: false, text: T('İptal edildi.') };
+    if (!A.isBusy()) A.resetCancel();   // onceki isin Durdur'u bu isi 'iptal edildi' gostermesin
     const from = ($('log').innerText || '').length;
     try {
       if (c) await DOERS[j.id](j.deger);

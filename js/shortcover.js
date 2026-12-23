@@ -246,7 +246,7 @@
   function startDrag(ev, k) {
     ev.preventDefault();
     select(k);
-    P.learn(video(covers[k]), covers[k]);
+    P.learn(video(covers[k]), covers[k], covers[k].game || gameName);
     const d = covers[k], r = d.cv.getBoundingClientRect(), sc = CW / r.width;
     const px = (ev.clientX - r.left) * sc, py = (ev.clientY - r.top) * sc, b = d.lBox;
     const onLogo = !!b && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
@@ -273,8 +273,8 @@
   // n: hazirlanacak kapak sayisi (ogrenilen tarzlar buna gore dagitilir)
   let plan = [];
   const video = (d) => 'shorts|' + path.dirname(d.out);
-  function reset(n) {
-    covers = []; selected = 0; plan = CS.plan(n || 1, P.picks());
+  function reset(n, game) {
+    covers = []; selected = 0; plan = CS.plan(n || 1, P.picks(), game || '');
     $('vr_covers').textContent = '';
     $('vr_cedit').style.display = 'none';
   }

@@ -45,3 +45,7 @@ test('öneri yalnızca kaydın ardından oynanmış görünen oyundur', () => {
   assert.strictEqual(G.maybe(g, [at(20, 0), at(21, 0)]), 'Yeni');
   assert.strictEqual(G.maybe(g.slice(0, 1), [at(20, 0), at(21, 0)]), '');
 });
+test('Steam yardımcı programları oyun sayılmaz', () => {
+  for (const n of ['OBS Studio', 'Lossless Scaling', 'Soundpad', 'VTube Studio']) assert.ok(G.isTool(n), n);
+  for (const n of ['Moon Sweepers', 'Mount & Blade: Warband', 'PEAK']) assert.ok(!G.isTool(n), n);
+});

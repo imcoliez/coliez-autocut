@@ -5,6 +5,8 @@
   'use strict';
   const DAY = 24 * 3600e3, MAX_REC = 14 * 3600e3, SHARE_MIN = 0.5, RIVAL = 0.5, TAIL = 24e6;
   const HELPERS = new Set(['480', '228980', '250820', '431960']);   // Spacewar, ortak dosyalar, SteamVR, Wallpaper Engine: oyun degil
+  // Steam'den acilip kayit boyunca acik kalan yardimci programlar: adi videoya oyun diye yazilmaz
+  const isTool = (name) => /^(?:obs studio|streamlabs.*|lossless scaling|soundpad|vtube studio|crosshair x|borderless gaming|wallpaper engine|voicemod|steamvr|3dmark.*|fps monitor.*|aseprite|blender)$/i.test(String(name).trim());
   const NAME_AT = /(20\d\d)[-._ ](\d\d)[-._ ](\d\d)[ _T.-]{1,5}(\d\d)[-._:](\d\d)[-._:](\d\d)/;
   const local = (m) => new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
 
@@ -44,7 +46,7 @@
   // Emin olunamayinca gosterilecek ONERI (kendiliginden yazilmaz): kayittan sonraki bir gun icinde en erken 'son oynanan'
   const maybe = (games, span) => (games.filter((g) => !HELPERS.has(g.id) && g.played >= span[0] - 600e3 && g.played <= span[1] + DAY).sort((a, b) => a.played - b.played)[0] || { name: '' }).name;
 
-  const api = { recordedAt, sessions, during, maybe, field };
+  const api = { isTool, recordedAt, sessions, during, maybe, field };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root.document) return;
 
@@ -96,10 +98,12 @@
     try {
       const dir = steamDir(), span = recordedAt(path.basename(media), fs.statSync(media), dur);
       if (dir && span) {
-        const games = installed(dir), log = ['gameprocess_log.previous.txt', 'gameprocess_log.txt'].map((f) => tail(path.join(dir, 'logs', f))).join('\n');
-        const id = during(sessions(log, Date.now()), span), g = games.find((x) => x.id === id);
+        const all = installed(dir), tools = new Set(all.filter((g) => isTool(g.name)).map((g) => g.id)), games = all.filter((g) => !tools.has(g.id)), log = ['gameprocess_log.previous.txt', 'gameprocess_log.txt'].map((f) => tail(path.join(dir, 'logs', f))).join('\n');
+        const id = during(sessions(log, Date.now()).filter((x) => !tools.has(x.id)), span), g = games.find((x) => x.id === id);
         // Steam oyunun acik oldugunu soyluyor ama adi bilinmiyorsa (kaldirilmis oyun) baska ad onerilmez
-        got = { sure: g ? g.name : '', maybe: g || id ? '' : maybe(games, span) };
+        // adinda tarih olmayan dosya kayit degil disa aktarilmis video olabilir: o sirada acik olan oyun yalnizca onerilir
+        const sure = !!g && NAME_AT.test(path.basename(media));
+        got = { sure: sure ? g.name : '', maybe: g ? (sure ? '' : g.name) : id ? '' : maybe(games, span) };
       }
     } catch (e) { /* okunamadi: panel sorar */ }
     cache.set(media, got);

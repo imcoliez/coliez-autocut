@@ -107,3 +107,10 @@ test('coverstyle: the plain video frame never becomes a learnt style, every sugg
   assert.ok(C.plan(10, [raw, { video: 'b', look, fx: 'altin' }, raw]).every((p) => p.look === look));
   assert.equal(C.summary([raw]), null);
 });
+
+test('a style picked in one game never spreads to another game', () => {
+  const p = C.record([], 'v1', { look: 'destan', fx: 'kan', game: 'Mount & Blade: Warband' });
+  assert.equal(count(C.plan(10, p, 'mount & blade: warband '), 'destan|kan'), 10);
+  for (const game of ['Moon Sweepers', '']) assert.equal(new Set(styles(C.plan(10, p, game))).size, 10, game);
+  assert.equal(C.summary(p, 'Moon Sweepers'), null);
+});

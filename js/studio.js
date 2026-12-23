@@ -65,9 +65,12 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     // Sohbet siradaki islerin bitmesini beklemez: model aciksa ayni modele sorar; kapak ciziliyorsa cizim birakilir, cevap yazilir, kalan kapaklar sonra surer
     if (isTalk && painting) { try { fs.writeFileSync(painting, ''); } catch (e) { /* cizim o anda bitti */ } }
     const q = isTalk && host && host.isOpen() ? 'talk' : isLlm || isPaint ? 'llm' : name === 'dictate.py' ? 'mic' : 'net';
-    const p = queues[q].then(() => {
+    const p = queues[q].then(async () => {
       if (at !== stops) throw cancelled();
       if (isPaint) {
+        // acik modelle yazilan sohbet cevabi bitmeden model kapatilmaz: cevap kesilir, ikinci bir model karta sigmazdi
+        for (let t = null; t !== queues.talk;) { t = queues.talk; await t; }
+        if (at !== stops) throw cancelled();
         if (host && host.isOpen()) { host.close(); args = args.concat('--freed'); }
         const arg = (k) => String(args[args.indexOf(k) + 1]);
         painting = path.join(arg('--root'), arg('--work'), 'ara');
@@ -84,7 +87,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     spawn: () => spawn(P.mainPy(), ['-I', '-X', 'utf8', P.script('llm.py'), '--serve', P.llama(), P.llm()], { windowsHide: true, env: pyEnv() })
   }) : null;
   const hasModel = () => !!(P.mainPy() && P.llama() && P.llm());
-  function warm() { if (!closing && host && hasModel() && !host.isOpen()) { host.ready(); host.touch(); } }
+  function warm() { if (!closing && !painting && host && hasModel() && !host.isOpen()) { host.ready(); host.touch(); } }
   // "Hepsini yap" surerken model adimlar arasinda kapanip yeniden yuklenmesin (her yukleme ~8 sn)
   let held = false;
   function hold(on) {
