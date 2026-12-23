@@ -538,16 +538,16 @@ namespace ColiezStudioSetup
             page.Controls.Add(At(L(T("Kuruluma hoş geldin", "Welcome to the setup"), Theme.Display(18), Theme.Fg), M - 2, 28, LW, 40));
             page.Controls.Add(At(L(Intro, Theme.Text(10), Theme.FgSoft), M, 76, LW, 64));
 
-            page.Controls.Add(At(Caption(T("NELER YAPAR", "WHAT IT DOES")), M, 152, LW, 16));
+            page.Controls.Add(At(Caption(T("NELER YAPAR", "WHAT IT DOES")), M, 144, LW, 16));
             for (int i = 0; i < Features.Length; i++)
             {
-                int x = M + (i % 2) * (232 + 16), y = 174 + (i / 2) * 35;
+                int x = M + (i % 2) * (232 + 16), y = 164 + (i / 2) * 35;
                 page.Controls.Add(new Label { BackColor = Theme.AccentDim, Location = new Point(S(x), S(y + 3)), Size = new Size(Math.Max(2, S(2)), S(30)) });
                 page.Controls.Add(At(L(Features[i][0], Theme.Semi(9.5f), Theme.Fg), x + 12, y, 220, 18));
                 page.Controls.Add(At(L(Features[i][1], Theme.Text(8.5f), Theme.Muted), x + 12, y + 18, 220, 18));
             }
 
-            page.Controls.Add(At(Caption(T("NE KURULACAK", "WHAT GETS INSTALLED")), M, 352, LW, 16));
+            page.Controls.Add(At(Caption(T("NE KURULACAK", "WHAT GETS INSTALLED")), M, 353, LW, 16));
             page.Controls.Add(At(L(WhatInstalls, Theme.Text(9.5f), Theme.FgSoft), M, 376, LW, 72));
 
             ColumnRule();
