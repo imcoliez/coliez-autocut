@@ -37,19 +37,23 @@
     return rows.flatMap((r) => Array(r.n).fill(r.key));
   }
   // n kapagin tarzi. Secim yoksa hepsi farkli; secim varsa HEPSI secilen tarz(lar)da
-  function plan(n, picks) {
+  // Yapay zekasiz kare hicbir zaman tarz sayilmaz: onerilerin hepsi cizilir
+  const drawn = (picks) => picks.filter((p) => p.look !== RAW);
+  function plan(n, all) {
+    const picks = drawn(all);
     if (!picks.length) return Array.from({ length: n }, (_, i) => ({ look: FIRST[i % FIRST.length][0], fx: FIRST[i % FIRST.length][1], spot: -1 }));
     const styles = deal(shares(picks, (p) => p.look + '|' + p.fx), n);
     const last = picks.slice(-3), spot = last.length && last.every((p) => p.spot === last[0].spot && p.spot !== undefined) ? last[0].spot : -1; // yer: son secimlerin hepsi ayniysa
     return styles.map((k) => ({ look: k.split('|')[0], fx: k.split('|')[1], spot }));
   }
   // Panelde gosterilen ozet: en cok secilen tarz
-  function summary(picks) {
+  function summary(all) {
+    const picks = drawn(all);
     const top = shares(picks, (p) => p.look + '|' + p.fx)[0];
     return top ? { look: top.key.split('|')[0], fx: top.key.split('|')[1], n: picks.length } : null;
   }
   // Kac ayri andan kare alinacak: cok secenekte ayni an ikinci bir tarzla da cizilir (hem hizli hem en iyi anlar kalir)
-  const momentCount = (n) => (n > 5 ? Math.ceil(n * 0.6) : n);
+  const momentCount = (n) => (n > 5 ? Math.max(5, Math.ceil(n * 0.6)) : n);
   // Kaynak kare ne kadar yakindan kirpilsin
   const ZOOM = { yakin: 1.8, kahraman: 1.45, temiz: 1.3, kare: 1.2 };
   const zoomOf = (look) => ZOOM[look] || 1.35;

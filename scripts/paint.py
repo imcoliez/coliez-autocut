@@ -27,7 +27,7 @@ MASK_STEPS = 4        # 2 adimda karakterin kafasi / kolu eksik cikiyor (denendi
 MIN_GB, MAX_GB, DEF_GB = 1.5, 10.0, 3.0
 FIRST_WAIT, NEXT_WAIT = 300, 180   # sn: ilk resim (modeller yuklenir) / sonraki resimler; asilirsa takildi say
 GAME_MAX = 60
-SAFE = re.compile(r'^[\w.-]+$', re.ASCII)
+SAFE = re.compile(r'(?!\.+$)[\w.-]+', re.ASCII)   # fullmatch ile: '.', '..' ve satir sonu gecmez
 
 # Durus, yon ve kamera korunur: gormedigi yeri uydurunca kafa ters, kol bacak bozuk cikiyordu. Yakin plan, kareyi panelde kirparak yapilir.
 # Zemin / hava da korunur (yoksa kari topraga ceviriyor); ama 'kar' gibi bir ad yazilmaz: yazilan sey her resme ekleniyor. Oyunun cizimine uy denmez: plastik oyuncak gibi oluyor.
@@ -211,11 +211,11 @@ def paint(root, work, job, gb, total, before):
 
 def check(job):
     """Girdi panelden gelir ama yine de denetlenir: adlar klasorden cikamaz, olcu 16'nin kati."""
-    items = job.get('items') or []
-    if not items:
+    items = job.get('items') if isinstance(job, dict) else None
+    if not isinstance(items, list) or not items or not all(isinstance(it, dict) for it in items):
         raise ValueError('çizilecek kapak yok')
     for it in items:
-        if not all(SAFE.match(it.get(k) or '') for k in ('ref', 'out')) or not SAFE.match(it.get('mask') or 'yok'):
+        if not all(SAFE.fullmatch(str(it.get(k) or '')) for k in ('ref', 'out')) or not SAFE.fullmatch(str(it.get('mask') or 'yok')):
             raise ValueError('geçersiz dosya adı')
         it['seed'] = int(it.get('seed') or 1)
     for k in ('w', 'h'):
@@ -236,6 +236,10 @@ def run(root, work, job, llama):
         if done == total or gb <= MIN_GB:
             break
         gb = round(max(MIN_GB, gb * 0.6), 1)
+    # resim saglam ama karakterin kalibi cizilemedi (bellek): kapak yine kullanilir, yalnizca yazi onde kalir
+    while done < total and finished(os.path.join(root, work, job['items'][done]['out'])):
+        done += 1
+        progress(asama='kapak_resmi', sira=done, toplam=total, dosya=job['items'][done - 1]['out'], maske='')
     if not done:
         sys.stderr.write('\n'.join(tail[-8:]) + '\n')
         raise RuntimeError('Kapak resmi çizilemedi.')
@@ -250,7 +254,7 @@ def main(argv=None):
     ap.add_argument('--llama', default='')
     a = ap.parse_args(argv)
     try:
-        if not all(SAFE.match(p) and p != '..' for p in a.work.split('/')):
+        if not all(SAFE.fullmatch(p) for p in a.work.split('/')):
             raise ValueError('geçersiz klasör')
         with open(a.input, encoding='utf-8') as f:
             job = check(json.load(f))

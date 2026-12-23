@@ -86,7 +86,7 @@ test('shares add up to one, biggest first', () => {
 });
 
 test('momentCount never asks for more moments than covers', () => {
-  assert.deepEqual([1, 3, 5, 10].map(C.momentCount), [1, 3, 5, 6]);
+  assert.deepEqual([1, 3, 5, 6, 10].map(C.momentCount), [1, 3, 5, 5, 6]);
   for (let n = 1; n <= 40; n++) { const m = C.momentCount(n); assert.ok(Number.isInteger(m) && m >= 1 && m <= n); }
 });
 
@@ -99,4 +99,11 @@ test('every text style has a material and every look has a name and a crop', () 
   for (const [id] of C.FXS) assert.ok(MATERIALS[id], id);
   for (const [id] of C.LOOKS) { assert.notEqual(C.nameOf(C.LOOKS, id), id); assert.ok(C.zoomOf(id) >= 1); }
   assert.equal(C.nameOf(C.LOOKS, 'yok'), 'yok');
+});
+
+test('coverstyle: the plain video frame never becomes a learnt style, every suggestion is drawn', () => {
+  const raw = { video: 'a', look: C.RAW, fx: 'altin' }, look = C.LOOKS[0][0];
+  assert.ok(C.plan(10, [raw, raw, raw]).every((p) => p.look !== C.RAW));
+  assert.ok(C.plan(10, [raw, { video: 'b', look, fx: 'altin' }, raw]).every((p) => p.look === look));
+  assert.equal(C.summary([raw]), null);
 });

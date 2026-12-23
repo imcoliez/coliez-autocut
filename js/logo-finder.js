@@ -99,7 +99,8 @@
   const gameKey = (g) => norm(g);
   function resolveName(g) {
     const raw = String(g).trim(), low = trLow(raw).replace(/\s+/g, ' '), n = norm(g);
-    return ALIAS[low] || ALIAS[n] || TYPED[low] || TYPED[n] || raw;
+    const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : '');   // "constructor" gibi bir oyun adi da duz ad kalsin
+    return own(ALIAS, low) || own(ALIAS, n) || own(TYPED, low) || own(TYPED, n) || raw;
   }
 
   // Bu adlar istenen oyun degil (muzik, demo, sunucu ...)

@@ -85,7 +85,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   function tightNote() {
     if (noted) return;
     noted = true; // panel acikken bir kez
-    A.log('ℹ ' + T('Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Tarayıcı, oyun ya da BlueStacks gibi programları kapatırsan hızlanır.'));
+    A.log('ℹ ' + T('Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Oyun ya da tarayıcı gibi açık programları kapatırsan hızlanır.'));
   }
   async function withModel(py, args, statId, barId, at) {
     if (!host || !hasModel()) return start(py, args, statId, barId, true);
@@ -121,7 +121,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
           if (onEvent) onEvent(ev);
           const t = C.describe(ev);
           if (t && statId) { $(statId).className = 'jobstat' + (t.error ? ' err' : ''); $(statId).textContent = T(t.text); }
-          if (t && barId && t.pct != null) $(barId).style.width = Math.max(0, Math.min(100, t.pct)) + '%';
+          if (t && t.pct != null) { const pc = Math.max(0, Math.min(100, t.pct)); if (barId) $(barId).style.width = pc + '%'; else A.setProgress(pc / 100); }
         });
       }; };
       me.stdout.on('data', reader());

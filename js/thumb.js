@@ -274,7 +274,7 @@
     segoe: '"Segoe UI Black", "Arial Black", sans-serif'
   };
   const SET_IDS = ['th_n', 'th_ai', 'th_font', 'th_tsize', 'th_own', 'th_owncol', 'th_fog', 'th_tilt', 'th_upper', 'th_bright', 'th_contrast', 'th_sat', 'th_zoom', 'th_vigs', 'th_tint',
-    'th_ep', 'th_epno', 'th_eppre', 'th_eppos', 'th_epsize', 'th_epcol',
+    'th_ep', 'th_epno', 'th_eppre', 'th_eppos', 'th_epsize',
     'th_mark', 'th_mcol', 'th_msize', 'th_logosize', 'th_logoalpha', 'th_frame', 'th_fcol', 'th_fw', 'th_fmt'];
   const num = (id, def) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : def; };
   let ST = null;
@@ -289,7 +289,7 @@
       upper: $('th_upper').checked,
       mark: $('th_mark').value, mcol: $('th_mcol').value || '#FF2A2A', msize: num('th_msize', 100) / 100,
       logoAlpha: num('th_logoalpha', 100) / 100,
-      ep: $('th_ep').checked, epPos: $('th_eppos').value, epSize: num('th_epsize', 100) / 100, epPre: $('th_eppre').value, epCol: /^#[0-9a-f]{6}$/i.test($('th_epcol').value) ? $('th_epcol').value : BORDER_COLOR,
+      ep: $('th_ep').checked, epPos: $('th_eppos').value, epSize: num('th_epsize', 100) / 100, epPre: $('th_eppre').value,
       frame: $('th_frame').checked, fcol: $('th_fcol').value || BORDER_COLOR, fw: num('th_fw', BORDER)
     };
     return ST;
@@ -391,7 +391,7 @@
     if (ST.frame) drawFrame(g);
   }
   // Bolum numarasi rozeti (#3): kose secilir ya da en bos koseye gider; logoyla cakisirsa altina / ustune kayar
-  const EP_SIZE = 84;
+  const EP_SIZE = 118;
   let autoEp = { name: '', n: 0 }, curVideo = { name: '', media: '' };
   const epFromName = (s) => { const m = /(?<!\p{L})(?:b[öo]l[üu]m|episode|ep|part|#)[\s._-]*(\d{1,4})(?!\d)/iu.exec(String(s || '')); return m ? +m[1] : 0; };
   function episodeNo() {
@@ -402,23 +402,14 @@
     d.eBox = null;
     const no = ST.ep ? episodeNo() : 0;
     if (!no) return;
-    const t = ST.epPre + no, fs2 = Math.round(EP_SIZE * ST.epSize), px = fs2 * 0.26, h = Math.round(fs2 * 1.16), off = d.eOff || { x: 0, y: 0 };
-    g.save();
-    g.font = `${fs2}px ${ST.font}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    const w = Math.round(g.measureText(t).width + 2 * px);
+    const o = { img: d.pic || d.frame, W: TW, H: TH, text: ST.epPre + no, size: Math.round(EP_SIZE * ST.epSize), font: ST.font, style: d.fx, color: ST.own, seed: d.seed }, off = d.eOff || { x: 0, y: 0 };
+    const { w, h } = SC.tagSize(g, o);
     const c0 = ST.epPos === 'auto' ? SC.bestCorner(w, h, TW, TH, [res.box, res.lBox], res.subject) : Object.assign(SC.cornerAt(ST.epPos, w, h, TW, TH), { pos: ST.epPos }), pos = c0.pos, x = c0.x;
     let y = c0.y;
     const b = d.lBox;
     if (b && x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y) y = pos[1] === 't' ? b.y + b.h + 14 : b.y - h - 14;
-    const X0 = x + off.x, Y0 = y + off.y;
-    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 14; g.shadowOffsetY = 4;
-    g.fillStyle = '#000'; g.fillRect(X0 - 5, Y0 - 5, w + 10, h + 10);
-    g.shadowColor = 'transparent';
-    g.fillStyle = ST.epCol; g.fillRect(X0, Y0, w, h);
-    const c = parseInt(ST.epCol.slice(1), 16), lum = 0.299 * (c >> 16) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255);
-    g.fillStyle = lum > 140 ? '#000' : '#FFF'; g.fillText(t, X0 + px, Y0 + h * 0.86);
-    g.restore();
-    d.eBox = { x: X0 - 5, y: Y0 - 5, w: w + 10, h: h + 10 };
+    SC.tag(g, o, x + off.x, y + off.y);
+    d.eBox = { x: x + off.x - 8, y: y + off.y - 8, w: w + 16, h: h + 16 };
   }
   // Baslik ve aciklama adimi kanaldan siradaki numarayi bulunca kapaklar da yenilenir
   function setEpisode(name, n) {
@@ -692,12 +683,17 @@
     const list = thumbs.filter((d) => d.look !== CS.RAW);
     if (!$('th_ai').checked || !list.length) return 0;
     if (!P.ready()) { log('ℹ ' + T('Kapak yapay zekâsı kurulu değil: kapaklar videodaki karelerle yapıldı.')); return 0; }
-    return P.paint(list.map((d) => ({ img: d.frame, look: d.look, seed: d.seed })), { game, statId: 'th_stat', onDone: (i, pic, mask) => {
+    const waiting = (d, on) => { const c = d.cv && d.cv.parentElement; if (c) { c.classList.toggle('wait', on); c.dataset.wait = T('Yapay zekâ çiziyor'); } };
+    list.forEach((d) => waiting(d, true));
+    try {
+      return await P.paint(list.map((d) => ({ img: d.frame, look: d.look, seed: d.seed })), { game, statId: 'th_stat', onDone: (i, pic, mask) => {
       const d = list[i];
+      waiting(d, false);
       Object.assign(d, { pic, mask, subject: undefined });
       render(d.cv, d); saveThumb(d, thumbs.indexOf(d));
       if (thumbs[selected] === d) ed.sync();
-    } });
+      } });
+    } finally { list.forEach((d) => waiting(d, false)); }
   }
 
   const applyEdit = () => {

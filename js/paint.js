@@ -9,6 +9,7 @@
   const STUDIO = () => window.ACSTUDIO;   // bu dosyadan sonra yuklenir
   const FILES = ['bin/sd-cli.exe', 'models/flux2-klein-4b-Q4_K_M.gguf', 'models/qwen3-4b-Q4_K_M.gguf', 'models/flux2-vae.safetensors'];
   const WIDE = [1024, 576], TALL = [720, 1280], REF_LONG = 1024, FLAT = 7;
+  const TALL_SPOT = [1, 2, 2, 1, 1, 3, 3];   // istekteki yer (ust, sol, sag, sol ust, sag ust, sol alt, sag alt) -> Shorts yerleri
   const root = () => STUDIO().P.paint();
   const ready = () => !!STUDIO() && FILES.every((f) => fs.existsSync(path.join(root(), f)));
   const seedOf = () => 1 + Math.floor(Math.random() * 1e6);
@@ -50,8 +51,18 @@
   const wipe = (dir) => { try { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); fs.rmdirSync(dir); } catch (e) { /* sonraki temizlikte */ } };
 
   // items: [{img, look, wish, seed, zoom}]; o: {game, tall, statId, barId, onDone(i, resim, karakterResmi)}. Donus: cizilen adet
+  // Cizilemeyen kapak bir kez daha, baska bir tohumla denenir (yapay zeka hic calismadiysa denenmez)
   async function paint(items, o) {
     if (!items.length || !ready()) return 0;
+    const done = new Set(), pass = (idx, fresh) => paintOnce(idx.map((i) => (fresh ? Object.assign({}, items[i], { seed: seedOf() }) : items[i])),
+      Object.assign({}, o, { onDone: (k, pic, mask) => { done.add(idx[k]); o.onDone(idx[k], pic, mask); } }));
+    await pass(items.map((x, i) => i), false);
+    const left = items.map((x, i) => i).filter((i) => !done.has(i));
+    if (left.length && done.size) await pass(left, true);
+    if (done.size && done.size < items.length) log('ℹ ' + T('Bazı kapaklar çizilemedi, onlarda videodaki kare kullanıldı.'));
+    return done.size;
+  }
+  async function paintOnce(items, o) {
     const size = o.tall ? TALL : WIDE, base = root(), work = path.join(base, 'work'), id = 'k' + Date.now().toString(36), dir = path.join(work, id);
     fs.mkdirSync(dir, { recursive: true });
     for (const d of fs.readdirSync(work)) if (d !== id) wipe(path.join(work, d)); // yarida kesilen isten kalanlar (ayni anda tek is calisir)
@@ -82,7 +93,6 @@
           if (ev.sira > 0) waits.push(show(ev.sira - 1));
         });
       await Promise.all(waits);
-      if (got.length < items.length) log('ℹ ' + T('Bazı kapaklar çizilemedi, onlarda videodaki kare kullanıldı.'));
     } catch (e) {
       if (A.isCancelled && A.isCancelled()) throw e;
       log('⚠ ' + T('Kapak yapay zekâsı çalışmadı, videodaki kareler kullanılıyor: ') + e.message);
@@ -108,12 +118,12 @@
   const picks = () => CS.parse(localStorage.getItem(PICKS));
   const editors = [];
   function learn(video, d) {
-    localStorage.setItem(PICKS, JSON.stringify(CS.record(picks(), video, { look: d.pic ? d.look : CS.RAW, fx: d.fx, spot: d.wide ? d.spot : undefined })));
+    localStorage.setItem(PICKS, JSON.stringify(CS.record(picks(), video, { look: d.look, fx: d.fx, spot: d.wide ? d.spot : undefined })));
     paintSummary();
   }
   function paintSummary() {
     const e = document.getElementById('th_taste'), s = CS.summary(picks());
-    if (e) e.textContent = s ? `${T('Öğrendiği tarzın')}: ${s.look === CS.RAW ? T('Videodaki kare') : T(CS.nameOf(CS.LOOKS, s.look))} + ${T(CS.nameOf(CS.FXS, s.fx))} (${s.n} ${T('seçim')})` : T('Henüz tarzını öğrenmedi: beğendiğin kapağa tıkla.');
+    if (e) e.textContent = s ? `${T('Öğrendiği tarzın')}: ${T(CS.nameOf(CS.LOOKS, s.look))} + ${T(CS.nameOf(CS.FXS, s.fx))} (${s.n} ${T('seçim')})` : T('Henüz tarzını öğrenmedi: beğendiğin kapağa tıkla.');
   }
   const fill = (sel, list) => { sel.textContent = ''; for (const [v, t] of list) { const o = document.createElement('option'); o.value = v; o.textContent = T(t); sel.appendChild(o); } };
   function editor(p, h) {
@@ -164,9 +174,9 @@
       busy = true; sync(); stat(T('İsteğin okunuyor'));
       let r;
       try { r = await understand(w, d.text.filter(Boolean).join(' ')); } catch (e) { stat(e.message, 'err'); return; } finally { busy = false; sync(); }
-      if (r.yazi) { d.text = r.yazi.slice(0, 2); h.texts(d); }
+      if (r.yazi) { d.text = r.yazi.slice(0, 2); if (h.cur() === d) h.texts(d); }
       if (r.fx && CS.okFx(r.fx)) d.fx = r.fx;
-      if (r.yer >= 0) { d.spot = r.yer; d.tOff = { x: 0, y: 0 }; }
+      if (r.yer >= 0) { d.spot = h.tall ? TALL_SPOT[r.yer] : r.yer; d.tOff = { x: 0, y: 0 }; }
       h.redraw(d); h.save(d); sync();
       if (r.resim) await one(d, { wish: r.resim }); else stat(r.yazi || r.fx || r.yer >= 0 ? '✔ ' + T('Kapak yenilendi') : T('Ne istediğini anlayamadım, başka türlü yazar mısın?'), r.yazi || r.fx || r.yer >= 0 ? 'ok' : 'err');
     };

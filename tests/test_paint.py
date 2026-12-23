@@ -199,6 +199,17 @@ class RunTest(unittest.TestCase):
     def test_gives_back_what_was_painted(self):
         self.assertEqual(self.go(4, [1, 0, 0])[0], 1)
 
+    def test_a_picture_without_its_mask_is_still_used(self):
+        FakeProc.write_mask = False
+        n, ev = self.go(2, [2, 2, 2])
+        self.assertEqual(n, 2)
+        self.assertEqual([(e['dosya'], e['maske']) for e in ev[1:]], [('o0.png', ''), ('o1.png', '')])
+
+    def test_wrong_types_are_reported(self):
+        for bad in ([1], {'items': [1]}, {'items': 5}, {'items': [item(ref=5, out='..')]}, {'items': [item(out='a.png\n')]}):
+            with self.assertRaises(ValueError):
+                paint.check(bad)
+
     def test_nothing_painted_is_an_error(self):
         with self.assertRaises(RuntimeError):
             self.go(2, [0, 0, 0])

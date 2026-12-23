@@ -222,8 +222,8 @@
   }
 
   // Kaliptan (saydam tuval) hacimli cisim: kopyalar ufuk noktasina dogru kuculerek arkaya dizilir
-  function solidOf(name, face, W, H, S, vp, side) {
-    const g = layer(name, W, H), steps = Math.max(6, Math.ceil(S * DEPTH / STEP)), t = layer(name + 'yan', W, H), far = 0.085;
+  function solidOf(name, face, W, H, S, vp, side, far) {
+    const g = layer(name, W, H), steps = Math.max(6, Math.ceil(S * DEPTH / STEP)), t = layer(name + 'yan', W, H);
     const tint = (hex) => { t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, W, H); t.drawImage(face, 0, 0); t.globalCompositeOperation = 'source-in'; t.fillStyle = hex; t.fillRect(0, 0, W, H); };
     const mix = (u) => { const [a, b, c] = side.map(hexRgb), k = u < 0.7 ? u / 0.7 : (u - 0.7) / 0.3, p = u < 0.7 ? a : b, q = u < 0.7 ? b : c; return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
     const BANDS = 24;
@@ -265,6 +265,41 @@
     F.restore();
   }
 
+  // Kopyalar ufuk noktasina uzakligi kadar kayar: kosedeki kucuk cisimde (logo, numara) ayni oran upuzun kara bir iz birakiyordu
+  const FAR = 0.085;
+  const farFor = (box, vp, depth) => Math.min(FAR, depth / Math.max(1, Math.hypot(box.x + box.w / 2 - vp.x, box.y + box.h / 2 - vp.y)));
+  // Hacimli cismi golgesi ve ardindaki isikla sahneye koyar. o: {W, H, vp, glow}
+  function putSolid(g, o, name, face, side, box, size, far) {
+    const { W, H, vp, glow } = o, body = solidOf(name, face, W, H, size, vp, side, far);
+    // yazinin arkasinda sahnenin isigi, altinda yumusak golge
+    // aydinlik resimde yazi kaybolmasin: dar ve koyu kenar + genis yumusak golge
+    for (const [blur, a, dy] of [[0.035, 0.6, 0.05], [0.007, 0.9, 0]]) {
+      const q = layer('ari', Math.round(W / 4), Math.round(H / 4));
+      q.filter = `blur(${Math.max(0.8, size * blur).toFixed(1)}px)`; q.drawImage(body.canvas, 0, 0, W / 4, H / 4);
+      q.filter = 'none'; q.globalCompositeOperation = 'source-in'; q.fillStyle = '#000'; q.fillRect(0, 0, W, H);
+      g.save(); g.globalAlpha *= a; g.drawImage(q.canvas, 0, size * dy, W, H); g.restore();
+    }
+    const gl = g.createRadialGradient(box.x + box.w / 2, box.y + box.h / 2, 0, box.x + box.w / 2, box.y + box.h / 2, Math.max(box.w, box.h) * 0.62);
+    gl.addColorStop(0, rgba(hexRgb(glow), 0.3)); gl.addColorStop(1, rgba(hexRgb(glow), 0));
+    g.save(); g.globalCompositeOperation = 'screen'; g.fillStyle = gl; g.fillRect(0, 0, W, H); g.restore();
+    g.drawImage(body.canvas, 0, 0); g.drawImage(face, 0, 0);
+  }
+  const faceOf = (c, mat, top, bottom) => { const gr = c.createLinearGradient(0, top, 0, bottom); mat.face.forEach(([k, col]) => gr.addColorStop(k, col)); return gr; };
+
+  // Bolum numarasi: kapak yazisiyla ayni harf, ayni malzeme, ayni isik. o: {img, W, H, text, size, font, style, color, seed}
+  function tagSize(g, o) {
+    const m = measurer(g, o.font || FONT)(o.text, o.size);
+    return { w: Math.ceil(m.left + m.right), h: Math.ceil(m.asc + m.desc), m };
+  }
+  function tag(g, o, x, y) {
+    const { W, H, img } = o, s = tagSize(g, o), mat = materialOf(o.style, o.color), sun = lightOf(img), box = { x, y, w: s.w, h: s.h }, vp = { x: W / 2, y: H * 0.78 };
+    const write = (name, fill) => { const c = layer(name, W, H); c.font = `${o.size}px ${o.font || FONT}`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = fill(c); c.fillText(o.text, x + s.m.left, y + s.m.asc); return c; };
+    const sil = write('kalip', () => '#fff'), F = write('yuz', (c) => faceOf(c, mat, y, y + s.h));
+    brushed(F, String(o.seed || 1) + 'no', box, o.size);
+    light(F, sil.canvas, img, W, H, o.size, sun, mat.edge, 1);
+    putSolid(g, { W, H, vp, glow: mat.light }, 'numara', F.canvas, mat.side, box, o.size, farFor(box, vp, o.size * 0.16));
+  }
+
   function measurer(g, family) {
     return (t, size) => {
       g.font = `${size}px ${family}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
@@ -300,6 +335,7 @@
     } else c = bestCorner(w, h, W, H, [p], sub);
     return Object.assign(c, { x: c.x + off.x, y: c.y + off.y });
   }
+  const SHRINK = [1, 0.86, 0.74, 0.64], blocked = (h) => h.max > LETTER_HIDE_MAX || h.avg > HIDE_MAX;
   function hidden(p, sub, W, H) {
     const c = p.letters.map((r) => covered(sub.grid, sub.gw, sub.gh, { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H }));
     return { max: Math.max(...c), avg: c.reduce((a, b) => a + b, 0) / c.length };
@@ -313,32 +349,30 @@
     const spots = spotsOf(tall), lines = (o.lines || []).filter(Boolean);
     let at = Number.isInteger(o.spot) ? o.spot % spots.length : -1, p = null;
     if (lines.length) {
-      const tryAt = (i) => place(g, Object.assign({}, o, { lines }), spots[i], W, H);
+      // Yazi karakterin yuzunu / govdesini orterse once kuculerek ayni yere sigmayi dener (surukleme payi hesaba katilmaz: boyu oynamasin)
+      const tryAt = (i) => {
+        let first = null;
+        for (const k of SHRINK) {
+          const q = place(g, Object.assign({}, o, { lines, off: null, scale: (o.scale || 1) * k }), spots[i], W, H);
+          if (!q) continue;
+          q.k = k; q.h0 = hidden(q, sub, W, H);
+          if (!blocked(q.h0)) return q;
+          first = first || q;
+        }
+        return first;
+      };
       if (at < 0) {
         let low = Infinity;
-        spots.forEach((s, i) => { const q = tryAt(i), hq = hidden(q, sub, W, H), c = (hq.max > LETTER_HIDE_MAX || hq.avg > HIDE_MAX ? 1 : 0) + hq.max * 0.4 + hq.avg * 2 + i * 0.015 - 0.6 * (q.h * q.w) / (W * H); if (c < low) { low = c; at = i; p = q; } });
+        spots.forEach((s, i) => { const q = tryAt(i); if (!q) return; const hq = q.h0, c = (blocked(hq) ? 1 : 0) + hq.max * 0.4 + hq.avg * 2 + i * 0.015 - 0.6 * (q.h * q.w) / (W * H); if (c < low) { low = c; at = i; p = q; } });
       } else p = tryAt(at);
+      if (p && o.off) p = place(g, Object.assign({}, o, { lines, scale: (o.scale || 1) * p.k }), spots[at], W, H);
     }
-    const cover = p ? hidden(p, sub, W, H) : { max: 0, avg: 0 }, front = !sub.alpha || cover.max > LETTER_HIDE_MAX || cover.avg > HIDE_MAX;
+    const cover = p ? hidden(p, sub, W, H) : { max: 0, avg: 0 }, front = !sub.alpha || blocked(cover);
     const S = p ? p.block.size : H * 0.16, vp = { x: W / 2, y: H * (tall ? 0.62 : 0.78) }, F = layer('yuz', W, H);
     // karakterin bu anki (renk ayarli) hali: yazidan once kopyalanir
     let cut = null;
     if (sub.alpha) { const c = layer('kesik', W, H); c.drawImage(sub.alpha, 0, 0); c.globalCompositeOperation = 'source-in'; c.drawImage(g.canvas, 0, 0); cut = c.canvas; }
-    const drawSolid = (name, face, side, box, size) => {
-      const body = solidOf(name, face, W, H, size, vp, side);
-      // yazinin arkasinda sahnenin isigi, altinda yumusak golge
-      // aydinlik resimde yazi kaybolmasin: dar ve koyu kenar + genis yumusak golge
-      for (const [blur, a, dy] of [[0.035, 0.6, 0.05], [0.007, 0.9, 0]]) {
-        const q = layer('ari', Math.round(W / 4), Math.round(H / 4));
-        q.filter = `blur(${Math.max(0.8, size * blur).toFixed(1)}px)`; q.drawImage(body.canvas, 0, 0, W / 4, H / 4);
-        q.filter = 'none'; q.globalCompositeOperation = 'source-in'; q.fillStyle = '#000'; q.fillRect(0, 0, W, H);
-        g.save(); g.globalAlpha *= a; g.drawImage(q.canvas, 0, size * dy, W, H); g.restore();
-      }
-      const gl = g.createRadialGradient(box.x + box.w / 2, box.y + box.h / 2, 0, box.x + box.w / 2, box.y + box.h / 2, Math.max(box.w, box.h) * 0.62);
-      gl.addColorStop(0, rgba(hexRgb(mat.light), 0.3)); gl.addColorStop(1, rgba(hexRgb(mat.light), 0));
-      g.save(); g.globalCompositeOperation = 'screen'; g.fillStyle = gl; g.fillRect(0, 0, W, H); g.restore();
-      g.drawImage(body.canvas, 0, 0); g.drawImage(face, 0, 0);
-    };
+    const drawSolid = (name, face, side, box, size, far) => putSolid(g, { W, H, vp, glow: mat.light }, name, face, side, box, size, far);
     let lBox = null;
     let lateLogo = null;
     if (o.logo && o.logo.img) {
@@ -348,7 +382,7 @@
         const sil = layer('logokalip', W, H); sil.drawImage(L.canvas, 0, 0);
         light(L, sil.canvas, img, W, H, l.h * 0.35, sun, '#FFFFFF', 0.4);
         g.save(); g.globalAlpha = o.logo.alpha == null ? 1 : o.logo.alpha;
-        drawSolid('logohacim', L.canvas, ['#050506', '#1B1C20', '#4A4C53'], l, l.h * 0.14);
+        drawSolid('logohacim', L.canvas, ['#050506', '#1B1C20', '#4A4C53'], l, l.h * 0.14, farFor(l, vp, l.h * 0.045));
         g.restore();
       };
       if (l.hid > LOGO_HIDE_MAX) lateLogo = paint; else paint();
@@ -364,10 +398,10 @@
       };
       const sil = layer('kalip', W, H);
       pen(sil, (c, r) => { c.fillStyle = '#fff'; c.fillText(r.text, r.x + r.left, r.base); });
-      pen(F, (c, r) => { const gr = c.createLinearGradient(0, r.base - r.asc, 0, r.base); mat.face.forEach(([k, col]) => gr.addColorStop(k, col)); c.fillStyle = gr; c.fillText(r.text, r.x + r.left, r.base); });
+      pen(F, (c, r) => { c.fillStyle = faceOf(c, mat, r.base - r.asc, r.base); c.fillText(r.text, r.x + r.left, r.base); });
       brushed(F, String(o.seed || 1), p, S);
       light(F, sil.canvas, img, W, H, S, sun, mat.edge, 1);
-      drawSolid('hacim', F.canvas, mat.side, p, S);
+      drawSolid('hacim', F.canvas, mat.side, p, S, FAR);
       const haze = sun.color.map((v) => Math.min(255, Math.round(v * 0.75 + 60))), k = o.fog == null ? 1 : o.fog;
       if (k > 0) {
         fog(g, p.x - S * 0.7, p.y + p.h - S * 0.42, p.w + S * 1.4, S * 0.95, haze, 0.5 * k);
@@ -380,5 +414,5 @@
     return { box: p ? { x: p.x, y: p.y, w: p.w, h: p.h } : { x: 0, y: 0, w: 0, h: 0 }, lBox, spot: Math.max(0, at), front, subject: sub };
   }
 
-  window.ACSCENETEXT = Object.assign({ draw, subjectOf, lightOf }, api);
+  window.ACSCENETEXT = Object.assign({ draw, tag, tagSize, subjectOf, lightOf }, api);
 })();

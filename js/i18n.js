@@ -16,6 +16,7 @@
 
   // ---- sabit metinler (tam eslesme, bosluklar kirpilarak) ----
   const EN = {
+    "Yapay zekâ çiziyor": "The AI is drawing",
     "Fareyi üstünde tut: önizle · Tıkla: büyük ve sesli aç": "Hover to preview · Click to open large with sound",
     "Önizleme hazırlanamadı": "Could not prepare the preview",
     "Anlaşılırlık": "Clarity",
@@ -994,7 +995,7 @@
     'Senin net cümlelerin ayıklanıyor': 'Picking your clear sentences', 
     
     'Yazı modeli yükleniyor': 'Loading the writing model',
-    'Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Tarayıcı, oyun ya da BlueStacks gibi programları kapatırsan hızlanır.': 'Your graphics card memory is full, so the writing model will run slowly. Closing your browser, games or apps like BlueStacks makes it faster.',
+    'Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Oyun ya da tarayıcı gibi açık programları kapatırsan hızlanır.': 'Your graphics card memory is full, so the writing model will run slowly. Closing open programs such as games or your browser speeds it up.',
     // hata duzeltmeleri (2026-12-22)
     'Kaynak okunamadı ya da başka bir iş sürüyordu.': 'Could not read the source, or another job was running.',
     'abone paneli eklenemedi': 'subscribe panel could not be added', 'oyun sesi kısılamadı': 'game audio could not be lowered',

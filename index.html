@@ -104,6 +104,8 @@
   .thtick{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:4px;margin:0;padding:3px 7px;font-size:11px;font-weight:600;color:#fff;background:rgba(8,14,28,.82);border-radius:4px;cursor:pointer}
   .thtick input{margin:0}
   .thpick.sel .thtick{background:var(--accent)}
+  .thpick.wait canvas{opacity:.35}
+  .thpick.wait::after{content:attr(data-wait);position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:12px;font-weight:600;pointer-events:none}
   .whyhd{cursor:pointer}
   .whyhd .more{float:right;color:var(--muted);text-decoration:underline}
   .why.full{padding:9px 10px;opacity:1;background:var(--surface-2);border-left:3px solid #6b7280;font-size:11px;line-height:1.45}
@@ -971,7 +973,7 @@
         <label class="chk"><input id="th_ep" type="checkbox"> Kapağın köşesine bölüm numarası koy</label>
         <div class="row"><label>Numara <small>(0 = kendisi bulur)</small></label><input id="th_epno" type="number" min="0" max="9999" value="0" style="width:60px"></div>
         <div class="row"><label>Başındaki yazı</label><input id="th_eppre" type="text" maxlength="12" value="#" style="width:90px" title="ör. # ya da BÖLÜM ve bir boşluk"></div>
-        <div class="row"><label>Köşe</label><select id="th_eppos"><option value="auto" selected>Otomatik (boş köşe)</option><option value="lt">Sol üst</option><option value="rt">Sağ üst</option><option value="lb">Sol alt</option><option value="rb">Sağ alt</option></select><input id="th_epcol" type="color" value="#ffd600" class="col" title="Zemin rengi"></div>
+        <div class="row"><label>Köşe</label><select id="th_eppos"><option value="auto" selected>Otomatik (boş köşe)</option><option value="lt">Sol üst</option><option value="rt">Sağ üst</option><option value="lb">Sol alt</option><option value="rb">Sağ alt</option></select></div>
         <div class="row"><label>Boyut</label><input id="th_epsize" type="range" min="50" max="180" step="5" value="100"><span id="th_epsize_v" class="val"></span></div>
         <div class="hint">Numaranın yerini kapağın üstünde sürükleyerek de değiştirebilirsin.</div>
       </details>
