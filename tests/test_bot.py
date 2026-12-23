@@ -91,12 +91,20 @@ class MessagesTest(unittest.TestCase):
             self.assertIn('#5', guide)
             self.assertIn('köy bastık', guide)
             self.assertNotIn('GTA', guide)
-            self.assertEqual(fix("Bence:\n- Warband'da ordu kurduk!\n1. Kaçtık #2"), "Bence:\n- WARBAND'DA ORDU KURDUK! #5\n- KAÇTIK #5")
-            self.assertEqual(fix('- Warband'  , False), '- Warband')      # yarim satira dokunulmaz
-            self.assertNotIn('kendiliğinden', bot.idea({'idea': 'baslik', 'game': 'Yeni Oyun', 'titles': p})[0])
+            self.assertEqual(fix("Bence:\n- Warband'da ordu kurduk!\n1. Kaçtık #2"), "Bence:\n- WARBAND'DA ORDU KURDUK! #5\n- WARBAND'DA KAÇTIK #5")
+            self.assertEqual(fix('- Warband yandı bitti', False), '- Warband yandı bitti')      # yarim satira dokunulmaz
+            self.assertNotIn('sıradaki bölümü', bot.idea({'idea': 'baslik', 'game': 'Yeni Oyun', 'titles': p})[0])
             self.assertIn('#7', bot.idea({'idea': 'baslik', 'game': 'Yeni Oyun', 'titles': '', 'episode': 7})[0])
-            self.assertEqual(bot.idea({'idea': 'baslik', 'game': 'Warband', 'titles': p}, 'bu 12. bölüm, başlık öner')[1]('- Kaçtık'), '- KAÇTIK #12')
+            self.assertEqual(bot.idea({'idea': 'baslik', 'game': 'Warband', 'titles': p}, 'bu 12. bölüm, başlık öner')[1]('- Kaçtık'), "- WARBAND'DA KAÇTIK #12")
         self.assertEqual(bot.idea({})[0], '')
+
+    def test_preparation_part_is_hidden(self):
+        t = 'OLAYLAR\n1. Köy yandı\n2. Kral kaçtı\n===\nİşte öneriler:\n- Köyü yaktık!'
+        self.assertEqual(bot.shown(t, True), 'İşte öneriler:\n- Köyü yaktık!')
+        for i in range(1, t.index('===')):
+            self.assertNotIn('Köy', bot.shown(t[:i]), i)
+        self.assertEqual(bot.shown('OLAYLAR\n1. a\n\nÖneriler:\n- b', True), 'Öneriler:\n- b')
+        self.assertEqual(bot.shown('Videoda ne oldu?', True), 'Videoda ne oldu?')
 
     def test_named_series_needs_evidence(self):
         import json, tempfile, os

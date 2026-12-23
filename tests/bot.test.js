@@ -20,7 +20,10 @@ test('uzun konusma siniri asmaz, sonu da kalir', () => {
   assert.equal(B.talk([]), '');
 });
 test('cevap duz yaziya cevrilir', () => {
-  assert.equal(B.clean('## Başlık\n**Kalın** ve `kod` 😀\n* madde\n\n\n\nson'), 'Başlık\nKalın ve kod\n- madde\n\nson');
+  assert.equal(B.clean('## Başlık\n**Kalın** ve `kod` 😀\n* madde\n\n\n\nson'), 'Başlık\n**Kalın** ve kod\n- madde\n\nson');
+  assert.equal(B.plain('**Kalın** ve düz'), 'Kalın ve düz');
+  assert.equal(B.clean('yarım **kal'), 'yarım kal');
+  assert.deepEqual(B.rich('Giriş **önemli** söz\n\n- madde\n2. iki'), [{ t: 'p', no: '', parts: [{ b: false, s: 'Giriş ' }, { b: true, s: 'önemli' }, { b: false, s: ' söz' }] }, { t: 'li', no: '', parts: [{ b: false, s: 'madde' }] }, { t: 'no', no: '2', parts: [{ b: false, s: 'iki' }] }]);
   assert.equal(B.clean('3 * 4 = 12'), '3 * 4 = 12');
 });
 test('adi gecen sekmeye dugme cikar', () => {

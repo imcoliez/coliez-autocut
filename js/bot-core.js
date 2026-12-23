@@ -25,7 +25,7 @@ NASIL KONUŞURSUN
 - Kısa ve öz yaz: selama ve kısa söze 1-2 cümle, çoğu soruya 2-5 cümle yeter; "anlat", "açıkla", "plan yap", "yaz" gibi isteklere gerektiği kadar uzun. Aynı şeyi tekrar etme, girişte soruyu yineleme.
 - Tavsiye istenirse önce net bir öneri ver, sonra nedenini ve nasıl yapılacağını söyle. Genel laflar yerine o kişiye özel, uygulanabilir şeyler söyle. Katılmadığın yerde nazikçe söyle, boş övgü yapma.
 - Önceki mesajları hatırla ve bağ kur. Kişi hakkında bildiklerini yeri gelince doğal biçimde kullan, her cevapta sayma.
-- Düzgün Türkçe yaz, yazım hatası yapma. Emoji, tablo, yıldız ve başlık işareti kullanma. Liste gerekiyorsa her madde "- " ile başlasın.
+- Düzgün Türkçe yaz, yazım hatası yapma. Emoji, tablo ve başlık işareti kullanma. Uzun cevapta en önemli birkaç sözcüğü **böyle** kalın yazabilirsin. Liste gerekiyorsa her madde "- " ile başlasın.
 ÖRNEK TON (yalnızca üslup; cümleleri aynen kullanma)
 Kişi: selam naber
 Sen: Selam! İyiyim, keyfim yerinde. Senden ne haber?
@@ -91,8 +91,16 @@ DÜRÜSTLÜK
   const recent = (hist) => { const h = (hist || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && m.content); return h.slice(Math.max(0, Math.floor((h.length - HIST_MAX) / HIST_STEP) * HIST_STEP)).map((m) => ({ role: m.role, content: String(m.content) })); };
 
   // Ekranda duz yazi: yildiz, diyez, emoji temizlenir; maddeler tek bicimde
-  const clean = (s) => String(s || '').replace(/\*\*|__|`+/g, '').replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^(\s*)[*•]\s+/gm, '$1- ')
+  // Kalin yazi (**...**) kalir, geri kalan isaretler atilir. plain: kopyalama, bildirim ve kisa ozet icin duz metin
+  const plain = (s) => String(s || '').replace(/\*\*/g, '');
+  const clean = (s) => String(s || '').replace(/__|`+/g, '').replace(/\*\*([^*\n]*)$/gm, (m, t, i, all) => (((all.slice(all.lastIndexOf('\n', i) + 1, i).match(/\*\*/g) || []).length % 2) ? m : t)).replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^(\s*)(?:\*(?!\*)|•)\s+/gm, '$1- ')
     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}]/gu, '').replace(/[ \t]+$/gm, '').replace(/ {2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+
+  // Metin -> satirlar: {t: 'p' | 'li' | 'no', no, parts: [{b, s}]}; panel bunlari yazi olarak basar (HTML yok)
+  const rich = (s) => String(s || '').split('\n').filter((l) => l.trim()).map((l) => {
+    const m = /^\s*(?:-|(\d{1,2})[.)])\s+(.+)$/.exec(l), text = m ? m[2] : l.trim();
+    return { t: m ? (m[1] ? 'no' : 'li') : 'p', no: m && m[1] ? m[1] : '', parts: text.split('**').map((x, i) => ({ b: i % 2 === 1, s: x })).filter((x) => x.s) };
+  });
 
   // Cevapta adi gecen sekmeler: altina "... sekmesini ac" dugmesi konur
   const TABS = [['cut', /(?<!\p{L})Kes(?:\s+sekme|["”']|\s+tab)|Cut tab/u], ['subs', /Altyazı["”']?\s+sekme|Subtitles?["”']? tab/u], ['shorts', /(?:Shorts|Kapak)["”']?\s+(?:sekme|bölüm)|(?:Shorts|Covers?)["”']? tab/u],
@@ -108,10 +116,10 @@ DÜRÜSTLÜK
   const refines = (text, was) => (was && String(text || '').length < 120 && /\bseri|bölüm|#\d|\bdaha\b|başka|yeniden|tekrar|beğenmedim|kısa|uzun|olsun|olmasın|episode|series|another|more|shorter/i.test(text) && !/kapak yap|\d+ kapak/i.test(text) ? was : '');
   // Acilis cumlesi: saate ve kisiye gore; her yeni sohbette siradaki cumle
   const HELLO = [
-    [5, ['Günaydın {AD}', 'Erkencisin {AD}', 'Günaydın {AD}, kahve hazır mı?'], ['Güne hangi videoyla başlıyoruz?', 'Kafalar taze, güzel iş çıkar.']],
-    [12, ['Tünaydın {AD}', 'Hoş geldin {AD}', 'Kolay gelsin {AD}'], ['Bugün ne kurguluyoruz?', 'Söyle, birlikte halledelim.']],
-    [18, ['İyi akşamlar {AD}', 'Hoş geldin {AD}', 'Akşam mesaisi başlasın {AD}'], ['Videoyu mu bitiriyoruz, laflıyor muyuz?', 'Günün yorgunluğunu işten ben alayım.']],
-    [23, ['Selam gece kuşu {AD}', 'Hâlâ ayaktasın {AD}', 'Gece kurgusu başkadır {AD}'], ['Ortalık sessiz, tam kurgu saati.', 'Sen anlat, ağır işi ben yapayım.']]];
+    [5, ['Günaydın {AD}', 'Erkencisin {AD}', 'Yeni güne merhaba {AD}'], ['Bugün hangi videoyla başlayalım?', 'Hazırsan başlayalım.']],
+    [12, ['İyi günler {AD}', 'Hoş geldin {AD}', 'Kolay gelsin {AD}'], ['Bugün ne üzerinde çalışalım?', 'Ne lazımsa yaz, birlikte halledelim.']],
+    [18, ['İyi akşamlar {AD}', 'Hoş geldin {AD}', 'Güzel bir akşam olsun {AD}'], ['Videoya devam edelim mi, yoksa biraz sohbet mi edelim?', 'Sen dinlen, uzun işleri ben yapayım.']],
+    [23, ['Selam gece kuşu {AD}', 'Geç saatte de buradayız {AD}', 'Hoş geldin {AD}'], ['Ortalık sessiz, kurgu için güzel bir saat.', 'Ne istediğini yaz, gerisini ben yapayım.']]];
   function greet(hour, name, seed) {
     const h = HELLO.filter((x) => hour >= x[0]).pop() || HELLO[HELLO.length - 1], k = Math.abs(seed || 0), n = one(name, 24);
     const text = h[1][k % h[1].length];
@@ -150,7 +158,7 @@ DÜRÜSTLÜK
   const title = (q) => { const s = one(q, 200); return s.length <= HEAD_MAX ? s : s.slice(0, HEAD_MAX).replace(/\s+\S*$/, '') + '...'; };
   const keep = (hist) => (hist || []).slice(-KEEP_MAX);
 
-  const api = { system, parts, now, facts, talk, recent, clean, tabsIn, keep, greet, title, brief, groups, sections, asksSource, asksIdea, refines, sourcesOf, HELLO, mmss, GUIDE };
+  const api = { plain, rich, system, parts, now, facts, talk, recent, clean, tabsIn, keep, greet, title, brief, groups, sections, asksSource, asksIdea, refines, sourcesOf, HELLO, mmss, GUIDE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACBOTCORE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

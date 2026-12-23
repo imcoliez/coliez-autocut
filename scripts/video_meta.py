@@ -230,6 +230,81 @@ def next_episode(titles, game, source='', episode=0, evidence=None):
     return titles, ep
 
 
+GAME_SEP = re.compile(r'\s+([-–—|])\s+')
+FRONT_IN = re.compile(r"^[^:|!?]{2,40}?['’][dt][ae]n?\b", re.I)     # "GTA 5'TE ...", "Minecraft'ta ..."
+FRONT_COLON = re.compile(r'^[^:|!?]{2,40}:\s')                     # "Minecraft: ..."
+FRONT_DASH = re.compile(r'^[^:|!?]{2,40}?\s([-–—|])\s')            # "Minecraft | ...": yalnizca ayni ad birden cok baslikta basta ise
+
+
+def habit(titles):
+    """Kanal oyun adini genelde basa mi yaziyor: 'ek' (GTA 5'TE), ':' (Minecraft: ...), '|' gibi bir ayirac ya da '' (sona)."""
+    starts = [low_tr(re.split(r'\s[-–—|]\s', t)[0]) for t in titles]
+    kinds = []
+    for t, s in zip(titles, starts):
+        dash = FRONT_DASH.match(t)
+        kinds.append('ek' if FRONT_IN.match(t) else dash.group(1) if dash and starts.count(s) > 1 else '' if GAME_SEP.search(t) else ':' if FRONT_COLON.match(t) else None)
+    known = [k for k in kinds if k is not None]
+    front = [k for k in known if k]
+    return max(front, key=front.count) if len(front) * 2 > len(known) else ''
+
+
+def name_place(titles, game, aliases=(), series=None):
+    """Oyun adi basliga nasil yazilir -> (bas, son). Kanalin o oyundaki son basligi izlenir ("GTA 5'TE OLAY", "OLAY! - Mount & Blade: Warband
+    Osmanlı Senaryosu"); oyun kanalda yoksa once olay, sonra oyunun TAM adi. series: bu videonun serisine ait basliklar (seri adi yalnizca oradan)."""
+    game = str(game or '').strip()
+    if not game:
+        return '', ''
+    seps = [m for t in titles for m in GAME_SEP.findall(t)[-1:]]
+    sep = ' %s ' % (max(seps, key=seps.count) if seps else '|')
+    for name in [game] + [x for x in aliases if x.strip()]:
+        at = re.compile(re.escape(low_tr(name)) + r'(?!\w)')
+        for t in titles:
+            low = low_tr(t)
+            m = at.search(low)
+            if not m or len(low) != len(t):
+                continue
+            if not low[:m.start()].strip(' -|'):
+                return t[m.start():m.end()] + re.match(r"(?:['’]\w+)?(?:\s?:|\s[-–—|](?=\s))?", t[m.end():]).group(0).rstrip(), ''
+            own = GAME_SEP.findall(t[:m.start()] + 'x')
+            tail = strip_episode(t[m.start():]) if t in (titles if series is None else series) else t[m.start():m.end()]
+            return '', (' %s ' % own[-1] if own else sep) + tail
+    # kanalda ilk kez cekilen oyun: kanalin genel aliskanligi
+    way = habit(titles)
+    if way:
+        name = locative(game)
+        return (name[:len(game)] + upper_tr(name[len(game):]) if way == 'ek' and shouts(titles) else name if way == 'ek' else game + (':' if way == ':' else ' ' + way)), ''
+    return '', sep + game
+
+
+def only_event(title, game):
+    """Modelin yine de yazdigi oyun adini (tam ya da eksik: 'Mount & Blade: ...') basligin basindan ve sonundan atar."""
+    words = set(re.findall(r'\w+', low_tr(game)))
+    mine = lambda s: bool(re.findall(r'\w+', s)) and all(w in words for w in re.findall(r'\w+', low_tr(re.sub(r"['’]\w+", '', s))))  # noqa: E731
+    full = re.compile(r"^\W*" + re.escape(low_tr(game)) + r"(?:['’]\w+)?\s*[:|–—-]?\s*") if game else None
+    m = full.match(low_tr(title)) if full else None
+    if m and len(low_tr(title)) == len(title) and title[m.end():].strip():
+        title = title[m.end():]
+    head = re.match(r'^([^:|]{2,60}?)\s*(?::|\s[-–—|])\s*(?=\S)', title)
+    while head and mine(head.group(1)):
+        title = title[head.end():]
+        head = re.match(r'^([^:|]{2,60}?)\s*(?::|\s[-–—|])\s*(?=\S)', title)
+    parts = GAME_SEP.split(title)
+    while len(parts) > 2 and mine(parts[-1]):
+        parts = parts[:-2]
+        title = title[:len(title.rstrip())]
+    out = parts[0] + ''.join(' %s %s' % (parts[i], parts[i + 1]) for i in range(1, len(parts) - 1, 2))
+    return out.strip()
+
+
+def full_title(event, game, place, big, ep=None):
+    """Olay cumlesi + oyunun tam adi + bolum numarasi. Sigmazsa olay kisalir, oyun adi ve numara hic kesilmez."""
+    head, tail = place
+    event = only_event(strip_episode(event) if ep else event, game)
+    event = shout(event, game) if big else title_case(event, game)
+    room = TITLE_MAX - len(head) - len(tail) - (12 if ep else 1)
+    return apply_episode((head + ' ' if head else '') + clean_line(event, max(20, room)) + tail, ep)
+
+
 def shouts(titles):
     """Kanal basliklarini buyuk harfle mi yaziyor (parantez ici sayilmaz)?"""
     main = [re.sub(r'\([^)]*\)', '', t) for t in titles]
@@ -428,11 +503,11 @@ META_PROMPT = """Sen Türk oyun YouTube kanalı{CHANNEL} için yükleme bilgiler
 Videoda olanlar (zaman: olay):
 {EVENTS}
 
-Kanalın son video başlıkları (kalıbı buradan öğren: büyük harf kullanımı, oyun adının yeri, parantez, ünlem):
+Kanalın son video başlıkları (anlatım tarzını buradan öğren: ünlem, parantez):
 {TITLES}
 
 {COVER}Şunları yaz:
-1) "basliklar": {N} farklı başlık. Kanalın kalıbına birebir uy (oyun adının yeri, parantez, ünlem) ama NORMAL yazımla yaz, tamamı büyük harf YAZMA (büyütmeyi biz yapacağız). Gerçek, doğru yazılmış Türkçe kelimeler kullan; çekimli bir fiille biten net bir olay anlat ("köyü yağmaladık", "polisten kaçtık"). Videonun EN ilginç olayından yola çık, olmayan şey vaat etme. En fazla 90 karakter.{EPISODE}
+1) "basliklar": {N} farklı başlık. Yalnızca OLAYI yaz: oyunun adını, seri adını ve bölüm numarasını YAZMA (onları biz ekleriz). Kanalın tarzına uy (parantez, ünlem) ama NORMAL yazımla yaz, tamamı büyük harf YAZMA (büyütmeyi biz yapacağız). Gerçek, doğru yazılmış Türkçe kelimeler kullan; çekimli bir fiille biten net bir olay anlat ("köyü yağmaladık", "polisten kaçtık"). Videonun EN ilginç olayından yola çık, olmayan şey vaat etme. En fazla 55 karakter.
 2) "aciklama": 4-5 cümle. "{FIRST}" diye başla; videoda olanları baştan sona sırasıyla, süssüz ve düz anlat, somut olayları söyle (abartı, "efsane", "inanılmaz", "bu videoda bulabilirsiniz" yok; beğeni/abone isteme, onu biz ekleriz).
 3) "bolumler": aşağıdaki HER zaman için (zamanı aynen yaz) kısa bölüm adı: 2-4 kelime, en fazla 30 harf, isim gibi düz başlık (ör. "Araba Patlıyor", "Son Çatışma"), cümle değil, başında oyun adı OLMASIN, ilk bölüm "Giriş":
 {CHAPTERS}
@@ -531,7 +606,7 @@ def rank_titles(tl, game=''):
     return good + rest
 
 
-def build(raw, chosen, a, ep, titles, evidence=''):
+def build(raw, chosen, a, ep, titles, evidence='', every=None):
     """Model ciktisini kurallara gore toparla."""
     try:
         d = json.loads(raw)
@@ -559,15 +634,17 @@ def build(raw, chosen, a, ep, titles, evidence=''):
     tl = []
     big = shouts(titles)
     raw = d.get('basliklar', [])
-    for t in [t for t in raw if not garbled_game(t, a.game)] or raw:
-        t = clean_line(t, TITLE_MAX)
-        t = shout(t, a.game) if big else title_case(t, a.game)
-        t = clean_line(apply_episode(clean_line(t, TITLE_MAX), ep), TITLE_MAX)
+    aliases = [x for x in str(getattr(a, 'aliases', '') or '').split('|') if x.strip()]
+    past = {low_tr(only_event(strip_episode(t), a.game)).strip(' !?.') for t in titles}
+    place = name_place(every or titles, a.game, aliases, titles)
+    raw = [only_event(clean_line(t, TITLE_MAX), a.game) for t in [t for t in raw if not garbled_game(t, a.game)] or raw]
+    for t in rank_titles([t for t in raw if t], a.game):
+        if low_tr(t).strip(' !?.') in past:
+            continue
+        t = full_title(t, a.game, place, big, ep)
         if t and t not in tl and t not in titles:
             tl.append(t)
-    aliases = [x for x in str(getattr(a, 'aliases', '') or '').split('|') if x.strip()]
     tags = make_tags(d.get('etiketler', []), a.game, aliases, evidence, a.channel, ep)
-    tl = rank_titles(tl, a.game)
     fixed = series_title(titles, ep, a.game)
     if fixed:
         tl = [fixed] + [t for t in tl if t != fixed]
@@ -600,6 +677,7 @@ def main():
     duration = max(s.get('e', s['s']) for s in segs)
     titles = saved_titles(a.titles) if a.titles else []
     tpl = open(a.template, encoding='utf-8').read() if a.template and os.path.exists(a.template) else DEFAULT_TEMPLATE
+    every = titles
     titles, ep = next_episode(titles, a.game, a.source, a.episode, ' '.join(s['t'] for s in segs))
     progress(asama='model_yukleniyor')
     llm = sw.Llm(a.llama, a.model, a.gpu_layers)
@@ -613,13 +691,12 @@ def main():
             'TITLES': '\n'.join(titles[:15]) or '(yok: sade ve net yaz)',
             'COVER': ('Kapak yazısı: "%s" (başlık bununla aynı olaydan olsun).\n' % a.cover) if a.cover else '',
             'N': TITLE_OPTIONS + 3, 'FIRST': first_line_start(a.channel, a.game),
-            'EPISODE': (' Seri numarası "%s" biçiminde olacak, sayı %d.' % (ep['kalip'], ep['siradaki'])) if ep else '',
             'CHAPTERS': '\n'.join('%s (%s)' % (mmss(c['t']), c['olay']) for c in chosen)})
         progress(asama='yaziliyor')
         raw = llm.chat(prompt, TEMP, 1900 + 40 * len(chosen), META_SCHEMA, repeat=1.0)
         progress(asama='son_okuma')
         evidence = ' '.join([s['t'] for s in segs] + [e['olay'] for e in events])
-        meta = build(spell_check(llm, raw), chosen, a, ep, titles, evidence)
+        meta = build(spell_check(llm, raw), chosen, a, ep, titles, evidence, every)
     finally:
         llm.close()
     if not valid_chapters(meta['bolumler'], duration):

@@ -68,8 +68,29 @@ def work_talk(chat):
 
 IDEA_TITLES, IDEA_TEMP = 12, 0.4
 EPISODE = re.compile(r'#(\d{1,4})\b|\b(\d{1,4})\s*[.\']?\s*(?:inci|ıncı|üncü|uncu|nci|ncı)?\s*bölüm|\bepisode\s+(\d{1,4})\b', re.I)     # kisi numarayi soylediyse o kullanilir
-TITLE_IDEA = """(Kişi bu videoya başlık önerisi istiyor. Videodaki konuşmada gerçekten geçen, en çok merak uyandıran olayları kullan; videoda olmayan şeyi yazma. Her başlık, videoyu izlememiş birinin de anlayacağı, ne OLDUĞUNU söyleyen kısa ve kurallı bir cümledir (kim ne yaptı ya da başına ne geldi). Konuşmadan cümleyi aynen alma: söz yanlış duyulmuş olabilir, olayı kendi kelimenle anlat. Beş başlık beş ayrı olaydan olsun. Kanalın başlık kalıbına uy: oyun adının yeri, ünlem, parantez. {TITLES}
-Cevabın biçimi: önce tek cümlelik giriş; sonra 5 başlık, normal harflerle (tamamı büyük harf DEĞİL), her biri ayrı satırda "- " ile başlar ve satırda başlıktan başka bir şey olmaz; sonra 1-2 cümleyle hangisini seçeceğini ve nedenini söyle, kanalın izlenme rakamlarına dayan. {EP})"""
+TITLE_IDEA = """(Kişi bu videoya başlık önerisi istiyor. İki aşamada çalış.
+1. AŞAMA, hazırlık (kişi görmez): "OLAYLAR" yaz. Altına videonun TAMAMINA bakıp oyunda gerçekten yaşanan en önemli 6 olayı kısa kısa yaz: kim ne yaptı, sonunda ne oldu, izleyici neyi merak eder. Konuşma bir insanın oyun oynarken söyledikleridir ve bazı sözcükler yanlış duyulmuştur: sözleri değil, o sırada oyunda NE OLDUĞUNU anla. Karakter yaratma, menü, ayar, kayıt ya da yayın planı ve günlük muhabbet olay sayılmaz. Sonra tek satırda === yaz.
+2. AŞAMA, cevap (kişi yalnızca bunu görür): tek cümlelik giriş; sonra 5 başlık, her biri ayrı satırda "- " ile başlar ve satırda başka bir şey olmaz; sonra 1-2 cümleyle hangisini seçeceğini ve nedenini söyle, kanalın izlenme rakamlarına dayan.
+İYİ BAŞLIK: videoyu hiç bilmeyen biri okuyunca ne olduğunu anlar ve "nasıl yani?" deyip tıklar. Olayın en çarpıcı yanını, sonucunu ya da ters giden şeyini söyler. Çoğu "ben" ya da "biz" ağzından, çekimli fiille biten 3-8 kelimelik tek cümledir. Beş başlık beş ayrı olaydan ve farklı kuruluşta olur: biri başarı, biri ters giden iş, biri şaşırtıcı bir durum, biri iddialı bir söz, biri büyük resim (videonun tamamı).
+KÖTÜ BAŞLIK (yazma): konuşmadan koparılmış söz, tek başına anlamı olmayan parça, "... tasarımı", "... denemesi", "... planı" gibi kuru isimler, videoda olmayan ya da abartılmış olay.
+Yalnızca olayı yaz: oyunun adını ve bölüm numarasını yazma, onlar başlığa ayrıca eklenir. Normal harflerle yaz (tamamı büyük harf DEĞİL). Kanalın tarzına uy: ünlem, parantez. {TITLES}
+{EP})"""
+MARK = re.compile(r'^\W*={3,}\W*$', re.M)
+
+
+def shown(text, whole=False):
+    """Hazirlik bolumu (OLAYLAR ... ===) kisiye gosterilmez. whole: cevap bitti; model cizgiyi unuttuysa olaylar yine atilir"""
+    m = MARK.search(text)
+    if m:
+        return text[m.end():].lstrip()
+    if not re.match(r'\W*olaylar', text, re.I):
+        return text if whole or len(text) > 12 else ''
+    if not whole:
+        return ''
+    parts = re.split(r'\n\s*\n', text)
+    return '\n\n'.join(parts[1:]).strip()
+
+
 COVER_IDEA = """(Kişi bu videoya kapak fikri istiyor. Videodaki konuşmadan en çarpıcı 3 anı seç. Her fikir ayrı satırda "- " ile başlar: anın zamanı, sahnede ne görüneceği ve kapağın üstüne yazılacak 2-4 kelime. Videoda olmayan şeyi yazma. {TITLES} Sonra 1-2 cümleyle hangisini seçeceğini ve nedenini söyle, en çok izlenen videolara dayan. En sonda "10 kapak yap" yazarsa çizebileceğini belirt.)"""
 
 
@@ -98,10 +119,12 @@ def idea(job, question=''):
         return NO_SPEECH, lambda t, last=True: t
     if kind == 'kapak':
         return COVER_IDEA.replace('{TITLES}', seen), lambda t, last=True: t
+    place = V.name_place(titles, game, [str(x) for x in job.get('aliases') or []], same)
     tag = V.apply_episode('', ep) if ep else ''
     note = 'Bu video serinin sıradaki bölümü: başlıkların sonuna %s kendiliğinden eklenecek, sen bölüm numarası yazma.' % tag if tag else ''
 
     def fix(text, last=True):
+        text = shown(text, last)
         # last=False: son satir hala yaziliyor, numara yarim basliga eklenmez
         lines = text.split('\n')
         done = len(lines) if last else len(lines) - 1
@@ -110,7 +133,7 @@ def idea(job, question=''):
             m = re.match(r'\s*(?:[-•*]|\d+[.)])\s+(.+)', ln)
             if m and i < done:
                 t = m.group(1).strip().strip('"“”*').strip()
-                ln = '- ' + V.apply_episode(V.shout(t, game) if big else t, ep)
+                ln = '- ' + V.full_title(t, game, place, big, ep)
             out.append(ln)
         return '\n'.join(out)
     if other and not ep:
@@ -343,7 +366,10 @@ def main():
             text += '\n\n(Bu bir sohbet. Panelden, sekmelerden, video kurgusundan söz etme; işe bağlama, yalnızca söylenene içten bir karşılık ver.)'
         msgs = messages(dict(job, messages=chat[:-1] + [{'role': 'user', 'content': text}]), ctx)
         temp = IDEA_TEMP if guide else 0.7
-        send = lambda t: L.progress(asama='bot', metin=fix(t, False))
+        def send(t):
+            t = fix(t, False)
+            if t:
+                L.progress(asama='bot', metin=t)
         try:
             text = answer(m, msgs, send, stopped, L.LOCAL, temp)
         except (OSError, http.client.HTTPException):
@@ -352,7 +378,7 @@ def main():
             os.environ.pop('COLIEZ_LLM_PORT', None)
             m = L.Llm(a.llama, a.model)
             text = answer(m, msgs, send, stopped, L.LOCAL, temp)
-        if not text and not stopped():
+        if not fix(text) and not stopped():
             L.progress(asama='hata', mesaj='Cevap yazılamadı. Bir kez daha dene.')
             sys.exit(1)
         L.progress(asama='tamam', metin=fix(text), kaynak=[{'ad': f['ad'], 'url': f['url']} for f in found if f['url'].startswith('https://')][:5])

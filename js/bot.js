@@ -58,7 +58,9 @@
     return s;
   }
   const mascot = (px) => icon('maskot', px, 'mk');
+  const friend = (px) => (window.ACMASCOT ? window.ACMASCOT.make(px) : mascot(px));   // tutulup sallanabilen figur
   const list = $('bot_list');
+  document.querySelector('.botbar').addEventListener('click', (e) => { if (!e.target.closest('button,textarea')) $('bot_text').focus(); });
   const NEAR = 60, TITLES_MS = 12000;
   let stick = true;   // kisi yukari kaydirdiysa cevap yazilirken liste asagi cekilmez
   const atEnd = (force) => { if (force || stick) list.scrollTop = list.scrollHeight; };
@@ -77,11 +79,21 @@
   // Oneri satirlari ("- ..."): tiklaninca kopyalanir
   function pickLines(box, m) {
     const p = box.querySelector('p'); p.textContent = '';
-    m.content.split('\n').forEach((ln) => {
+    B.plain(m.content).split('\n').forEach((ln) => {
       const t = /^- (.+)/.exec(ln);
       if (!t) { if (ln.trim()) p.appendChild(el('span', 'botline', ln)); return; }
       const b = btn('botpick', '', () => { if (A.copyText(t[1]) !== false) { b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), COPIED_MS); } }, T('Kopyala'));
       b.append(el('span', '', t[1]), icon('i-copy', 14)); p.appendChild(b);
+    });
+  }
+  // Yapay zekanin yazisi: paragraf, madde ve kalin sozcukler (her parca duz metin olarak basilir, HTML calismaz)
+  function paintText(p, text) {
+    p.textContent = '';
+    B.rich(text).forEach((l) => {
+      const r = el('span', 'botln ' + l.t);
+      if (l.t !== 'p') r.appendChild(el('i', '', l.t === 'no' ? l.no + '.' : ''));
+      const t = el('span'); l.parts.forEach((x) => t.appendChild(el(x.b ? 'b' : 'span', '', x.s)));
+      r.appendChild(t); p.appendChild(r);
     });
   }
   function extras(box, m) {
@@ -98,7 +110,7 @@
       box.appendChild(r);
     }
     if (!m.acts && m.content) {
-      const c = btn('botcopy', '', () => { if (A.copyText(m.content) !== false) { c.classList.add('ok'); setTimeout(() => c.classList.remove('ok'), COPIED_MS); } }, T('Kopyala'));
+      const c = btn('botcopy', '', () => { if (A.copyText(B.plain(m.content)) !== false) { c.classList.add('ok'); setTimeout(() => c.classList.remove('ok'), COPIED_MS); } }, T('Kopyala'));
       c.appendChild(icon('i-copy', 14)); box.appendChild(c);
     }
   }
@@ -126,7 +138,9 @@
     return i;
   }
   function bubble(m) {
-    const mine = m.role === 'user', row = el('div', 'botmsg ' + (mine ? 'me' : 'it')), box = el('div'), p = el('p', '', m.content);
+    const mine = m.role === 'user', row = el('div', 'botmsg ' + (mine ? 'me' : 'it')), box = el('div'), p = el('p', '', mine ? m.content : '');
+    if (!mine) paintText(p, m.content);
+    row.dataset.text = B.plain(m.content);
     if (mine) { row.appendChild(box); const f = face(); if (f) row.appendChild(f); } else row.append(mascot(26), box);
     box.appendChild(p);
     if (m.acts) drawActs(box, m);
@@ -139,8 +153,8 @@
   function hello() {
     const h = el('div', 'bothello'), c = st.channelInfo(), g = B.greet(new Date().getHours(), c && c.ad, seed);
     const group = (name, qs) => { const s = el('div', 'botasks'); s.appendChild(el('small', '', T(name))); qs.forEach((q) => s.appendChild(btn('', T(q), () => ask(T(q))))); return s; };
-    h.append(mascot(76), el('b', '', T(g.text).replace('{AD}', g.name)), el('p', '', T(g.sub)));
-    const two = el('div', 'bottwo'); two.append(group('Yaptır', DO), group('Sor', TALK)); h.appendChild(two);
+    h.append(friend(76), el('b', '', T(g.text).replace('{AD}', g.name)), el('p', '', T(g.sub)));
+    const two = el('div', 'bottwo'); two.append(group('Hızlı işler', DO), group('Fikir al', TALK)); h.appendChild(two);
     list.appendChild(h);
   }
   function draw() {
@@ -152,6 +166,30 @@
   let shut = load(SHUT), menuFor = '', typing = '';   // daraltilan basliklar; menusu acik sohbet; yazi kutusu acik is ('ad' | 'grup')
   const saveChats = () => { save(CHATS, chats); drawChats(); };
   function removeChat(c) { chats = chats.filter((x) => x.id !== c.id); save(CHATS, chats); if (chat.id === c.id) newChat(); else drawChats(); }
+  // Tek tikla silinir; yanlis basilirsa birkac saniye geri alinabilir
+  const UNDO_MS = 8000;
+  let undoTimer = 0;
+  function undoable(text, back) {
+    const u = $('bot_undo'), hide = () => { clearTimeout(undoTimer); u.style.display = 'none'; };
+    u.textContent = ''; clearTimeout(undoTimer);
+    u.append(el('span', '', T(text)), btn('', T('Geri al'), () => { hide(); back(); }));
+    u.style.display = 'flex'; undoTimer = setTimeout(hide, UNDO_MS);
+  }
+  function removeAll() {
+    if (!chats.length) return;
+    const old = chats;
+    chats = []; save(CHATS, chats); newChat();
+    undoable('Bütün sohbetler silindi', () => { chats = chats.concat(old).slice(0, CHATS_MAX); saveChats(); });
+  }
+  function clearChat(c) {
+    if (running && c === chat) running.stop();
+    const old = c.msgs;
+    if (!old.length) return;
+    c.msgs = []; menuFor = '';
+    if (c === chat) draw();
+    saveChats();
+    undoable('Sohbet temizlendi', () => { c.msgs = B.keep(old.concat(c.msgs)); if (c === chat) draw(); saveChats(); });
+  }
   function field(value, hint, done) {   // satir ici yazi kutusu: Enter kaydeder, Esc vazgecer
     const i = el('input', 'botfield'); i.type = 'text'; i.maxLength = 40; i.value = value; i.placeholder = T(hint);
     let over = false;
@@ -162,19 +200,29 @@
     return i;
   }
   function chatMenu(c) {
-    const m = el('div', 'botmenu'), item = (t, fn, cls) => m.appendChild(btn(cls || '', t, fn)), others = B.groups(chats).filter((g) => g !== c.grup);
+    const m = el('div', 'botmenu');
     if (typing === 'ad') { m.appendChild(field(c.title || '', 'Sohbetin adı', (v) => { c.title = v; })); return m; }
     if (typing === 'grup') { m.appendChild(field('', 'Grubun adı', (v) => { c.grup = v; })); return m; }
-    item(T('Adını değiştir'), () => { typing = 'ad'; drawChats(); });
-    others.forEach((g) => item(`${T('Şuraya taşı')}: ${g}`, () => { c.grup = g; menuFor = ''; saveChats(); }));
-    item(T('Yeni gruba koy'), () => { typing = 'grup'; drawChats(); });
-    if (c.grup) item(T('Gruptan çıkar'), () => { delete c.grup; menuFor = ''; saveChats(); });
-    item(T('Sohbeti sil'), () => { menuFor = ''; removeChat(c); }, 'del');
+    chatItems(c).forEach((x) => m.appendChild(btn(x.del ? 'del' : '', x.t, x.f)));
     return m;
+  }
+  // Uc nokta ve sag tik ayni secenekleri gosterir
+  function chatItems(c) {
+    const type = (k) => () => { menuFor = c.id; typing = k; drawChats(); }, item = (t, f, del) => ({ t, f, del, raw: true });
+    return [item(T('Adını değiştir'), type('ad'))]
+      .concat(B.groups(chats).filter((g) => g !== c.grup).map((g) => item(`${T('Şuraya taşı')}: ${g}`, () => { c.grup = g; menuFor = ''; saveChats(); })))
+      .concat(item(T('Yeni gruba koy'), type('grup')), c.grup ? item(T('Gruptan çıkar'), () => { delete c.grup; menuFor = ''; saveChats(); }) : [], item(T('Sohbeti temizle'), () => clearChat(c)), item(T('Sohbeti sil'), () => { menuFor = ''; removeChat(c); }, true));
+  }
+  function rightClick(target) {
+    const row = target.closest('.botchat'), c = row && chats.find((x) => x.id === row.dataset.id), pick = target.closest('.botpick'), msg = target.closest('.botmsg');
+    if (c) return [{ t: 'Sohbeti aç', f: () => openChat(c) }].concat(chatItems(c));
+    return [pick && { t: 'Bu başlığı kopyala', f: () => A.copyText(pick.textContent) }, msg && msg.textContent.trim() && { t: 'Mesajı kopyala', f: () => A.copyText(msg.dataset.text || msg.querySelector('p').textContent) },
+      target.closest('#bot') && chat.msgs.length && { t: 'Bu sohbeti temizle', f: () => clearChat(chat) }, target.closest('#bot') && chats.length && { t: 'Bütün sohbetleri sil', del: true, f: removeAll }];
   }
   function drawChats() {
     const box = $('bot_chats');
     box.textContent = '';
+    $('bot_wipe').disabled = !chats.length;
     if (!chats.length) box.appendChild(el('div', 'hint', T('Sohbetlerin burada birikir.')));
     B.sections(chats, Date.now()).forEach((sec) => {
       const closed = shut.includes(sec.key), h = btn('bothead2' + (closed ? ' shut' : ''), '', () => { shut = closed ? shut.filter((k) => k !== sec.key) : shut.concat(sec.key); save(SHUT, shut); drawChats(); }, T(closed ? 'Aç' : 'Daralt'));
@@ -183,6 +231,7 @@
       if (closed) return;
       sec.chats.forEach((c) => {
         const open = menuFor === c.id, r = el('div', 'botchat' + (chat && c.id === chat.id ? ' on' : '') + (open ? ' open' : ''));
+        r.dataset.id = c.id;
         const dots = btn('iconbtn', '', () => { menuFor = open ? '' : c.id; typing = ''; drawChats(); }, T('Seçenekler'));
         dots.appendChild(icon('i-dots', 14));
         r.append(btn('', c.title || T('Sohbet'), () => openChat(c), c.title), dots);
@@ -224,7 +273,7 @@
     if (!text) return;
     box.textContent = '';
     const b = btn('', '', () => { if (c && c !== chat && !running) chat = c; show(true); }, T('Sohbeti aç')), t = el('span');
-    t.append(el('b', '', 'Chat Coliez'), el('span', '', B.brief(text)));
+    t.append(el('b', '', 'Chat Coliez'), el('span', '', B.brief(B.plain(text))));
     b.append(mascot(34), t);
     box.append(b, btn('iconbtn', '×', () => peek(null), T('Kapat')));
   }
@@ -272,7 +321,7 @@
       done = true;
       const m = { role: 'assistant', content: B.clean((end && end.metin) || part) || T('Durduruldu.'), src: (end && end.kaynak) || [] };
       if (idea) m.idea = idea;
-      row.classList.remove('wait'); p.textContent = m.content; extras(box, m); atEnd();
+      row.classList.remove('wait'); row.dataset.text = B.plain(m.content); paintText(p, m.content); extras(box, m); atEnd();
       add(c, m); setRunning(null);
       if (hidden()) peek(m.content, c);
     };
@@ -281,8 +330,8 @@
       let more = {};
       if (idea && !done) {
         say(T('Kanalının başlıklarına bakıyorum'));
-        const v = info(), titles = await Promise.race([window.ACMETA.titles().catch(() => ''), new Promise((r) => setTimeout(r, TITLES_MS, ''))]);
-        more = { idea, titles, spoken: !!(v.words || []).length, speech: (v.words || []).map((w) => w.text || w.w || '').join(' ').slice(0, 120000), game: (v.video && v.video.game) || attempt(() => window.ACTHUMB.gameOf('', v.video.name, v.words), '') || '', source: (v.video && v.video.name) || '', episode: +$('m_episode').value || 0 };
+        const v = info(), named = (v.video && v.video.game) || attempt(() => window.ACTHUMB.gameOf('', v.video.name, v.words), '') || '', titles = await Promise.race([window.ACMETA.titles().catch(() => ''), new Promise((r) => setTimeout(r, TITLES_MS, ''))]);
+        more = { idea, titles, spoken: !!(v.words || []).length, speech: (v.words || []).map((w) => w.text || w.w || '').join(' ').slice(0, 120000), game: named, aliases: (window.ACLOGO && named && window.ACLOGO.shortNames(named)) || [], source: (v.video && v.video.name) || '', episode: +$('m_episode').value || 0 };
       }
       if (done) return;
       const items = idea ? [] : X.related(q, X.collect());
@@ -293,7 +342,7 @@
         if (ev.asama === 'bot_ariyor') { say(`${T('İnternette araştırıyorum')}: ${ev.metin}`); state('Araştırıyor'); }
         else if (ev.asama === 'bot_komut') { jobs = ev.isler || []; done = true; row.remove(); setRunning(null); }
         else if (ev.asama === 'tamam') finish(ev);
-        else if (ev.asama === 'bot') { part = B.clean(ev.metin); p.textContent = part; row.classList.remove('wait'); state('Yazıyor'); atEnd(); }
+        else if (ev.asama === 'bot') { part = B.clean(ev.metin); paintText(p, part); row.classList.remove('wait'); state('Yazıyor'); atEnd(); }
       });
       if (jobs) return act(c, jobs, q);
       if (!done) finish(end);
@@ -344,8 +393,7 @@
     fs.mkdirSync(dirOf(), { recursive: true });
     listening = { stop: () => { try { fs.writeFileSync(stop, ''); } catch (e) { /* kendi biter */ } } };
     const bars = Array.from(bar.querySelectorAll('i')), wave = bars.map(() => 0), paintWave = () => bars.forEach((b, i) => { b.style.transform = `scaleY(${Math.max(WAVE_MIN, wave[i])})`; });
-    const live = bar.querySelector('.w1');
-    live.textContent = T('Dinliyorum, bitince kendim anlarım'); live.classList.remove('said');
+    let live = null;   // soylenenler konusurken sohbette, kisinin kendi balonunda belirir
     paintWave();
     wrap.classList.add('listen', 'wake'); state('Mikrofon açılıyor');
     try {
@@ -355,22 +403,29 @@
           wave.shift(); wave.push(ev.seviye / 100); paintWave();
           $('bot_mic').style.boxShadow = `0 0 0 ${Math.round(ev.seviye / 12)}px rgba(184,64,75,.35)`;
         }
-        else if (ev.asama === 'ses_metin') { live.textContent = ev.metin; live.classList.add('said'); }
+        else if (ev.asama === 'ses_metin') {
+          if (!live) { if (!chat.msgs.length) list.textContent = ''; live = bubble({ role: 'user', content: '' }); live.row.classList.add('live'); }
+          live.p.textContent = ev.metin; atEnd(true);
+        }
         else if (ev.asama === 'ses_yaziliyor') wrap.classList.add('hear');   // dalga durmaz: sozun sonu yazilirken de dinliyor gibi akar
       });
     } catch (e) { const m = { role: 'assistant', content: e.message }; if (!chat.msgs.length) list.textContent = ''; bubble(m); atEnd(true); }
     wrap.classList.remove('listen', 'hear', 'wake'); $('bot_mic').style.boxShadow = ''; listening = null; state();
     try { fs.unlinkSync(stop); } catch (e) { /* yok */ }
+    if (live) live.row.remove();
     const said = end && String(end.metin || '').trim();
     if (said && wrap.style.display !== 'none') ask(said);
+    else if (live && !chat.msgs.length) draw();
   }
 
   const submit = () => { const t = $('bot_text').value; if (running && !X.instant(X.parse(t))) return running.stop(); $('bot_text').value = ''; grow(); ask(t); };
-  const grow = () => { const x = $('bot_text'); x.style.height = '28px'; x.style.height = Math.min(120, x.scrollHeight) + 'px'; $('bot').classList.toggle('typed', !!x.value.trim()); };
+  const grow = () => { const x = $('bot_text'); x.style.height = '36px'; x.style.height = Math.min(140, x.scrollHeight) + 'px'; $('bot').classList.toggle('typed', !!x.value.trim()); };
   $('bot_text').oninput = grow;
   $('bot_open').onclick = () => show($('bot').style.display === 'none');
   $('bot_close').onclick = () => show(false);
+  document.querySelector('.bothead .mk').replaceWith(friend(30));
   $('bot_new').onclick = newChat;
+  $('bot_wipe').onclick = removeAll;
   $('bot_menu').onclick = () => (wide() ? fold(!$('bot').classList.contains('nar')) : side(!$('bot').classList.contains('side')));
   $('bot_dim').onclick = () => side(false);
   $('bot_mic').onclick = listen;
@@ -383,5 +438,5 @@
     log('✔ ' + T('Videonu okudum. Şimdi hakkında ne istersen sorabilirsin.'));
     return true;
   }, null, null, T('Videon okunuyor'));
-  window.ACBOT = { show, ask, info, listen, read: readVideo };
+  window.ACBOT = { rightClick, show, ask, info, listen, read: readVideo };
 })();

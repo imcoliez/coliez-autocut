@@ -54,7 +54,7 @@
   const wipe = (dir) => { try { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); fs.rmdirSync(dir); } catch (e) { /* sonraki temizlikte */ } };
 
   // ---------- karakteri bulma ----------
-  const FIND_LONG = 384, GRID = 96;
+  const FIND_LONG = 384, GRID = 96, BODY = 160;
   // frames: [{img, face}]; sonuc found'a yazilir. Bulunamazsa sahne oldugu gibi kullanilir
   async function locate(frames, statId) {
     const list = frames.filter((f, i) => !found.has(f.img) && frames.findIndex((x) => x.img === f.img) === i);
@@ -71,8 +71,16 @@
       if (part) for (const k of part.cells) on[k] = 1;
       // kiyafet: bas (ust ucte bir) sayilmaz; arkadan sac, onden yuz gorunur ve ayni kisi farkli cikar
       const neck = part ? (part.box.y0 + (part.box.y1 - part.box.y0) * 0.33) * gh : 0;
+      let bald = false;
+      if (part && !face) {
+        const b = part.box, bw = (b.x1 - b.x0) * img.width, bh = (b.y1 - b.y0) * img.height, H = BODY, W = Math.max(8, Math.round(H * bw / bh)), c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        const g = c.getContext('2d');
+        g.drawImage(img, b.x0 * img.width, b.y0 * img.height, bw, bh, 0, 0, W, H);
+        bald = SJ.bareHead(g.getImageData(0, 0, W, H).data, W, H, (x, y) => on[Math.min(gh - 1, Math.floor((b.y0 + (b.y1 - b.y0) * y / H) * gh)) * gw + Math.min(gw - 1, Math.floor((b.x0 + (b.x1 - b.x0) * x / W) * gw))]);
+      }
       // empty: karede kimse yok. Neredeyse hicbir yer yesile donmediyse model karar verememistir; kisi olabilir
-      found.set(img, { part, empty: !part && grid.reduce((a, v) => a + v, 0) / grid.length < 0.8, colors: part ? SJ.colors(read(img), (k) => (k >= neck * gw ? on[k] : 0)) : null });
+      found.set(img, { part, bald, empty: !part && grid.reduce((a, v) => a + v, 0) / grid.length < 0.8, colors: part ? SJ.colors(read(img), (k) => (k >= neck * gw ? on[k] : 0)) : null });
     });
   }
 
@@ -118,7 +126,7 @@
     await session(size, 'kapak_resmi', T('Kapaklar yapay zekâyla çiziliyor'), o, (dir) => items.map((it, i) => {
 const near = writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.wish ? 1 : CS.zoomOf(it.look)), it.wish ? '' : it.look);
       if (near) writeRef(it.img, path.join(dir, `s${i}.jpg`), size, 1);   // karaktere yakinlasinca cevreyi de gosterir
-      return { ref: `r${i}.jpg`, place: near ? `s${i}.jpg` : '', look: it.look, wish: it.wish || '', empty: !!found.get(it.img) && found.get(it.img).empty, seed: it.seed || seedOf(), out: `o${i}.png`, mask: `m${i}.png` };
+      return { ref: `r${i}.jpg`, place: near ? `s${i}.jpg` : '', look: it.look, wish: it.wish || '', empty: !!found.get(it.img) && found.get(it.img).empty, bald: !!found.get(it.img) && !!found.get(it.img).bald, seed: it.seed || seedOf(), out: `o${i}.png`, mask: `m${i}.png` };
     }), async (dir, i) => {
       const pic = await keep(path.join(dir, `o${i}.png`));
       if (isFlat(pic)) return;

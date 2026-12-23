@@ -84,7 +84,7 @@ def test_build_enforces_rules():
                       'etiketler': ['#PUBG', 'battle royale'], 'hashtagler': ['#pubg', 'battle royale']})
     chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 180, 'olay': 'final'}]
     m = vm.build(raw, chosen, a, {'kalip': '#{n}', 'siradaki': 41}, ['ESKİ BAŞLIK #41'])
-    assert m['basliklar'] == ["PUBG'DE TEK KALDIM! #41"]
+    assert m['basliklar'] == ['TEK KALDIM! | PUBG #41']
     assert m['ilk_satir'].startswith("Ben Coliez! PUBG'de")
     assert m['bolumler'][0]['ad'] == 'Giriş' and m['bolumler'][1]['ad'] == 'Final çatışması'
     assert 'pubg' in m['etiketler'] and 'coliez' in m['etiketler']
@@ -165,6 +165,25 @@ def test_description_ends_with_a_question_and_calls():
     assert t.startswith('Sen olsan o köprüden geçer miydin? ') and 'abone' in t.lower() and 'beğen' in t.lower() and 'orum' in t
     assert vm.call_text('', 'a').startswith('Videodaki en iyi an') and vm.call_text('bozuk cümle', 'a').startswith('Videodaki')
     assert len({vm.call_text('', 'video %d' % i) for i in range(40)}) > 5
+
+
+def test_game_name_goes_where_the_channel_puts_it():
+    war = 'Mount & Blade: Warband'
+    mine = ["GTA 5'TE TANK ÇALDIK!", 'KÖYÜ YAKTIK! - Mount & Blade: Warband Osmanlı Senaryosu #10', 'ZAM GELDİ! | SUPERMARKET SIMULATOR #8', 'YANDIK! - Hellmart']
+
+    def title(event, game, titles, series=None, alias=(), ep=None):
+        return vm.full_title(event, game, vm.name_place(titles, game, alias, series), vm.shouts(titles), ep)
+    assert title('Mount & Blade: Atı çaldık!', war, mine, []) == 'ATI ÇALDIK! - Mount & Blade: Warband'      # eksik ad atilir, tam ad yazilir; baska seri adi gelmez
+    assert title('Atı çaldık!', war, mine, mine, ep={'kalip': '#{n}', 'siradaki': 11}) == 'ATI ÇALDIK! - Mount & Blade: Warband Osmanlı Senaryosu #11'
+    assert title('Bankayı soyduk!', 'Grand Theft Auto V', mine, alias=['gta 5']) == "GTA 5'TE BANKAYI SOYDUK!"
+    assert title('Kaçtık!', 'Elden Ring', mine) == 'KAÇTIK! - Elden Ring'
+    front = ["Minecraft'ta köy bulduk", "Valorant'ta tek kaldım", "Rust'ta evimiz yandı"]
+    assert title('ejderhayı kestik', 'Skyrim', front) == "Skyrim'de Ejderhayı kestik"
+    assert title('kaçtık', 'Rust', ['Skyrim: ejderha', 'Fallout: sığınak', 'Portal: son oda']) == 'Rust: Kaçtık'
+    assert title('kaçtık', 'Rust', ['Skyrim | ejderha', 'Skyrim | büyücü', 'Rust | ev']) == 'Rust | Kaçtık'
+    assert title('kaçtık', 'Rust', []) == 'Kaçtık | Rust'
+    assert title('x ' * 90, 'Rust', [], ep={'kalip': '#{n}', 'siradaki': 3}).endswith('| Rust #3')
+    assert vm.only_event('Dikkat: tuzak var!', war) == 'Dikkat: tuzak var!'
 
 
 def test_rank_titles():

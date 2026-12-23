@@ -35,14 +35,16 @@ SAFE = re.compile(r'(?!\.+$)[\w.-]+', re.ASCII)   # fullmatch ile: '.', '..' ve 
 # yazilan sey resimde yokken bile ekleniyor (denendi: 'helmet' yazinca herkese kask takti). Oyunun cizimine uy denmez: plastik oyuncak gibi oluyor.
 KEEP = ('as if a real camera had filmed the same moment. Keep the same camera angle and framing. '
         'Every person keeps exactly the same pose, position and direction as in the screenshot, with exactly the same head, hair, clothes and equipment in the same shapes and colors. '
-        'Whoever is seen from behind in the screenshot is still seen from behind, with only the back of the head visible and the head not turned. '
-        'Hair is exactly as in the screenshot: a bald head stays completely bald with bare skin, no hair is added. '
+        '{who}'
         'Everything a person holds or carries is copied from the screenshot; nothing else is added to the hands, body or head. '
         'Same place, same ground, same surroundings and same weather as in the picture. {light} '
         'Natural human anatomy, every person has one head, two arms and two legs in natural positions. Natural skin, real fabric, extremely detailed realistic textures. '
         'The whole picture is bright, colorful and easy to read at small size. '
         'Remove every menu, button, speech bubble, health bar, minimap, icon, cursor, colored outline and all text. '
         'Leave out any pasted photo or webcam picture. No text, no letters, no logo, no watermark.')
+# Yalnizca panel karede arkadan gorunen kel bir bas bulduysa (js/subject.js bareHead). Herkese yazilinca sacli ve yuzu donuk olanlar da kel ve arkasi donuk cikti.
+BALD = ('The main character is seen from behind and is still seen from behind, with only the back of the head visible and the head not turned. '
+        'The head is completely bald with bare skin, no hair is added. ')
 # Karede kimse yoksa (manzara, harita, arac): insan sozu gecince model adam uyduruyor, o yuzden ayri tarif
 EMPTY = ('as if a real camera had filmed the same place. Keep the same camera angle and framing. This is a landscape without any people: nobody is in the picture and nobody is added. '
          'Same place, same ground, same buildings and vehicles, same surroundings and same weather as in the picture. {light} '
@@ -94,12 +96,12 @@ def clean_game(name):
     return re.sub(r'\s+', ' ', re.sub(r"[^\w '&:.,!+-]", ' ', str(name or ''))).strip()[:GAME_MAX]
 
 
-def prompt(look, game, empty=False):
+def prompt(look, game, empty=False, bald=False):
     g, light = clean_game(game), LOOKS.get(look) or LOOKS['kahraman']
     if empty:
         light = re.sub(r'(the )?(main )?character', 'the scene', light)
     return (f'Turn this {g + " " if g else "video "}game screenshot into a photorealistic frame of a big-budget film, '
-            + (EMPTY if empty else KEEP).format(light=light))
+            + (EMPTY if empty else KEEP).format(light=light, who=BALD if bald else ''))
 
 
 def wish_prompt(text):
@@ -121,7 +123,7 @@ def script(job, work):
     lit = json.dumps
     prompts = []
     for it in job['items']:
-        it['prompt'] = FIND if it.get('find') else wish_prompt(it.get('wish')) or prompt(it.get('look'), job.get('game'), bool(it.get('empty'))) + (PLACE if it.get('place') else '')
+        it['prompt'] = FIND if it.get('find') else wish_prompt(it.get('wish')) or prompt(it.get('look'), job.get('game'), bool(it.get('empty')), bool(it.get('bald'))) + (PLACE if it.get('place') else '')
         if it['prompt'] not in prompts:
             prompts.append(it['prompt'])
     jobs = ',\n        '.join(f'{{ref = {lit(work + "/" + it["ref"])}, seed = {int(it["seed"])}}}' for it in job['items'])

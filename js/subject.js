@@ -120,7 +120,28 @@
     return looks.length ? (v) => !!v && isOwn(me, v) : () => true;
   }
 
-  const api = { ownLook, isOwn, judge, parts, main, crop, bestFaces, pasted, fixedCamera, colors, alike };
+  // Arkadan gorunen kel bas: duz, yuvarlak, ten renginde; ustunde sac yok. Yalnizca boyle karelerde 'kel ve arkasi donuk' denir:
+  // herkese soylenince yapay zeka sacli ve yuzu gorunen karakterleri de kel yapip arkasini donduruyordu.
+  // data: karakterin kutusu (w x h, RGBA); on(x, y): nokta karaktere mi ait
+  const HEAD_MIN = 0.08, HEAD_MAX = 0.34, HEAD_FULL = 0.62, HEAD_ROUGH = 0.16;
+  function bareHead(data, w, h, on) {
+    const px = (x, y) => (y * w + x) * 4, grid = new Float32Array(w * h);
+    for (let y = 0; y < h * 0.6; y++) for (let x = 0; x < w; x++) {
+      const k = px(x, y), r = data[k], g = data[k + 1], b = data[k + 2];
+      if (on(x, y) && r > 60 && r > g * 1.08 && g > b * 1.02 && r - b > 18 && r - b < r * 0.62) grid[y * w + x] = 1;
+    }
+    return parts(grid, w, h).some((p) => {
+      const x0 = Math.round(p.box.x0 * w), x1 = Math.round(p.box.x1 * w), y0 = Math.round(p.box.y0 * h), y1 = Math.round(p.box.y1 * h), bw = x1 - x0, bh = y1 - y0;
+      if (bh < h * HEAD_MIN || bh > h * HEAD_MAX || bw < bh * 0.6 || bw > bh * 1.45 || p.cells.length < bw * bh * HEAD_FULL) return false;
+      let bare = 0, sum = 0, sq = 0, n = 0;
+      for (let x = x0; x < x1; x++) { let y = y0; while (y < y1 && !grid[y * w + x]) y++; const up = y - Math.max(2, Math.round(bh * 0.12)); if (up < 0 || !on(x, up)) bare++; }
+      for (const c of p.cells) { const x = c % w, y = (c - x) / w; if (x < x0 + bw * 0.25 || x > x1 - bw * 0.25 || y < y0 + bh * 0.2 || y > y1 - bh * 0.2) continue; const v = data[c * 4] * 0.3 + data[c * 4 + 1] * 0.59 + data[c * 4 + 2] * 0.11; sum += v; sq += v * v; n++; }
+      const mean = sum / n;
+      return n > 0 && bare > bw * 0.55 && Math.sqrt(Math.max(0, sq / n - mean * mean)) < mean * HEAD_ROUGH;
+    });
+  }
+
+  const api = { bareHead, ownLook, isOwn, judge, parts, main, crop, bestFaces, pasted, fixedCamera, colors, alike };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACSUBJECT = api;
 })();
