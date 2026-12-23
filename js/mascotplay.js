@@ -81,9 +81,9 @@
   const DIZZY = ['Başım döndü!', 'Yavaş, midem bulandı!', 'Dünya mı dönüyor, ben mi?', 'Dur, çayım dökülecek!'], THROWN = ['Uçuyorum!', 'Tut beni!', 'Yere bakma, yere bakma!', 'Yumuşak iniş lütfen!'], LANDED = ['Bir daha yapalım!', 'Ayaklarım yere bastı!', 'Güzel atıştı!', 'Oh, evim evim!'];
   const SPILT = ['Ah, aman, yandım!', 'Çayım! Güzelim çayım!', 'Yandım, su getirin!', 'O daha yeni demlenmişti!', 'Haşlandım resmen!', 'Bunu kim temizleyecek şimdi?'], AFTER = ['Yeni çay senden artık.', 'Bir daha elimde çay varken yapma!', 'Oh, biraz serinledim.', 'Olan çaya oldu...'];
   const ASLEEP = ['Ah, sonunda geldin!', 'Ama ne güzel uyuyordum!', 'Ne oluyor, deprem mi?', 'Beş dakika daha!', 'İnsan bir seslenir önce!', 'Tam rüyanın en güzel yeriydi!', 'Kalktım kalktım, sallama!'], TEA_HELD = ['Dikkat, elimde çay var!', 'Yavaş, dökülecek!', 'Çayımı bitirseydim bari!'];
-  const lastSaid = {};
-  // Ayni listeden art arda ayni laf cikmaz
-  function pick(list) { const key = list[0], rest = list.filter((x) => x !== lastSaid[key]); return (lastSaid[key] = rest[Math.floor(Math.random() * rest.length)] || list[0]); }
+  const bags = {};
+  // Torba: listedeki butun laflar soylenmeden hicbiri tekrar etmez
+  function pick(list) { const key = list[0]; if (!bags[key] || !bags[key].length) bags[key] = list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); return bags[key].pop(); }
   let held = false;
 
   function attach(s, size) {
