@@ -81,7 +81,7 @@ Panelin içindeki yardımcın. Bilgisayarında çalışan ücretsiz bir yapay ze
 - **Kendisi de yazar:** iş bitince sırada ne olduğunu, günün ilk açılışında kanalından haberi yazar. Ayarlar'dan kapatabilirsin.
 - **Düzenli sohbetler:** ayrı sohbetler aç, grupla, tek tıkla temizle ya da geri al.
 
-Köşedeki küçük figür de boş durmaz: fareni izler, çay molası verir, uyuyakalır. Tutup sallayabilir, fırlatabilirsin.
+Tam bir kurgucudur: çaysız çalışmaz, render yüzde doksan dokuzda takılınca sinirlenir, bol bol söylenir. İş sürerken pencerede onu çalışırken görürsün; kapakta fırçası, kesimde makası elindedir, iş uzadıkça masasında çay bardakları birikir. Tutup sallayabilir, fırlatabilir, Ayarlar'dan susturabilirsin.
 
 Yapay zekâ yanılabilir; önemli bilgileri kontrol et. Resimleri göremez, yazıyla çalışır.
 

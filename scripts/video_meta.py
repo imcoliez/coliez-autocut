@@ -697,7 +697,10 @@ class Guard:
 def lower_start(text, speech):
     """'Bu videoda' ardina eklenen cumlenin bas harfi kucuk olur; konusmada cumle icinde de buyuk yazilan ozel ad kalir."""
     w = re.match(r'[^\W\d_]+', text)
-    if not w or (len(w.group()) > 1 and w.group().isupper()) or re.search(r'[a-zçğıöşü,] %s\b' % re.escape(w.group()), speech):
+    if not w or (len(w.group()) > 1 and w.group().isupper()):
+        return text
+    word = w.group()    # kucuk harfle de soylenmisse ozel ad degildir (konusma dokumu bazi sozcukleri rastgele buyutuyor)
+    if re.search(r'[a-zçğıöşü,] %s\b' % re.escape(word), speech) and not re.search(r'\b%s\b' % re.escape(low_tr(word)), speech):
         return text
     return low_tr(text[0]) + text[1:]
 
@@ -707,8 +710,8 @@ def describe(text, start, game, chosen, guard):
     text = re.sub(r'\s+', ' ', re.sub(r'[*_`]', '', EMOJI_RE.sub('', str(text or '')))).strip().strip('"“”')
     text = re.sub(r'^Ben [^!.?]{1,40}!\s*', '', text)
     text = re.sub(r"^%s(?:['’]\w+)?\s+" % re.escape(game), '', text, flags=re.I) if game and text.startswith(locative(game)) else text
-    text = re.sub(r'^bu videoda,?\s+', '', text, flags=re.I)
-    keep = [s for s in SENTENCE_END.split(text) if s and guard.sentence(s)]
+    text = re.sub(r'^(?:bu videoda[,.]?\s+)+', '', text, flags=re.I)
+    keep = [s for s in SENTENCE_END.split(text) if len(s.split()) > 1 and low_tr(s).rstrip('.') != 'bu videoda' and guard.sentence(s)]
     keep = keep or [s.rstrip('.!? ') + '.' for s in (c['olay'] for c in chosen[1:]) if guard.clean(s) and not guard.invented(s)][:4]
     keep = keep or ['yaşadıklarımız.']
     out = start + ' ' + clean_line(lower_start(keep[0], guard.speech), DESC_MAX - len(start) - 1)

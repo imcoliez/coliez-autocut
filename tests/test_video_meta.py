@@ -265,6 +265,19 @@ def test_other_part_of_a_series_is_another_game():
     assert vm.episode_info(titles, 'GTA 5')['siradaki'] == 3
 
 
+def test_unknown_game_description_does_not_repeat_its_opening():
+    class Guard:
+        speech = ''
+
+        def sentence(self, text):
+            return True
+
+    text = "Ben Coliez! Bu videoda. " + ' '.join('Kapıyı %d kez açtık.' % i for i in range(9))
+    out = vm.describe(text, 'Ben Coliez! Bu videoda', '', [], Guard())
+    assert out.lower().count('bu videoda') == 1 and out.count('açtık') == vm.DESC_SENTENCES
+    assert vm.lower_start('Diş aldık.', 'bir Diş, sonra diş') == 'diş aldık.' and vm.lower_start('Samet geldi.', 'sonra Samet') == 'Samet geldi.'
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

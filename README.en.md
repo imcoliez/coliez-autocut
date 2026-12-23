@@ -44,6 +44,7 @@ Your assistant inside the panel: a free AI that runs on your computer, with no q
 - **Title and thumbnail ideas** in your channel's own style, with the full game name and the next episode number.
 - **Looks things up** on Wikipedia, Steam, YouTube and a news archive when you are online, and shows sources if you ask. Offline, it answers from what it knows.
 - **Writes first** when a job ends or on the first start of the day. You can turn this off in Settings.
+- **Has a temper:** he runs on tea, grumbles about renders stuck at 99% and works at his own desk in the progress window, with a brush for thumbnails and scissors for cuts. Settings can mute him.
 - **Tidy chats:** separate chats, groups, one-click clearing with undo.
 
 The little character follows your mouse, takes tea breaks and falls asleep. You can grab, shake and throw it.
