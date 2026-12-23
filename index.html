@@ -385,9 +385,13 @@
   .card{max-height:92%;overflow:auto;width:92%;max-width:440px;padding:16px;border:1px solid var(--line-2);border-radius:var(--r-lg);background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.45)}
   #busy .card{width:88%;max-width:400px}
   #edbox .card{max-width:none}
-  .gamerow{margin:0 0 6px 34px;align-items:center;gap:8px}
-  .gamerow input{flex:1;min-width:120px}
-  .gamerow small{flex-basis:100%}
+  .gamerow{display:flex;align-items:center;gap:10px 14px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .gamerow .chip{background:var(--accent-tint);color:var(--info)}
+  .gamerow label{display:flex;flex-direction:column;flex:1 1 0;min-width:0;margin:0}
+  .gamerow b{font-size:var(--t-m);font-weight:500;color:var(--fg)}
+  .gamerow small{font-size:var(--t-s);line-height:1.4;margin-top:1px}
+  .gamerow input{flex:0 1 52%!important;width:auto!important;min-width:0;text-overflow:ellipsis}
+  .gamerow .chip{margin-right:-4px}
   .mt{margin-bottom:12px;font-size:var(--t-l);font-weight:600;letter-spacing:.01em}
   .mbarwrap{overflow:hidden;height:4px;margin-bottom:12px;border-radius:2px;background:var(--line)}
   #mbar{height:100%;width:0;transition:width .3s;background:var(--accent)}
@@ -595,7 +599,7 @@
   .mk-bardak{transform-box:fill-box;transform-origin:center;animation:mkic 5s ease-in-out infinite}@keyframes mkic{0%,30%,75%,100%{transform:none}42%,62%{transform:translate(-8px,-4px) rotate(-18deg)}}
   .mk-buhar,.mk-z{animation:mkbuhar 1.6s ease-out infinite}.mk-buhar.b2{animation-delay:-.8s}@keyframes mkbuhar{from{opacity:.9}to{opacity:0;transform:translateY(-5px)}}
   .mk-z{animation:mkz 3s ease-out infinite}.mk-z.b2{animation-delay:1s}.mk-z.b3{animation-delay:2s}@keyframes mkz{0%{opacity:0;transform:none}20%{opacity:1}100%{opacity:0;transform:translate(10px,-18px)}}
-  .mk-yanik{display:none}.yanik .mk-yanik,.mk.fly.cayli .mk-cay{display:inline}.mk.fly:not(.cayli) .mk-cay,.yanik .mk-cay{display:none!important}.mk.fly.cayli .mk-bardak{animation:none}
+  .mk-yanik{display:none}.sinirli .mk-yanik,.yanik .mk-yanik,.mk.fly.cayli .mk-cay{display:inline}.mk.fly:not(.cayli) .mk-cay,.yanik .mk-cay{display:none!important}.mk.fly.cayli .mk-bardak{animation:none}
   .mk-dokuldu{position:fixed;z-index:499;pointer-events:none;transform-origin:50% 100%;animation:mkdok 5s ease-out both}@keyframes mkdok{0%{transform:scale(.2,.6);opacity:.6}6%{transform:scale(1.06,1.1);opacity:1}10%,75%{transform:none;opacity:1}100%{opacity:0}}
   .mk-sigara{display:none}body.keyifte .mk.play .mk-sigara{display:inline}.mk-kor{animation:mkkor 2s ease-in-out infinite}@keyframes mkkor{50%{fill:#ffd08a}}
   .mk-say.teklif{pointer-events:auto;cursor:pointer;box-shadow:0 0 0 2px var(--accent)}.mk-say.teklif:hover{background:var(--surface-3,#24407f)}
@@ -620,6 +624,8 @@
   body.hal_muzik .lg-bas,body.hal_dans .lg-bas{animation:mkritim .9s ease-in-out infinite}body.hal_oyun .lg-kol{animation-duration:.4s}body.hal_hapsir h1 .logo{animation:mkhapsir 3.2s ease-in-out}
   .mk-a{opacity:0;transition:opacity .2s}body.adim_1 .a1,body.adim_2 .a2,body.adim_3 .a3{opacity:1}.mk-o,.o-konfeti,.o-damla{transform-box:fill-box;transform-origin:center}
   body.hal_kedi .p-kedi,body.hal_modem .p-modem,body.hal_kurye .p-kurye,body.hal_sinek .p-sinek,body.hal_mikrofon .p-mikrofon,body.hal_sandalye .p-sandalye,body.hal_ayna .p-ayna,body.hal_cicek .p-cicek,body.hal_kahve .p-kahve,body.hal_fal .p-fal,body.hal_balon .p-balon,body.hal_yagmur .p-yagmur,body.hal_kar .p-kar,body.hal_pijama .p-pijama,body.hal_tatil .p-tatil,body.hal_kutlama .p-kutlama,body.hal_teselli .p-teselli{display:inline}
+  body.hal_render .p-render,body.hal_cokme .p-cokme,body.hal_kayit .p-kayit,body.hal_senkron .p-senkron,body.hal_surum .p-surum,body.hal_medya .p-medya,body.hal_dolu .p-dolu,body.hal_klavye .p-klavye,body.hal_ates .p-ates,body.hal_revize .p-revize,body.hal_telif .p-telif{display:inline}
+  .mk.play.sinirli:not(.fly) .mk-body{animation:okizgin .22s linear infinite;transform-box:fill-box;transform-origin:50% 100%}@keyframes okizgin{0%,100%{transform:translateX(-1px) rotate(-1.5deg)}50%{transform:translateX(1px) rotate(1.5deg)}}body.adim_2 .z2{animation:ozip .5s ease-in-out infinite}body.adim_3 .g3{animation:ogel .7s ease-out both}
   body.adim_1 .g1,body.adim_2 .g2{animation:ogel .7s ease-out both}@keyframes ogel{from{transform:translateX(26px);opacity:0}}
   body.adim_3 .c3{animation:ogit .9s ease-in .3s both}@keyframes ogit{to{transform:translateX(30px);opacity:0}}
   body.adim_1 .w1,body.adim_2 .w2,body.adim_3 .w3{animation:osalla .7s ease-in-out infinite}@keyframes osalla{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
@@ -801,6 +807,7 @@
 <script defer src="js/bot-core.js"></script>
 <script defer src="js/botpremiere.js"></script>
 <script defer src="js/bot-acts.js"></script>
+<script defer src="js/mascotrage.js"></script>
 <script defer src="js/mascotevents.js"></script>
 <script defer src="js/mascotplay.js"></script>
 <script defer src="js/bot.js"></script>
@@ -879,7 +886,7 @@
       <label class="stepx"><input id="all_tlsubs" type="checkbox"><span><b>Altyazıyı videoya yerleştir</b><small>Tüm videoya; uzun videoda genelde kapalı kalır</small></span></label>
       <label class="stepx"><input id="all_shorts" type="checkbox" checked><span><b>Shorts çıkar</b><small>Shorts sekmesindeki ayarlarla</small></span></label>
       <label class="stepx"><input id="all_thumb" type="checkbox" checked><span><b>Kapak önerileri</b><small>Logo ve yazıyla 1280x720</small></span></label>
-      <div class="row gamerow"><label for="all_game">Oyun</label><input id="all_game" type="text" maxlength="60" placeholder="Oyunun tam adı"><small id="all_gamenote"></small></div>
+      <div class="gamerow"><label for="all_game"><b>Oyun</b><small id="all_gamenote"></small></label><input id="all_game" type="text" maxlength="60" placeholder="Oyunun tam adı"></div>
       <label class="stepx"><input id="all_meta" type="checkbox" checked><span><b>Başlık ve açıklama</b><small>Başlık önerileri, şablonlu açıklama, bölümler ve etiketler (Yayın sekmesindeki şablonla)</small></span></label>
       <label class="chk" style="margin:8px 0 2px"><input id="all_submask" type="checkbox" checked> Altyazılarda küfürleri sansürle <small>(s***** · videoda, fragmanda, Shorts'ta ve altyazı dosyasında)</small></label>
       <label class="chk" style="margin:2px 0 2px"><input id="all_review" type="checkbox"> Altyazıyı kontrol etmem için dur <small>(bilgisayar başındaysan)</small></label>

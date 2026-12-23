@@ -50,11 +50,12 @@
   if (EV) Object.assign(PROPS, EV.PROPS);
   const props = (skip) => Object.keys(PROPS).filter((k) => !(skip || []).includes(k)).map((k) => `<g class="mk-p p-${k}">${PROPS[k]}</g>`).join('');
   const FACES = {   // gozlerin yerine gecen cizimler
+    kizgin: '<ellipse cx="25" cy="34" rx="3.4" ry="3.8" fill="#fff"/><ellipse cx="39" cy="34" rx="3.4" ry="3.8" fill="#fff"/><circle cx="26" cy="34.500" r="1.700" fill="#7a1420"/><circle cx="38" cy="34.500" r="1.700" fill="#7a1420"/><path d="M19 26.500l10 4.500M45 26.500l-10 4.500" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
     mutlu: '<path d="M21 35q4-7 8 0M35 35q4-7 8 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
     saskin: '<circle cx="25" cy="32" r="5" fill="#fff"/><circle cx="39" cy="32" r="5" fill="#fff"/><circle cx="25" cy="32" r="1.8" fill="#1b2f66"/><circle cx="39" cy="32" r="1.8" fill="#1b2f66"/>',
     donmus: '<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path class="mk-spin" d="M25 32a1.2 1.2 0 0 1 2.2.6 2.8 2.8 0 0 1-5 1.2 4.3 4.3 0 0 1 4-5.6 5 5 0 0 1 4 4"/><path class="mk-spin" d="M39 32a1.2 1.2 0 0 1 2.2.6 2.8 2.8 0 0 1-5 1.2 4.3 4.3 0 0 1 4-5.6 5 5 0 0 1 4 4"/></g>',
   };
-  const MOUTH = { saskin: 'M29.5 45a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0', donmus: 'M26 46q2-3 4 0t4 0t4 0', mutlu: 'M26 42q6 8 12 0' };
+  const MOUTH = { kizgin: 'M25.5 46.500q6.500-5.500 13 0', saskin: 'M29.5 45a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0', donmus: 'M26 46q2-3 4 0t4 0t4 0', mutlu: 'M26 42q6 8 12 0' };
   // <use> kopyasinin parcalari tek tek oynatilamaz: figur sayfaya acik cizim olarak konur
   function live(px) {
     const s = document.createElementNS(NS, 'svg');
@@ -72,6 +73,7 @@
   function mood(s, name) {
     const eyes = s.querySelector('.mk-eyes'), mouth = s.querySelector('path[d^="M27 44"],path.mk-mouth');
     if (mouth && !mouth.dataset.d) { mouth.dataset.d = mouth.getAttribute('d'); mouth.classList.add('mk-mouth'); }
+    s.classList.toggle('sinirli', name === 'kizgin');   // kizarir, tepesinden duman cikar, titrer
     eyes.style.display = name ? 'none' : '';
     s.querySelector('.mk-face').innerHTML = FACES[name] || '';   // yalnizca yukaridaki sabit cizimler
     if (mouth) mouth.setAttribute('d', MOUTH[name] || mouth.dataset.d);

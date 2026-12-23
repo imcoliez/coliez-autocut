@@ -56,15 +56,13 @@
     const top = shares(picks, (p) => p.look + '|' + p.fx)[0];
     return top ? { look: top.key.split('|')[0], fx: top.key.split('|')[1], n: picks.length } : null;
   }
-  // Kac ayri andan kare alinacak: cok secenekte ayni an ikinci bir tarzla da cizilir (hem hizli hem en iyi anlar kalir)
-  const momentCount = (n) => (n > 5 ? Math.max(5, Math.ceil(n * 0.6)) : n);
   // Kaynak kare ne kadar yakindan kirpilsin
   const ZOOM = { yakin: 1.8, kahraman: 1.45, temiz: 1.3, kare: 1.2 };
   // Karakterin cevresindeki isik cizgisi bu tarzlarda kendiliginden gelir
   const GLOWS = ['aksiyon', 'yakin', 'destan'];
   const zoomOf = (look) => ZOOM[look] || 1.35;
 
-  const api = { LOOKS, FXS, RAW, parse, record, plan, summary, shares, deal, momentCount, zoomOf, GLOWS, nameOf, okLook, okFx };
+  const api = { LOOKS, FXS, RAW, parse, record, plan, summary, shares, deal, zoomOf, GLOWS, nameOf, okLook, okFx };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACCOVERSTYLE = api;
 })();

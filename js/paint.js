@@ -40,14 +40,15 @@
   const writeJpg = (c, file) => { const u = c.toDataURL('image/jpeg', 0.95); fs.writeFileSync(file, Buffer.from(u.slice(u.indexOf(',') + 1), 'base64')); };
   // Karakter bulunduysa ona yakinlasir; yoksa karenin ortasindan kirpar: oyunun kenarlardaki gostergeleri disarida kalir
   const found = new WeakMap();   // kare -> {part, colors}: ayni kare yeniden cizilince karakter bir daha aranmaz
+  const SCENE_ZOOM = 1.42;       // karaktersiz sahne: alttaki alet simgeleri, ustteki pusula kirpilir (oyunlarin gostergeleri kenardadir)
   function writeRef(img, file, size, zoom, look) {
     const k = REF_LONG / Math.max(...size), W = Math.round(size[0] * k), H = Math.round(size[1] * k), c = document.createElement('canvas');
     c.width = W; c.height = H;
-    const fit = Math.min(img.width / W, img.height / H) / zoom, sw = W * fit, sh = H * fit;
+    const near = look && zoom < SCENE_ZOOM ? SCENE_ZOOM : zoom, fit = Math.min(img.width / W, img.height / H) / near, sw = W * fit, sh = H * fit;
     const g = c.getContext('2d'), own = look && found.get(img), box = own ? SJ.crop(own.part, img.width, img.height, W / H, look) : null;
     g.imageSmoothingQuality = 'high';
     if (box) g.drawImage(img, box.x, box.y, box.w, box.h, 0, 0, W, H);
-    else g.drawImage(img, (img.width - sw) / 2, (img.height - sh) * 0.55, sw, sh, 0, 0, W, H);
+    else g.drawImage(img, (img.width - sw) / 2, (img.height - sh) * 0.42, sw, sh, 0, 0, W, H);
     writeJpg(c, file);
     return !!box;
   }

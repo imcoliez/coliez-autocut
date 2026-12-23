@@ -85,11 +85,6 @@ test('shares add up to one, biggest first', () => {
   assert.ok(Math.abs(s.reduce((a, x) => a + x.share, 0) - 1) < 1e-9);
 });
 
-test('momentCount never asks for more moments than covers', () => {
-  assert.deepEqual([1, 3, 5, 6, 10].map(C.momentCount), [1, 3, 5, 5, 6]);
-  for (let n = 1; n <= 40; n++) { const m = C.momentCount(n); assert.ok(Number.isInteger(m) && m >= 1 && m <= n); }
-});
-
 test('summary names the favourite style', () => {
   assert.equal(C.summary([]), null);
   assert.deepEqual(C.summary([pick('a', 'film', 'neon'), pick('b', 'gece', 'buz'), pick('c', 'gece', 'buz')]), { look: 'gece', fx: 'buz', n: 3 });

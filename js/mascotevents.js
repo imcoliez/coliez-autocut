@@ -146,6 +146,13 @@
     const queue = CHAINS[name] || [name];
     return { queue, recent: recent.concat(name, queue.filter((q) => EVENTS[q] && q !== name)).slice(-Object.keys(EVENTS).length) };
   }
+  // Sinirli kurgu dertleri ayri dosyada: js/mascotrage.js
+  const RAGE = root.ACMASCOTRAGE || (typeof require === 'function' && typeof module !== 'undefined' && module.exports ? require('./mascotrage.js') : null);
+  if (RAGE) {
+    Object.assign(PROPS, RAGE.PROPS); Object.assign(EVENTS, RAGE.EVENTS); Object.assign(CHAINS, RAGE.CHAINS);
+    Object.keys(RAGE.SAY).forEach((k) => { SAY[k] = (SAY[k] || []).concat(RAGE.SAY[k]); });
+    if (root.ACI18N) Object.assign(root.ACI18N.EN, RAGE.EN);
+  }
   // Art arda yapilan hareket mi (sekme degistirme, figure tiklama)? times: anlar (ms)
   const burst = (times, now, count, ms) => times.filter((t) => now - t < ms).length >= count;
 

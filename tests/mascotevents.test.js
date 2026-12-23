@@ -1,5 +1,6 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const E = require('../js/mascotevents.js'), L = require('../js/mascotlife.js');
+const R = require('../js/mascotrage.js');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), dict = read('js/i18n.js'), html = read('index.html'), life = read('js/mascotlife.js');
 const lines = [].concat(...Object.values(E.EVENTS).map((ev) => [].concat(...ev.map((s) => s.say))), ...Object.values(E.SAY));
 const day = new Date(2026, 11, 23, 14), night = new Date(2026, 11, 23, 2), weekend = new Date(2026, 11, 26, 14);
@@ -9,7 +10,7 @@ test('every event is a short story with its own drawing', () => {
   for (const n of Object.keys(E.EVENTS)) {
     const ev = E.EVENTS[n];
     assert.ok(ev.length >= 2 && ev.length <= 4 && ev.length === new Set(ev.map((s) => s.say[0])).size, n);
-    ev.forEach((s) => assert.ok(['', 'mutlu', 'saskin', 'donmus'].includes(s.face) && s.say.length >= 2, n));
+    ev.forEach((s) => assert.ok(['', 'mutlu', 'saskin', 'donmus', 'kizgin'].includes(s.face) && s.say.length >= 2, n));
     assert.ok(E.PROPS[n].length > 200 && html.includes(`body.hal_${n} .p-${n}`), n);
     const open = E.PROPS[n].match(/<g[ >]/g) || [], shut = E.PROPS[n].match(/<\/g>/g) || [];
     assert.equal(open.length, shut.length, n);
@@ -20,7 +21,7 @@ test('every event is a short story with its own drawing', () => {
 test('lines are new, short, translated and clean', () => {
   assert.ok(lines.length >= 60);
   assert.equal(new Set(lines).size, lines.length);
-  for (const l of lines) { assert.ok(l.length <= 52 && /[.!?]$/.test(l), l); assert.ok(dict.includes(JSON.stringify(l) + ':'), l); assert.ok(!life.includes(`'${l}'`), l); assert.ok(!/pizza|top sek|\p{Extended_Pictographic}/iu.test(l), l); }
+  for (const l of lines) { assert.ok(l.length <= 52 && /[.!?]$/.test(l), l); assert.ok(R.EN[l] || dict.includes(JSON.stringify(l) + ':'), l); assert.ok(!life.includes(`'${l}'`), l); assert.ok(!/pizza|top sek|\p{Extended_Pictographic}/iu.test(l), l); }
 });
 test('chains lead only to states and calls that exist', () => {
   assert.ok(E.CHAINS.siparis.join(' ').includes('kurye doner molada keyif'));

@@ -68,6 +68,9 @@
   ], TALK_EVERY = 12000, TIRED_MS = 90000, NEARLY = 0.8, STIR_MS = 2500, FIRST_CHAT = 6000, CHAT_MIN = 8000, CHAT_MORE = 7000, OFFER_ODDS = 0.15, BIG_ODDS = 0.65, HOUR_ODDS = 0.12, TAB_ODDS = 0.25, QUIET_KEY = 'coliez_figur_sus', CALLS_KEY = 'coliez_figur_aramalar', EVENTS_KEY = 'coliez_figur_olaylar', MUTE_MS = 2500, STEP_MS = 3600, AWAY_MS = 900000, TABS = 5, TABS_MS = 6000, TABS_REST = 60000;
   // Telefon gorusmeleri: yalnizca onun soyledikleri duyulur, aradaki bosluklarda karsi taraf konusur
   const CALLS = [
+    ['Alo, bilgisayarcı mı? Kasa inliyor.', 'Ne sesi mi? Kalkışa geçen uçak sesi!', 'Toz mu almışım? Ömrümde bir kere!', 'İçinden tüy mü çıkar? Kedinindir o!', 'Ne demek yenisini al? Kurgu yarın bitecek!', 'Tamam, bağırmıyorum. Sesim böyle benim!'],
+    ['Buyurun, videonun son hâli hazır.', 'Küçük bir şey mi? Söyleyin.', 'Hepsi mi? Hepsi küçük bir şey mi?', 'Müzik neşeli ama hüzünlü mü olsun?', 'Dün beğendiğiniz yer bu, dün!', 'Tabii efendim. Tabii. Derin nefes aldım.'],
+    ['Alo, telif birimi mi? Bir itirazım var.', 'Hangi şarkı mı? Kapı gıcırtısı o!', 'Evet, bizim kapı. Beste bana ait!', 'Sahibi Norveçli mi? Kapının mı?', 'O zaman gelsin, menteşeyi de yağlasın!', 'Bekliyorum. Müziğinizi de beğenmedim!'],
     ['Usta, kolay gelsin, dönerci mi orası?', 'Bir buçuk dürüm, eti bol olsun.', 'Yok yok, acılı olsun!', 'Ne demek ekmek bitti?', 'Tamam, lavaşa sar, ona da razıyım.', 'Yanına ayran da koy, köpüklü olsun!'],
     ['Alo usta, ben yine o soslu müşteri.', 'Geçen sefer sos azdı, içim yandı.', 'Ekstra sos beş lira mı? Usta, insaf!', 'Ben o dürümü canlı yayında övdüm.', 'Hah, şöyle! Sen adamsın usta.', 'İki dakikaya kapıdayım!'],
     ['Alo, siparişim nerede kaldı usta?', 'Yolda mı? Bir saattir yolda!', 'Kurye hangi yoldan geliyor, Ankara mı?', 'Kapının önünde mi? Zil çalmadı ki.', 'Ha, kulaklık takılıydı bende...', 'Kusura bakma usta, döner soğumadan kapatıyorum!'],

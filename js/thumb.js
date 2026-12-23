@@ -743,7 +743,7 @@
   const dropFrames = () => { if (thDir && fs.existsSync(thDir)) for (const n of fs.readdirSync(thDir)) if (/^_kare_/.test(n)) { try { fs.unlinkSync(path.join(thDir, n)); } catch (e) { /* kalabilir */ } } };
   $('th_go').onclick = () => sourceJob(async (f) => { try { return await makeCovers(f); } finally { dropFrames(); } }, 'th_stat', null, T('Kapaklar hazırlanıyor'));
   async function makeCovers(f) {
-    const count = +$('th_n').value || N_DEF, N = CS.momentCount(count);
+    const count = +$('th_n').value || N_DEF, N = count;   // her kapak ayri bir andan: ayni gorsel iki kapakta kullanilmaz
     // eski an listesi yalnizca ayni sequence, ayni klip uzunlugu (fragman 6 sn'lik anlarla arar), yeterli sayi ve
     // degismemis timeline icin kullanilir; yoksa yeniden hesaplanir
     const end = parseFloat(String(await A.evalJSX('getSeqEnd()'))) || 0;
@@ -783,7 +783,7 @@
     }
     shots.forEach((s) => { delete s.cands; delete s.front; });
     checkCancel();
-    // once her an bir kez, sonra en iyi anlar baska kare, baska yazi ve baska tarzla
+    // her an bir kez; video kisaysa ve an yetmediyse kalan kapaklar baska kare ve baska yaziyla
     for (let k = 0; k < count && shots.length; k++) {
       const m = k % shots.length, again = Math.floor(k / shots.length), s = (again % 2 && shots[m].second) || shots[m], alts = opts ? opts.get(String(m)) || [] : [];
       next.push(Object.assign({ dir: thDir, t: s.t, frame: s.img, face: s.face, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));

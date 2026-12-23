@@ -25,6 +25,7 @@
     repeat: 'M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3',
     camera: 'M3 7h12v10H3zM15 11l6-3v8l-6-3z',
     swap: 'M3 6h8v12H3zM13 6h8v12h-8zM9 12h6',
+    game: 'M7.5 7h9a5 5 0 0 1 5 5.5c0 2.5-.8 5-2.8 5-1.600 0-2.200-2-3.700-2h-6c-1.500 0-2.100 2-3.700 2-2 0-2.800-2.500-2.800-5A5 5 0 0 1 7.500 7zM8.500 10v3.500M6.800 11.700h3.500M15 11h.5M17.500 12.800h.5',
     folder: 'M3 6h6l2 2h10v11H3z'
   };
   const AT = [
@@ -43,6 +44,8 @@
   document.querySelectorAll('.tab[data-tab]').forEach((b) => { if (P[b.dataset.tab]) b.insertBefore(icon(b.dataset.tab), b.firstChild); });
   document.querySelectorAll('.tile[data-go]').forEach((b) => { if (P[b.dataset.go]) b.insertBefore(chip(b.dataset.go), b.firstChild); });
   document.querySelectorAll(AT[0][0]).forEach((l) => { const i = l.querySelector('input'), n = i && AT[0][1][i.id]; if (n) i.insertAdjacentElement('afterend', chip(n)); });
+  const game = document.querySelector('.gamerow');
+  if (game) game.insertBefore(chip('game'), game.firstChild);
   document.querySelectorAll(AT[1][0]).forEach((d) => { const n = AT[1][1][d.id], s = d.querySelector('summary'); if (n && s) s.insertBefore(icon(n), s.firstChild); });
   window.ACICON = { icon };
 })();

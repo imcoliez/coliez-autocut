@@ -40,7 +40,7 @@
   function paint(game) {
     const box = $('all_game');
     if (document.activeElement !== box) box.value = game;
-    $('all_gamenote').textContent = !cur.name ? '' : game ? '' : TH.askedGame(cur.media, cur.name) ? T('Oyun adı hiçbir yere yazılmayacak.') : T('Oyunu bulamadım. Yaz ya da boş bırak, başlarken bir kez sorarım.');
+    $('all_gamenote').textContent = !cur.name ? T('Videonun sequence\'i açılınca bulunur') : game ? T(TH.askedGame(cur.media, cur.name) ? 'Senin yazdığın ad' : 'Videodan bulundu, yanlışsa değiştir') : TH.askedGame(cur.media, cur.name) ? T('Oyun adı hiçbir yere yazılmayacak.') : T('Oyunu bulamadım. Yaz ya da boş bırak, başlarken bir kez sorarım.');
   }
   async function refresh() {
     if (reading || A.isBusy() || Date.now() - last < GAP_MS) return;
