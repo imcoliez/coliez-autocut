@@ -142,6 +142,34 @@ def idea(job, question=''):
     return TITLE_IDEA.replace('{TITLES}', seen).replace('{EP}', note), fix
 
 
+# Arastirma / komut karari modele ayrica sordurulur; soru ya da istek olmayan mesajda (sohbet, dert, saka) bu adim atlanir, cevap hemen baslar
+ASKS = re.compile(r"\?|\b(kim|kimdir|ne|nedir|neden|niye|niçin|nasıl|nere\w*|hangi\w*|kaç\w*|mı|mi|mu|mü|mıdır|midir|anlat|açıkla|araştır|bul|bak|öner|bilgi|who|what|why|how|where|when|which|is|are|does|did|explain|search|tell)\b", re.I)
+THIS_GAME = re.compile(r"\b(bu|şu|this) (oyun|game)(\w*)", re.I)
+
+
+PREMIERE = re.compile(r"premiere|\bproje|project|sequence|timeline|zaman çizelge|\bklip|\bclips?\b|\btrack|imleç|imlec|playhead|işaret|marker|seçili|selected|\bfps\b|çözünürlük|resolution|\bsüre(si|m)?\b|uzunlu|kaç (dakika|saat|parça)|how long", re.I)
+LOOK_MAX = 1800
+
+
+def live_state(job, question, work):
+    """Soru aninda Premiere'den ve panelden okunan durum; yalnizca konu buyken eklenir."""
+    out = []
+    if job.get('premiere') and (work or PREMIERE.search(question)):
+        out.append("Premiere'de şu an (az önce okundu, kesin bilgi):\n" + str(job['premiere'])[:LOOK_MAX])
+    if job.get('panel') and (work or PANEL.search(question)):
+        out.append('Paneldeki ilgili ayarların şu anki değerleri:\n' + str(job['panel'])[:LOOK_MAX])
+    return '\n\n(' + '\n\n'.join(out) + ')' if out else ''
+
+
+def worth_planning(text):
+    return bool(ASKS.search(text) or WANT.search(text) or FRESH.search(text))
+
+
+def name_game(text, game):
+    """'bu oyunun olayi ne' -> 'Moon Sweepers oyununun olayi ne': yoksa internette 'oyunun olayi' araniyor."""
+    return THIS_GAME.sub(lambda m: '%s %s%s' % (game, m.group(2), m.group(3)), text) if game else text
+
+
 def must_look(text):
     return bool(FRESH.search(text)) and not OWN.search(text)
 
@@ -180,7 +208,7 @@ CPU_FACTS = 2600             # ekran karti yoksa okuma yavas: bilgi metni kisa t
 
 
 def system_text(job, cpu, question):
-    """Kurallar + rehber + bilgiler. Islemcide rehber yalnizca panel sorusunda eklenir (okumasi uzun surer)."""
+    """Kurallar + rehber + bilgiler. Islemcide ve kartta yer darken rehber yalnizca panel sorusunda eklenir (okumasi uzun surer)."""
     rules, guide, facts = (str(job.get(k) or '') for k in ('rules', 'guide', 'facts'))
     if not cpu:
         return '\n\n'.join(x for x in (rules, guide, facts) if x)
@@ -344,15 +372,17 @@ def main():
     try:
         ctx = L.CTX_CPU if m.cpu else L.CTX_TIGHT if m.tight else L.CTX
         if job.get('warm'):
-            ask_model(m, [{'role': 'system', 'content': system_text(job, m.cpu, '')}, {'role': 'user', 'content': 'selam'}], L.LOCAL, max_tokens=1)
+            ask_model(m, [{'role': 'system', 'content': system_text(job, m.cpu or m.tight, '')}, {'role': 'user', 'content': 'selam'}], L.LOCAL, max_tokens=1)
             return L.progress(asama='tamam', metin='')
         chat = messages(job, ctx)[1:]
+        chat[-1] = dict(chat[-1], content=name_game(chat[-1]['content'], re.sub(r'\s+', ' ', str(job.get('playing') or '')).strip()[:60]))
         question = chat[-1]['content']
-        job = dict(job, system=system_text(job, m.cpu, question))
+        job = dict(job, messages=chat)
+        job = dict(job, system=system_text(job, m.cpu or m.tight, question))
         L.progress(asama='bot_dusunuyor')
         guide, fix = idea(job, '\n'.join([x['content'] for x in chat if x['role'] == 'user'][:-4:-1]))      # en yeni soz once: seri adi / numara az once soylenmis olabilir
         todo = acts(m, job, chat) if job.get('want') and not guide else []
-        kind, q, q_en = ('yok', '', '') if todo or guide or GREET.match(question) else plan(m, messages(job, ctx), L.LOCAL, bool(job.get('net')) and must_look(question))
+        kind, q, q_en = ('yok', '', '') if todo or guide or GREET.match(question) or not worth_planning(question) else plan(m, messages(job, ctx), L.LOCAL, bool(job.get('net')) and must_look(question))
         kind, q, q_en = as_game(kind, q, q_en, question)
         if not todo and kind == 'komut' and not job.get('want') and WANT.search(question) and not stopped():
             todo = acts(m, job, chat)
@@ -369,7 +399,8 @@ def main():
             text += LONG_NOTE
         if job.get('now') and work_talk(chat):
             text += '\n\n(Panelin şu anki durumu, yalnızca gerekirse kullan: %s)' % str(job['now'])[:700]
-        if not work_talk(chat):
+        text += live_state(job, question, work_talk(chat))
+        if not work_talk(chat) and not PREMIERE.search(question):
             text += '\n\n(Bu bir sohbet. Panelden, sekmelerden, video kurgusundan söz etme; işe bağlama, yalnızca söylenene içten bir karşılık ver.)'
         msgs = messages(dict(job, messages=chat[:-1] + [{'role': 'user', 'content': text}]), ctx)
         temp = IDEA_TEMP if guide else 0.7

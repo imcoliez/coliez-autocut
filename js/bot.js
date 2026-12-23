@@ -36,14 +36,14 @@
   }
   const attempt = (f, d) => { try { return f(); } catch (e) { return d; } };   // bir bolumun bilgisi alinamazsa otekilerle cevap verilir
   function info() {
-    const c = st.channelInfo(), vr = U.getVr && U.getVr(), cov = attempt(() => window.ACTHUMB.brief(), null), src = read || (vr ? { name: vr.name, words: vr.words, end: vr.end, pieces: vr.f && vr.f.clips && vr.f.clips.length } : cov && cov.video) || null;
+    const c = st.channelInfo(), vr = U.getVr && U.getVr(), cov = attempt(() => window.ACTHUMB.brief(), null), src = read || (vr ? { name: vr.name, words: vr.words, end: vr.end, pieces: vr.f && vr.f.clips && vr.f.clips.length, media: vr.f && vr.f.clips && vr.f.clips[0] && vr.f.clips[0].media } : cov && cov.video) || null;
     const words = src && src.words, last = words && words.length ? words[words.length - 1].end : 0;
     const errs = ($('log').innerText || '').split('\n').filter((x) => /⚠/.test(x));
     const tab = document.querySelector('.tab.on');
     return {
       tab: tab && tab.textContent, busy: A.isBusy(), me, today: new Date().toLocaleDateString('tr-TR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
       channel: c && { name: c.ad, handle: c.kulp, subs: c.abone }, stats: attempt(() => window.ACSTATS.brief(), null),
-      video: src && { name: src.name, end: src.end, game: $('th_game').value.trim(), pieces: src.pieces, pace: last > 30 ? Math.round(words.length / (last / 60)) : null }, words,
+      video: src && { name: src.name, end: src.end, game: attempt(() => window.ACTHUMB.gameOf(src.media || '', src.name, src.words), ''), pieces: src.pieces, pace: last > 30 ? Math.round(words.length / (last / 60)) : null }, words,
       moments: vr && vr.items ? vr.items.map((m) => ({ s: m.s, e: m.e, score: m.vs && m.vs.score != null ? m.vs.score : m.score, title: m.event || m.title || m.yazi || '', why: m.why || '', on: m.on })) : [],
       covers: cov ? cov.covers.map((d) => Object.assign({}, d, { img: undefined, light: attempt(() => light(d.img), null) })) : [],
       report: $('all_report').innerText, log: errs
@@ -154,11 +154,11 @@
     list.appendChild(row);
     return { row, box, p };
   }
-  const DO = ['10 kapak yap', '5 Shorts çıkar', 'Sessizlikleri kes', 'Videomu oku'];
-  const TALK = ['Bu videoya başlık öner', 'Bu videoya kapak öner', 'Kanalıma bakıp fikir ver', 'Yeni video fikri araştır'];
+  const DO = [['10 kapak yap', 'i-pic'], ['5 Shorts çıkar', 'i-phone'], ['Sessizlikleri kes', 'i-cut'], ['Videomu oku', 'i-read']];
+  const TALK = [['Bu videoya başlık öner', 'i-title'], ['Bu videoya kapak öner', 'i-pic'], ['Kanalıma bakıp fikir ver', 'i-chart'], ['Yeni video fikri araştır', 'i-search']];
   function hello() {
     const h = el('div', 'bothello'), c = st.channelInfo(), g = B.greet(new Date().getHours(), c && c.ad, seed);
-    const group = (name, qs) => { const s = el('div', 'botasks'); s.appendChild(el('small', '', T(name))); qs.forEach((q) => s.appendChild(btn('', T(q), () => ask(T(q))))); return s; };
+    const group = (name, qs) => { const s = el('div', 'botasks'); s.appendChild(el('small', '', T(name))); qs.forEach(([q, pic]) => { const b = btn('', '', () => ask(T(q))), i = el('i'); i.appendChild(icon(pic, 17)); b.append(i, el('span', '', T(q))); s.appendChild(b); }); return s; };
     h.append(friend(76), el('b', '', T(g.text).replace('{AD}', g.name)), el('p', '', T(g.sub)));
     const two = el('div', 'bottwo'); two.append(group('Hızlı işler', DO), group('Fikir al', TALK)); h.appendChild(two);
     list.appendChild(h);
@@ -332,7 +332,7 @@
     const { row, box, p } = bubble({ role: 'assistant', content: '' }), id = Date.now().toString(36), inp = path.join(dirOf(), `soru_${id}.json`), stop = path.join(dirOf(), `dur_${id}`);
     let part = '', done = false, fact = '', jobs = null;
     const say = (t) => { p.textContent = t; row.classList.add('wait'); atEnd(); };
-    say(T(!warming && (st.isRunning() || A.isBusy()) ? 'Şu an başka bir iş sürüyor, sıra gelince cevaplayacağım' : 'Düşünüyorum')); state('Düşünüyor');
+    say(T('Düşünüyorum')); state('Düşünüyor');
     setRunning({ stop: () => { try { fs.writeFileSync(stop, ''); } catch (e) { /* cevap kendi biter */ } if (!done) finish({ cut: true }); } });
     const finish = (end) => {   // cevap bitince hemen gosterilir; kisi notu arkadan gelir
       done = true;
@@ -353,7 +353,8 @@
       }
       if (done) return;
       const items = idea ? [] : X.related(q, X.collect());
-      write(inp, Object.assign(B.parts(info()), { messages: B.recent(c.msgs), me, stop, net: navigator.onLine !== false, want: !idea && X.wants(q, items), core: X.CORE.map((x) => `${x.id}: ${x.d}${x.arg ? ` (değer: ${x.arg})` : ''}`), items: items.map(X.line), ids: X.CORE.concat(items).map((x) => x.id) }, more));
+      const now0 = info(), look = idea ? '' : await window.ACPRE.read(), known = X.related(q, X.collect(), 10).filter((x) => x.kind !== 'button').map((x) => { const e = $(x.id); return `${x.where ? x.where + ' > ' : ''}${x.name}: ${e.type === 'checkbox' ? (e.checked ? 'açık' : 'kapalı') : x.options ? (e.options[e.selectedIndex] || {}).textContent || '' : e.value}`; }).join('\n');
+      write(inp, Object.assign(B.parts(now0), { premiere: look, panel: known, playing: (now0.video && now0.video.game) || '', messages: B.recent(c.msgs), me, stop, net: navigator.onLine !== false, want: !idea && X.wants(q, items), core: X.CORE.map((x) => `${x.id}: ${x.d}${x.arg ? ` (değer: ${x.arg})` : ''}`), items: items.map(X.line), ids: X.CORE.concat(items).map((x) => x.id) }, more));
       const end = await talkTo(inp, (ev) => {
         if (ev.asama === 'bot_not') fact = String(ev.metin || '').trim();
         if (done) return;
@@ -440,6 +441,7 @@
   const grow = () => { const x = $('bot_text'); x.style.height = '36px'; x.style.height = Math.min(140, x.scrollHeight) + 'px'; $('bot').classList.toggle('typed', !!x.value.trim()); };
   $('bot_text').oninput = grow;
   $('bot_open').onclick = () => show($('bot').style.display === 'none');
+  document.querySelectorAll('.chatopen').forEach((b) => { b.onclick = () => show(true); });   // is surerken de konusulur
   $('bot_close').onclick = () => show(false);
   document.querySelector('.bothead .mk').replaceWith(friend(30));
   $('bot_new').onclick = newChat;
@@ -452,7 +454,7 @@
   // Timeline'daki konusma: daha once yaziya dokulduyse hemen, yoksa bir kez dinlenir
   const readVideo = () => A.sourceJob(async (f) => {
     const r = await A.timelineWords(f.clips, [], false, T('Videon okunuyor'), false), end = parseFloat(String(await A.evalJSX('getSeqEnd()'))) || 0;
-    read = { name: (f.info && f.info.name) || '', words: r.words, end, pieces: f.clips.length };
+    read = { name: (f.info && f.info.name) || '', words: r.words, end, pieces: f.clips.length, media: (f.clips[0] && f.clips[0].media) || '' };
     log('✔ ' + T('Videonu okudum. Şimdi hakkında ne istersen sorabilirsin.'));
     return true;
   }, null, null, T('Videon okunuyor'));

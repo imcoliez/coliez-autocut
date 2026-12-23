@@ -12,7 +12,7 @@
 #   tools\             yt-dlp (kanal bağlama ve kanalın son başlıkları)
 #
 # Kurallar: her dosya scripts\ai\manifest.json'daki SHA256 ile doğrulanır; kaynak çalışmazsa sıradaki kaynak
-# (en son: Coliez Studio'nun kendi GitHub yedeği) denenir; büyük dosyalar kaldığı yerden devam eder;
+# (resmi siteden sonra Coliez Studio'nun kendi GitHub arşivi) denenir; büyük dosyalar kaldığı yerden devam eder;
 # ekran kartı kurulumdan sonra gerçekten denenir, çalışmazsa işlemci sürümüne geçilir.
 # Tekrar çalıştırmak güvenlidir: yalnızca eksik ya da bozuk olan tamamlanır.
 param(
@@ -160,6 +160,7 @@ $script:NetSaid = [datetime]::MinValue; $script:NetErrAt = [datetime]::MinValue
 # farklı kaynakların yarım parçaları karışmaz.
 function Get-Sources($f) {
   $dest = Join-Path $RT $f.dest; $size = [int64]$f.size; $list = @(); $si = 0
+  $f.urls = @(Sort-Urls @($f.urls))
   foreach ($u in @($f.urls)) {
     $pcs = @()
     if ($Man.mirror -and $u.StartsWith($Man.mirror) -and [int]$f.parts -gt 0) {
@@ -349,7 +350,9 @@ function Get-Files($Files) {
         if ($pc.Grew) { $pc.Tries = 0 }   # ilerleyen ama kopan bağlantı: deneme hakkı baştan (yavaş internette boşa geçiş olmasın)
         $pc.Tries++
         # HTTP hatası (404 vb., curl 22) kalıcıdır: bir kez daha dene, sonra hemen sıradaki adrese geç
-        if ($pc.Tries -gt $Backoff.Count -or ($r -eq '22' -and $pc.Tries -ge 2)) { Switch-Source $j "curl $r" $net; break }
+        # hiç veri gelmeyen kaynakta oyalanma: sırada başka kaynak varsa iki denemeden sonra ona geç
+        $dead = ($pc.Tries -ge 2 -and ($j.Si + 1) -lt $j.Srcs.Count -and -not @($j.Pieces | Where-Object { (Get-Len $_.Path) -gt 0 }).Count)
+        if ($dead -or $pc.Tries -gt $Backoff.Count -or ($r -eq '22' -and $pc.Tries -ge 2)) { Switch-Source $j "curl $r" $net; break }
         $pc.Next = (Get-Date).AddSeconds($Backoff[$pc.Tries - 1])
       }
     }

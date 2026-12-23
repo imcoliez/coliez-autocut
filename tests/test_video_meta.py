@@ -208,6 +208,63 @@ def test_title_case_restores_game_name_and_capitals():
     assert f("Minecraft'ta ev yaptık", 'Minecraft') == "Minecraft'ta ev yaptık"
 
 
+TALK = 'merhaba arkadaşlar bugün Samet ile ayı temizledik diş fırçası aldım tozları kapsüle koyup fırlattık kral temizletti bize'
+OLD = ["GTA 5'TE TANK ÇALDIK! #4", 'KÖYÜ YAKTIK! - Mount & Blade: Warband Osmanlı Senaryosu #10', 'ZAM GELDİ! | SUPERMARKET SIMULATOR #8']
+
+
+def unknown(raw, channel='Ali', chosen=None, titles=OLD, speech=TALK):
+    a = SimpleNamespace(channel=channel, game=vm.text_tools.game_name('oyun'), aliases='warband')
+    titles, ep = vm.next_episode(titles, a.game, '2026-12-23 20-23-13.mkv', 0, speech)
+    return vm.build(json.dumps(raw), chosen or [{'t': 0, 'olay': 'Giriş'}], a, ep, titles, speech, OLD, speech), ep
+
+
+def test_unknown_game_leaves_no_trace():
+    m, ep = unknown({'basliklar': ['Tozları fırlattık!', 'Ayı temizledik, tozları kapsüle koyup fırlattık - Warband', "GTA 5'te diş fırçası aldık!"],
+                     'aciklama': "Ben Ali! Bu videoda Samet ile ayı temizledik. Mount & Blade: Warband'da toz fırlattık. Tozları kapsüle koyduk.",
+                     'soru': '', 'bolumler': [], 'etiketler': ['toz kapsülü', 'diş fırçası', 'temizlik']})
+    assert ep is None and m['basliklar'] == ['TOZLARI FIRLATTIK!'], m['basliklar']
+    assert m['ilk_satir'].split('\n')[0] == 'Ben Ali! Bu videoda Samet ile ayı temizledik. Tozları kapsüle koyduk.', m['ilk_satir']
+    everything = ' '.join(m['etiketler'] + m['hashtagler'])
+    assert 'oyun' not in everything and 'türkçe' not in everything and 'warband' not in everything and m['etiketler'][0] == 'toz kapsülü'
+    assert '#dişfırçası' in m['hashtagler'] and all(t == t.strip() for t in m['etiketler'])
+    assert vm.first_line_start('', '') == 'Bu videoda'
+
+
+def test_doubtful_text_is_dropped_not_invented():
+    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 60, 'olay': 'Tozları fırlatıyoruz'}, {'t': 120, 'olay': 'Kapsülü alıyoruz'}, {'t': 180, 'olay': 'x' * 60}]
+    m, _ = unknown({'basliklar': ["Kral'dan gelen mesajı aldık!", 'Uzaylı ordusunu yendik!', 'Siktir et dedik!'],
+                    'aciklama': 'Uzaylı ordusuyla savaşıyoruz. Kral bize görev veriyor.', 'soru': 'Kral haklı mıydı?',
+                    'bolumler': [{'zaman': '1:00', 'ad': 'Kral Mesajı'}, {'zaman': '2:00', 'ad': 'Kapsül Alma'}, {'zaman': '3:00', 'ad': 'Ejderha Savaşı'}],
+                    'etiketler': ['kral']}, channel='', chosen=chosen)
+    assert [(c['t'], c['ad']) for c in m['bolumler']] == [(0, 'Giriş'), (60, 'Tozları fırlatıyoruz'), (120, 'Kapsül Alma')], m['bolumler']
+    assert m['basliklar'][0] == 'TOZLARI FIRLATIYORUZ' and not any('KRAL' in t or 'UZAY' in t for t in m['basliklar']), m['basliklar']
+    assert m['ilk_satir'].startswith('Bu videoda tozları fırlatıyoruz. Kapsülü alıyoruz.') and 'Kral' not in m['ilk_satir'], m['ilk_satir']
+    assert m['etiketler'] == []
+
+
+def test_missing_chapter_does_not_shift_names():
+    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 60, 'olay': 'Tozları fırlatıyoruz'}, {'t': 120, 'olay': 'Kapsülü alıyoruz'}]
+    m, _ = unknown({'bolumler': [{'zaman': '0:00', 'ad': 'Giriş'}, {'zaman': '2:00', 'ad': 'Kapsül Alma'}]}, chosen=chosen)
+    assert [c['ad'] for c in m['bolumler']] == ['Giriş', 'Tozları fırlatıyoruz', 'Kapsül Alma']
+
+
+def test_schema_fixes_chapter_times():
+    import compact_json
+    s = vm.meta_schema([{'t': 0}, {'t': 61.5}])['properties']['bolumler']
+    assert s['minItems'] == s['maxItems'] == 2 and s['items']['properties']['zaman']['enum'] == ['0:00', '1:01']
+    assert compact_json.grammar(vm.meta_schema([{'t': 0}, {'t': 61.5}])) and 'enum' not in vm.META_SCHEMA['properties']['bolumler']['items']['properties']['zaman']
+
+
+def test_model_sees_only_events_of_old_titles():
+    assert vm.event_titles(OLD) == ['TANK ÇALDIK!', 'KÖYÜ YAKTIK!', 'ZAM GELDİ!']
+
+
+def test_other_part_of_a_series_is_another_game():
+    titles = ["GTA 4'TE KAÇTIK #7", "GTA 5'TE KAÇTIK #2", "GTA'DA KAÇTIK #1", 'Trust me #9']
+    assert vm.same_game(titles, 'GTA 5') == titles[1:3] and vm.same_game(titles, 'Rust') == []
+    assert vm.episode_info(titles, 'GTA 5')['siradaki'] == 3
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

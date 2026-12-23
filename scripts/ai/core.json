@@ -1,5 +1,5 @@
 {
- "note": "setup-runtime.ps1 / get-whisper.ps1 icin sabit surumler: her dosya SHA256 ile dogrulanir; once ai-1 yedegi, olmazsa resmi adres (tools/core_backup.py, tools/offline_backup.py).",
+ "note": "setup-runtime.ps1 / get-whisper.ps1 icin sabit surumler: her dosya SHA256 ile dogrulanir; once resmi adres, olmazsa ai-1 yedegi (tools/core_backup.py, tools/offline_backup.py).",
  "mirror": "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/",
  "uv": {
   "version": "0.13.13",
@@ -7,8 +7,8 @@
   "size": 15732878,
   "sha256": "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a",
   "urls": [
-   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__uv-0.13.13-x86_64-pc-windows-msvc.zip",
-   "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip"
+   "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip",
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__uv-0.13.13-x86_64-pc-windows-msvc.zip"
   ]
  },
  "ffmpeg": {
@@ -17,8 +17,8 @@
   "size": 119467219,
   "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
   "urls": [
-   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ffmpeg-9.1-essentials_build.zip",
-   "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
+   "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ffmpeg-9.1-essentials_build.zip"
   ]
  },
  "whisper_cpp": {
@@ -27,8 +27,8 @@
   "size": 9168428,
   "sha256": "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
   "urls": [
-   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__whisper-bin-x64-b5907.zip",
-   "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip"
+   "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__whisper-bin-x64-b5907.zip"
   ]
  },
  "ggml_medium": {
@@ -37,8 +37,8 @@
   "size": 1533763059,
   "sha256": "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
   "urls": [
-   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ggml-medium-5359861c.bin",
-   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin"
+   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin",
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ggml-medium-5359861c.bin"
   ]
  },
  "ggml_small": {
@@ -47,8 +47,8 @@
   "size": 487601967,
   "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
   "urls": [
-   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ggml-small-5359861c.bin",
-   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin"
+   "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin",
+   "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/core__ggml-small-5359861c.bin"
   ]
  },
  "faster_whisper": {

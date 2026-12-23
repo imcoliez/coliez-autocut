@@ -44,6 +44,7 @@ js/
   calls.js, subpanel.js  Konuşmadaki abone / beğeni / yorum çağrılarını bulma ve panel animasyonu
   meta.js                Başlık, açıklama, bölümler, etiketler
   bot.js, bot-core.js    Chat Coliez: sohbet ekranı, sohbet listesi, mesaj biçimi, panel bilgisi
+  botpremiere.js         Sohbetin Premiere'e bakan gözü: projenin o anki durumu (jsx botState, yalnızca okur) ve zamana git / işaret / kaydet
   bot-acts.js            Yazıyla ya da sesle verilen işler (yeni düğme eklersen komutunu buraya yaz)
   botnudge.js            Kendiliğinden yazılan mesajlar (iş bitince, günün ilk açılışında); model çalıştırmaz
   mascotplay.js, mascotlife.js   Figürün fiziği ve laf listeleri; molaları, uykusu, kendiliğinden konuşması
@@ -72,6 +73,7 @@ scripts/
   text_tools.py          Türkçe metin yardımcıları
   cover_text.py          Kapak yazısı seçenekleri ve denetimi
   paint.py               Kapak resmini çizer (stable-diffusion.cpp + FLUX.2 klein 4B); kaynağı her zaman videonun karesidir
+  people.py              Karede insan var mı (YOLOX-S, işlemcide): eşya insan sanılmaz, boş sahneye insan çizilmez
   cover_wish.py          Panele yazılan kapak isteğini ayırır: görüntü, yazı, görünüm, yer
   channel_info.py        Kanal adı, resmi ve son başlıklar (anahtarsız)
   channel_stats.py       Kanal istatistikleri: kanal sayfası + RSS + yt-dlp (anahtarsız), panel tarafı js/chstats.js
@@ -121,8 +123,8 @@ Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de git deposudu
 
 Kural: **hiçbir bileşen "en son sürüm"den indirilmez.** Hepsi `scripts/ai/manifest.json` içinde sürüm, boyut, SHA256 ve kaynak listesiyle sabitlenir.
 
-- Her dosya için `urls` sıralıdır: **önce bu deponun GitHub sürümündeki yedek** (`mirror`, şu an `ai-1` etiketi), olmazsa resmi yayıncı. Sihirbaz sırayla dener, her indirmeyi SHA256 ile doğrular, büyük dosyalar `parts` kadar parçalıdır ve kaldığı yerden devam eder.
-- Python'un kendisi, altyazı motorunun paketleri ve Whisper modelleri de yedektedir (`core.json` içindeki `python`, `fw_wheels`, `whisper_models.*.files`; `tools/offline_backup.py`). Yani kurulum yalnızca bu depoya ihtiyaç duyar. Depo da kapanırsa: `tools/yedek_klasoru.ps1 "E:\Coliez Studio Yedek"` her şeyi (yaklaşık 20 GB) harici diske indirir; o klasördeki `ColiezStudioKurulum.exe` internetsiz kurar.
+- Her dosya için `urls` sıralıdır: **önce resmi yayıncı**, olmazsa bu deponun GitHub sürümündeki yedek (`mirror`, şu an `ai-1` etiketi). Sihirbaz sırayla dener, her indirmeyi SHA256 ile doğrular, büyük dosyalar `parts` kadar parçalıdır ve kaldığı yerden devam eder.
+- Python'un kendisi, altyazı motorunun paketleri ve Whisper modelleri de yedektedir (`core.json` içindeki `python`, `fw_wheels`, `whisper_models.*.files`; `tools/offline_backup.py`). Yani resmi sitelerin hepsi kapansa da kurulum yalnızca bu depoyla yapılabilir. Depo da kapanırsa: `tools/yedek_klasoru.ps1 "E:\Coliez Studio Yedek"` her şeyi (yaklaşık 20 GB) harici diske indirir; o klasördeki `ColiezStudioKurulum.exe` internetsiz kurar.
 - Panel, bileşenlerin internetteki yeni sürümlerine bakmaz; sürümler bilerek sabittir.
 - Kurulumdan sonra GPU gerçekten denenir; çalışmazsa CPU sürümüne geçilir.
 - Kapak çizen yapay zekâ (manifest'te `"group": "paint"`, yaklaşık 5 GB) isteğe bağlıdır ve en son adımda kurulur. Kart 4 GB'tan küçükse ya da denemede çalışmadıysa atlanır. Disk ya da internet yetmez, indirme olmazsa kurulum yine başarılı biter (çıkış 0). Sonuç `ai_status.json` içindeki `paint` alanındadır: `ok`, `card`, `gpu`, `space`, `net`, `failed`. `problems` listesine girmez; sihirbaz bitiş sayfasında bir cümleyle söyler. Kurulumu tekrar çalıştırmak yalnızca eksik dosyaları indirir.

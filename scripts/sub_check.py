@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cover_text as ct  # noqa: E402
@@ -31,13 +32,14 @@ MAX_TOKENS = 200
 MAX_FIXES = 8
 EDGE = re.compile(r"^[^\w*]+|[^\w*]+$")
 
-PROMPT = """Sen Türkçe altyazı düzeltmenisin. Aşağıda bir oyun videosunun otomatik ses tanımayla çıkarılmış altyazısı var. Oyun: {GAME}.{NAMES}
+PROMPT = """Sen Türkçe altyazı düzeltmenisin. Aşağıda bir oyun videosunun otomatik ses tanımayla çıkarılmış altyazısı var. {GAME}{NAMES}
 Ses tanımanın emin olamadığı yerler numaralı köşeli parantezde: [12:kelime]. Görevin yalnızca bunların içinden YANLIŞ DUYULMUŞ olanları bulmak: anlamsız ya da cümleye uymayan kelimenin yerine, sesçe çok benzeyen ve cümleye oturan doğru kelimeyi yaz.
 
 Kurallar:
 - Konuşma günlük ağızla: "geliyo", "yapıcaz", "napıyon", "bi", "abi", "lan" HATA DEĞİLDİR. Devrik ya da yarım cümle de hata değildir.
 - Cümlede garip duran her kelime için aklına gelen en olası doğru kelimeyi yaz: her önerini ses kaydıyla biz karşılaştıracağız, sese uymayanı atacağız. Anlamı yerinde olanları YAZMA. Eş anlamlı yazma, cümleyi güzelleştirme, kelime ekleme. Küfürlere ve sayılara dokunma.
 - Yeni kelime eskisiyle neredeyse aynı duyulmalı ("zırı" -> "zırhı", "cidami" -> "ciddi mi", "tü gördüm" -> "tükürdüm").
+- Yazdığın kelime gerçek bir Türkçe kelime olsun; doğrusunu bilmiyorsan o numarayı yazma.
 - Yanlış, yandaki kelimeyle birlikteyse ikisinin yerine geçecek doğru yazıyı yaz.
 
 {LINES}
@@ -54,12 +56,16 @@ def bare(w):
     return ct.lower_tr(EDGE.sub('', str(w)))
 
 
+NEAR = 1                     # supheli satirin iki yanindan okunan satir: supheli yeri olmayan uzun bolumler modele hic okutulmaz
+
+
 def chunks(segs):
-    """[[satir sirasi, ...]]: konusma satirlari CHUNK_WORDS kelimelik parcalara."""
+    """[[satir sirasi, ...]]: supheli kelimesi olan satirlar ve komsulari CHUNK_WORDS kelimelik parcalara."""
     out, cur, n = [], [], 0
+    odd = [any(doubtful(w) for w in s.get('words') or []) for s in segs]
     for i, s in enumerate(segs):
         k = len(s.get('words') or [])
-        if not k:
+        if not k or not any(odd[max(0, i - NEAR):i + NEAR + 1]):
             continue
         if cur and n + k > CHUNK_WORDS:
             out.append(cur)
@@ -118,6 +124,11 @@ def widen(words, k, n, new):
     return min(opts, key=lambda x: far(*x))
 
 
+def foreign(text):
+    """Latin alfabesi disinda harf var mi (ses tanima bazen Kore, Kiril, Arap harfi karistiriyor)."""
+    return any(c.isalpha() and 'LATIN' not in unicodedata.name(c, '') for c in str(text))
+
+
 def accept(words, k, n, new, bad=()):
     """Oneri guvenli mi. Donus: yazilacak metin (eski noktalama ve bas harf korunur) ya da None."""
     old = [str(w['w']).strip() for w in words[k:k + n]]
@@ -127,9 +138,11 @@ def accept(words, k, n, new, bad=()):
         return None
     if set(b.split()) < set(a.split()):
         return None  # kelime silinmez
-    if ct.has_swear(a, bad) or ct.has_swear(b, bad):
+    if ct.has_swear(a, bad) or ct.has_swear(b, bad) or foreign(new):
         return None
     fa, fb = a.replace(' ', ''), b.replace(' ', '')
+    if fa and fb.startswith(fa) and len(fb) - len(fa) > TAIL_MAX:
+        return None
     if fa.startswith(fb) or (fb.startswith(fa) and len(fb) - len(fa) == 1 and fb[-1] == 'r'):
         return None  # yalnizca son harf dusuyor / r ekleniyor: gunluk agiz (geliyo / geliyor), hata degil
     sure = min(float(w.get('p', 0) or 0) for w in words[k:k + n]) >= SURE_P
@@ -142,7 +155,10 @@ def accept(words, k, n, new, bad=()):
     return head + new + tail
 
 
-SURE_MIN = -2.5   # llm.chat_words: gercek kelimeler olcumde neredeyse hep -2'nin ustunde
+SURE_MIN = -2.0   # llm.chat_words: gercek kelimeler olcumde neredeyse hep bunun ustunde
+TAIL_MAX = 2      # duyulmayan ek: kelimenin sonuna bundan cok harf uydurulmaz ('aldanmış' -> 'aldanmışıran')
+# Turkcede olmayan dizilis: unlusuz kelime, yan yana 4 unsuz, 3 ayni harf, yan yana 3 unlu
+ODD = re.compile(r'^[^aeıioöuüâîû]+$|[^aeıioöuüâîû]{4}|(.)\1\1|[aeıioöuü]{3}')
 
 
 def known_words(segs, game, names):
@@ -153,8 +169,15 @@ def known_words(segs, game, names):
 
 
 def made_up(text, sure, known):
-    """Model bu kelimeyi yazarken bocaladiysa buyuk ihtimalle boyle bir kelime yok."""
-    return any(w not in known and sure.get(w, 0) < SURE_MIN for w in re.findall(r'[^\W\d_]+', tt.lower_tr(text)))
+    """Model bu kelimeyi yazarken bocaladiysa ya da kelime Turkceye benzemiyorsa buyuk ihtimalle boyle bir kelime yok."""
+    ws = [w for w in re.findall(r'[^\W\d_]+', tt.lower_tr(text)) if w not in known]
+    return any(sure.get(w, 0) < SURE_MIN or ODD.search(w) for w in ws)
+
+
+def guessed(words, k, n, new, known):
+    """Eski kelimede yabanci harf vardi: ne dendigi anlasilmamis. Yalnizca bilinen (net duyulmus, ozel ad) kelime yazilabilir."""
+    old = ' '.join(str(w['w']) for w in words[k:k + n])
+    return foreign(old) and any(w not in known for w in re.findall(r'[^\W\d_]+', tt.lower_tr(new)))
 
 
 def check(llm, game, segs, names=(), bad=()):
@@ -173,7 +196,7 @@ def check(llm, game, segs, names=(), bad=()):
             rows.append(line(segs[i]['words'], marks))
         if not where:
             return out
-        raw, sure = llm.chat_words(tt.fill(PROMPT, {'GAME': game, 'NAMES': who, 'LINES': '\n'.join(rows)}), 0.0, MAX_TOKENS, SCHEMA, repeat=1.0)
+        raw, sure = llm.chat_words(tt.fill(PROMPT, {'GAME': tt.game_line(tt.game_name(game)), 'NAMES': who, 'LINES': '\n'.join(rows)}), 0.0, MAX_TOKENS, SCHEMA, repeat=1.0)
         seen = set()
         for no, new in re.findall(r'"\s*(\d+)\s*=\s*([^"]+?)\s*"', raw or ''):   # yarida kesilen cevapta da tamamlananlar alinir
             if int(no) not in where:
@@ -183,7 +206,7 @@ def check(llm, game, segs, names=(), bad=()):
             words = segs[i]['words']
             k, n = widen(words, k, n, new)
             to = accept(words, k, n, new, bad)
-            if to and (i, k, to) not in seen and not made_up(to, sure, known):
+            if to and (i, k, to) not in seen and not made_up(to, sure, known) and not guessed(words, k, n, to, known):
                 seen.add((i, k, to))
                 out.append({'seg': i, 'k': k, 'n': n, 'to': to, 'fark': diff(words, k, n, to), 'from': ' '.join(str(w['w']).strip() for w in words[k:k + n])})
         return out
@@ -203,7 +226,7 @@ def main():
     progress(asama='model_yukleniyor')
     llm = Llm(a.llama, a.model, a.gpu_layers)
     try:
-        fixes = check(llm, req.get('game') or 'oyun', req['segs'], req.get('names') or [], req.get('bad') or [])
+        fixes = check(llm, req.get('game') or '', req['segs'], req.get('names') or [], req.get('bad') or [])
     finally:
         llm.close()
     with open(a.out, 'w', encoding='utf-8') as f:

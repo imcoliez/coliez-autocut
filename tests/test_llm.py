@@ -168,10 +168,23 @@ def test_slots_follow_the_free_room_on_the_card():
             sw.vram.plan = lambda exe, r=room: ([], r)
             llm = sw.Llm('gpu.exe', 'm.gguf')
             cmd = seen[-1]
-            assert cmd[cmd.index('-np') + 1] == str(slots) and llm.slots() == slots
+            assert cmd[cmd.index('-np') + 1] == str(slots + 1) and llm.slots() == slots
             assert llm.map(lambda x: x * 2, [1, 2, 3, 4]) == [2, 4, 6, 8]
     finally:
         sw.vram.plan, sw.subprocess.Popen, sw.kill_with_parent, sw.Llm._wait = keep
+
+
+def test_unknown_game_and_address_events():
+    seen = []
+
+    class Fake:
+        def chat(self, prompt, *a, **k):
+            seen.append(prompt)
+            return json.dumps({'olaylar': [{'t': '0:10', 'olay': "Kral'dan mesaj alıyoruz", 'tur': 'normal'}, {'t': '0:10', 'olay': None, 'tur': 'normal'},
+                                           {'t': '0:10', 'olay': 'Kapıyı açıyoruz', 'tur': 'normal'}]})
+    got = sw.extract_events(Fake(), ['[0:10] kral temizletti bize, kapıyı aç'], 'oyun', '', '')
+    assert [e['olay'] for e in got] == ['Kapıyı açıyoruz']
+    assert 'bilinmiyor' in seen[0] and 'OYUN' not in seen[0] and '{' not in seen[0]
 
 
 if __name__ == '__main__':

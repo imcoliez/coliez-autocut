@@ -39,10 +39,10 @@ def quiet(fn, *a):
 class CheckTest(unittest.TestCase):
     def test_scene_without_people_never_mentions_a_character(self):
         for look in paint.LOOKS:
-            p = paint.prompt(look, 'GTA 5', True)
+            p = paint.prompt(look, True)
             self.assertNotRegex(p, r'character|anatomy|Every person')
-            self.assertIn('nobody is added', p)
-        self.assertIn('Every person keeps', paint.prompt('aksiyon', 'GTA 5'))
+            self.assertIn('Nobody and nothing is added', p)
+        self.assertIn('Every person keeps', paint.prompt('aksiyon'))
 
     def test_rejects_empty_and_unsafe_names(self):
         for bad in ({}, {'items': []}, {'items': None}):
@@ -74,15 +74,25 @@ class CheckTest(unittest.TestCase):
 
 class PromptTest(unittest.TestCase):
     def test_works_without_a_game_and_with_unknown_look(self):
-        self.assertIn('Turn this video game screenshot', paint.prompt('film', ''))
-        self.assertIn(paint.LOOKS['film'], paint.prompt('film', None))
-        self.assertIn(paint.LOOKS['kahraman'], paint.prompt('olmayan', 'GTA 5'))
-        self.assertNotIn('{', paint.prompt('gece', '{light} {x}'))
+        self.assertIn('Turn this video game screenshot', paint.prompt('film'))
+        self.assertIn(paint.LOOKS['film'], paint.prompt('film'))
+        self.assertIn(paint.LOOKS['kahraman'], paint.prompt('olmayan'))
+        self.assertNotIn('{', paint.prompt('gece'))
 
-    def test_game_name_is_cleaned(self):
-        self.assertEqual(paint.clean_game('  Mount & Blade:\n"Warband"  {x} '), 'Mount & Blade: Warband x')
-        self.assertEqual(len(paint.clean_game('a' * 500)), paint.GAME_MAX)
-        self.assertEqual(paint.clean_game(None), '')
+    def test_game_name_never_reaches_the_picture(self):
+        """Ad, modeli bildigi oyuna goturuyordu: ay videosuna orta cag adamlari cizildi."""
+        code = paint.script(paint.check(job(game='Mount & Blade: Warband')), 'work/k1')
+        self.assertNotIn('Warband', code)
+
+    def test_empty_scene_keeps_its_own_light(self):
+        p = paint.prompt('film', True)
+        self.assertIn(paint.SCENE_LIGHT, p)
+        self.assertNotIn('golden', p)
+
+    def test_waits_for_the_text_model_to_leave_the_card(self):
+        used = iter([7000, 7000, 2500, 2500])
+        with mock.patch.object(paint.vram, 'devices', lambda x: [(8192, 8000)]), mock.patch.object(paint.vram, 'used_mib', lambda: next(used)), mock.patch.object(paint.time, 'sleep', lambda s: None):
+            self.assertGreater(paint.budget('llama', True), 4)
 
     def test_wish(self):
         for empty in (None, '', '   ', '\n\t', '{}"[]'):
@@ -93,10 +103,10 @@ class PromptTest(unittest.TestCase):
         self.assertNotRegex(paint.wish_prompt('a {wish} "b" \\ $x `y` [z]'), r'[{}"\\$`\[\]]')
 
     def test_ref_size(self):
-        self.assertEqual(paint.ref_size(1024, 576), (768, 432))
-        self.assertEqual(paint.ref_size(720, 1280), (432, 768))
+        self.assertEqual(paint.ref_size(1024, 576), (640, 352))
+        self.assertEqual(paint.ref_size(720, 1280), (352, 640))
         self.assertEqual(paint.ref_size(1024, 576, 512), (512, 288))
-        self.assertEqual(paint.ref_size(10000, 10), (768, 16))
+        self.assertEqual(paint.ref_size(10000, 10), (640, 16))
 
 
 class ScriptTest(unittest.TestCase):

@@ -75,6 +75,35 @@ def test_broken_answer_changes_nothing():
     assert sc.check(Fake('bozuk'), 'oyun', [{'words': ws('bir iki')}]) == []
 
 
+def test_foreign_letters_and_invented_tails_are_refused():
+    assert sc.accept(ws('aldanmış\uc2a4\ud0c0hran'), 0, 1, 'aldanmış\uc2a4\ud0c0') is None
+    assert sc.accept(ws('kapı'), 0, 1, 'k\u0430pı') is None                       # Kiril a
+    assert sc.accept(ws('aldanmış'), 0, 1, 'aldanmışıran') is None
+    assert sc.accept(ws('gel'), 0, 1, 'geldi') == 'geldi'
+
+
+def test_word_heard_with_foreign_letters_cannot_be_invented():
+    segs = [{'words': ws('aldanmıs\uc2a4\ud0c0') + ws('aldanmış', 0.99)}]
+    assert sc.check(Fake('{"d":["1=aldanmaz"]}'), '', segs) == []
+    assert [f['to'] for f in sc.check(Fake('{"d":["1=aldanmış"]}'), '', segs)] == ['aldanmış']
+
+
+def test_impossible_turkish_is_made_up():
+    assert sc.made_up('brtk', {}, set()) and sc.made_up('gelllir', {}, set())
+    assert not sc.made_up('ciddi mi Türkçe saat', {}, set())
+
+
+def test_unknown_game_prompt():
+    seen = []
+
+    class F(Fake):
+        def chat(self, prompt, *a, **k):
+            seen.append(prompt)
+            return '{"d":[]}'
+    sc.check(F(), 'oyun', [{'words': ws('bir')}])
+    assert 'bilinmiyor' in seen[0] and 'Oyun: ' not in seen[0]
+
+
 if __name__ == '__main__':
     t = [v for k, v in list(globals().items()) if k.startswith('test_')]
     for f in t:

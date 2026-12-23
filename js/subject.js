@@ -24,6 +24,18 @@
     }
     return out;
   }
+  // Kisi tanima (scripts/people.py) sonucu {x,y,w,h} kutulari. Cok kucuk (uzaktaki) kisi kapagin karakteri olamaz
+  const BIG = 0.16, PAD = 0.12;
+  const bigPeople = (list) => (list || []).filter((b) => b.h >= BIG);
+  // Kalibin yalnizca gercek kisilerin oldugu yerleri kalir: eldeki esya, makine ve modelin uydurdugu adam silinir
+  function onlyPeople(grid, w, h, people) {
+    const near = people.map((b) => ({ x0: b.x - b.w * PAD, x1: b.x + b.w * (1 + PAD), y0: b.y - b.h * PAD, y1: b.y + b.h * (1 + PAD) }));
+    return grid.map((v, k) => (v && near.some((b) => inside(b, { x: (k % w + 0.5) / w, y: (Math.floor(k / w) + 0.5) / h })) ? v : 0));
+  }
+  // Kalip cikmadiysa kisinin kutusu kullanilir
+  function boxGrid(w, h, b) {
+    return new Float32Array(w * h).map((v, k) => (inside({ x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.h }, { x: (k % w + 0.5) / w, y: (Math.floor(k / w) + 0.5) / h }) ? 1 : 0));
+  }
   const inside = (b, p) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
   const RIM = 0.02;
   // Ana karakter: yuzu bilinen parca, yoksa buyuk ve ortada olan. Yoksa null
@@ -141,7 +153,7 @@
     });
   }
 
-  const api = { bareHead, ownLook, isOwn, judge, parts, main, crop, bestFaces, pasted, fixedCamera, colors, alike };
+  const api = { bigPeople, onlyPeople, boxGrid, bareHead, ownLook, isOwn, judge, parts, main, crop, bestFaces, pasted, fixedCamera, colors, alike };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACSUBJECT = api;
 })();

@@ -22,44 +22,40 @@
   const logoMap = () => { try { return JSON.parse(localStorage.getItem(LOGO_KEY) || '{}'); } catch (e) { return {}; } };
   const gameKey = (g) => (L ? L.gameKey(g) : String(g || '').trim().toLocaleLowerCase('tr'));
 
-  // Medya yolu / sequence adindan oyun adi tahmini (ShadowPlay / ReLive klasor adlari). Bulunamazsa son kullanilan oyun.
-  function guessGame(media, seqName, noFallback) {
-    const cands = [];
-    if (media) { cands.push(path.basename(path.dirname(media))); cands.push(path.basename(media, path.extname(media))); }
-    if (seqName) cands.push(seqName);
-    // once dosya adi (video basligi "GTA 5'TE ..." gibi), sonra klasor (ShadowPlay / ReLive oyun klasoru), sonra sequence adi
-    if (media) { cands.length = 0; cands.push(path.basename(media, path.extname(media)), path.basename(path.dirname(media))); if (seqName) cands.push(seqName); }
-    // 1. tur: bilinen oyun adi gecen aday; 2. tur: Turkce ekten onceki kisim / kisa temiz ad
-    for (const known of [true, false]) {
-      // sequence adi yalnizca bilinen oyun adi iceriyorsa kullanilir
-      for (const c of known ? cands : cands.slice(0, media ? 2 : 0)) {
-        const g = L ? L.gameFromName(c, known) : '';
-        if (g) return g;
-      }
-    }
-    return noFallback ? '' : localStorage.getItem(GAME_KEY) || '';
+  // Kayit programinin dosya adina yazdigi oyun ("Grand Theft Auto V 2026.12.09 - 21.04.33.mp4"). Baska adlar ("ayda temizlik.mp4") oyun
+  // sayilmaz: emin olunmayan ad hicbir yere yazilmaz.
+  const RECORDED = /^\s*([^\d\s].{1,60}?)[ _.-]+20\d\d[._-]\d\d[._-]\d\d[ _.-]+\d\d[._-]\d\d/;
+  function guessGame(media) {
+    const m = media ? path.basename(media).match(RECORDED) : null;
+    return L && m ? L.gameFromName(m[1]) : '';
   }
   U.guessGame = guessGame;
-  // Her videonun oyunu ayri bulunur. Sira: bu video icin elle yazilan, dosya / klasor adindaki bilinen oyun, konusmada gecen oyun,
-  // son kullanilan oyun, dosya adindan tahmin. Kutudaki eski ad baska oyunun videosuna tasinmaz.
+  // Her videonun oyunu ayri bulunur. Sira: bu video icin elle yazilan, dosya / klasor adindaki bilinen oyun, kayit sirasinda acik olan
+  // oyun (js/gamefind.js), konusmada gecen oyun, dosya adindan tahmin. Hicbiri yoksa BOS: baska videonun oyunu asla yazilmaz.
   const OWN_KEY = 'coliezautocut_gameown', OWN_MAX = 40;
   const ownGames = () => { try { const a = JSON.parse(localStorage.getItem(OWN_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   let typedGame = null;   // elle yazildi, hangi videoya ait oldugu ilk kullanimda belli olur
   function gameOf(media, seqName, words) {
+    if (!media && !seqName) return '';
     const box = $('th_game'), key = String(media || seqName || '').toLowerCase();
     if (typedGame !== null && key) {
       const rest = ownGames().filter((x) => x[0] !== key);
-      localStorage.setItem(OWN_KEY, JSON.stringify((typedGame ? [[key, typedGame]] : []).concat(rest).slice(0, OWN_MAX)));
+      localStorage.setItem(OWN_KEY, JSON.stringify([[key, typedGame]].concat(rest).slice(0, OWN_MAX)));
       typedGame = null;
     }
     const own = ownGames().find((x) => x[0] === key);
     const names = [media && path.basename(media, path.extname(media)), media && path.basename(path.dirname(media)), seqName].filter(Boolean);
     const known = L ? names.map((n) => L.gameFromName(n, true)).find(Boolean) : '';
-    const game = (own && own[1]) || known || (words && words.length && spokenGame(words)) || localStorage.getItem(GAME_KEY) || guessGame(media, seqName, true) || '';
-    if (game) localStorage.setItem(GAME_KEY, game);
+    const game = own ? own[1] : known || (window.ACGAMEFIND ? window.ACGAMEFIND.find(media).sure : '') || (words && words.length && spokenGame(words)) || guessGame(media) || '';
     if (box.value.trim() !== game) { box.value = game; logoState = null; }
     return game;
   }
+  // Kisinin bu video icin soyledigi ad ('' = ad yazilmasin): bir daha sorulmaz
+  function setGame(media, seqName, name) {
+    typedGame = String(name || '').trim();
+    return gameOf(media, seqName);
+  }
+  const askedGame = (media, seqName) => ownGames().some((x) => x[0] === String(media || seqName || '').toLowerCase());
   // Konusmada en az 2 kez gecen bilinen oyun adi
   const SPOKEN = Object.assign({ minecraft: 'Minecraft', fortnite: 'Fortnite', valorant: 'VALORANT', roblox: 'Roblox', 'among us': 'Among Us',
     'rocket league': 'Rocket League', 'elden ring': 'ELDEN RING', 'dead by daylight': 'Dead by Daylight', 'phasmophobia': 'Phasmophobia',
@@ -923,8 +919,8 @@
     typedGame = $('th_game').value.trim(); clearTimeout(typeTimer);
     if (!logoState || logoState.game !== gameKey(typedGame)) { logoState = null; searchNow(false); }
   });
-  $('th_game').value = localStorage.getItem(GAME_KEY) || '';
+  localStorage.removeItem(GAME_KEY);   // eski surumun 'son oyun' kaydi: yanlis videoya yaziliyordu
   // Coliez Bot icin: kapaklarin yazisi, tarzi, ani
   const brief = () => (thumbs.length ? { video: { name: curVideo.name, words: lastVr && lastVr.words, end: lastVr && lastVr.end }, covers: thumbs.map((d, k) => ({ text: d.text.filter(Boolean).join(' '), look: T((CS.LOOKS.find((x) => x[0] === d.look) || ['', ''])[1]), t: d.t, face: !!d.face, picked: !!d.exp, current: k === selected, img: d.pic || d.frame })) } : null);
-  window.ACTHUMB = { brief, waiting: (name) => thumbs.length > 0 && !thumbs.some((d) => d.saved) && (!name || A.baseVideoName(name) === A.baseVideoName(curVideo.name)), gameOf, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
+  window.ACTHUMB = { brief, waiting: (name) => thumbs.length > 0 && !thumbs.some((d) => d.saved) && (!name || A.baseVideoName(name) === A.baseVideoName(curVideo.name)), gameOf, setGame, askedGame, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
 })();

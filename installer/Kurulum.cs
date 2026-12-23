@@ -703,6 +703,7 @@ namespace ColiezStudioSetup
             if (Has(s, "sd-cpp")) return T("Kapak çizen yapay zekâyı ekran kartında çalıştıran program.", "The program that runs the thumbnail AI on your graphics card.");
             if (Has(s, "flux2-klein")) return T("Videonun karesinden yola çıkıp kapak resmini çizen yapay zekâ.", "The AI that paints the thumbnail picture, starting from your video's frame.");
             if (Has(s, "qwen3")) return T("Kapağın nasıl görüneceğini ve yazdığın isteği resim çizen yapay zekâya anlatır.", "Explains the look of the thumbnail and your requests to the AI that paints it.");
+            if (Has(s, "yolox")) return T("Karede gerçekten insan var mı diye bakar: kapakta eşya adam sanılmaz, olmayan adam çizilmez.", "Checks whether there really is a person in the frame, so objects are never mistaken for people on covers.");
             if (Has(s, "flux2-vae")) return T("Videonun karesini yapay zekâya okutur, çizilen kapağı görüntüye çevirir.", "Lets the AI read your video's frame and turns what it paints into a picture.");
             if (Has(s, "Kapak çizen yapay zekâ") || Has(s, "Thumbnail AI")) return T("Videonun karesinden uzun video ve Shorts kapakları çizer; hepsi bilgisayarında.", "Paints thumbnails for long videos and Shorts from your video's frames, all on your computer.");
             if (Has(s, "VC++") || Has(s, "vc_redist")) return T("Programların çalışması için gereken Microsoft bileşeni.", "A Microsoft component the programs need to run.");

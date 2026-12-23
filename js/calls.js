@@ -6,6 +6,16 @@
   if (!A) return;
   const { $, T, log } = A;
 
+  // Timeline'daki abone panellerinin [basi, sonu] (sn): yeni panel onlarin ustune binmesin, aralarina sigsin (ES3)
+  const SPANS = '(function(){var q=app.project.activeSequence,o=[],t,i,c;for(t=0;t<q.videoTracks.numTracks;t++){c=q.videoTracks[t].clips;for(i=0;i<c.numItems;i++)if(String(c[i].name).indexOf("abone_paneli")===0)o.push("["+c[i].start.seconds+","+c[i].end.seconds+"]");}return "["+o.join(",")+"]";})()';
+  async function takenSpans(starts) {
+    try {
+      const list = JSON.parse(String(await A.evalJSX(SPANS)));
+      if (list.length === starts.length) return list.map(([s, e]) => ({ s, e }));
+    } catch (e) { log('ℹ ' + e.message); }
+    return starts;   // okunamadi: yalnizca baslangiclar bilinir, cevresi bos birakilir
+  }
+
   async function addCallPanels(f) {
     const st = window.ACSTUDIO, C = window.ACSTUDIOCORE;
     if (!st || !C || !window.ACSUBPANEL) throw new Error(T('Eklentinin bir parçası yüklenmedi. Paneli kapatıp aç.'));
@@ -14,8 +24,10 @@
     if (info.error) throw new Error(info.error);
     const found = C.findCalls(tw.words);
     if (!found.length) return T('Konuşmada çağrı bulunamadı.');
-    const spots = C.panelSpots(C.groupCalls(found), { taken: info.at, end: info.end, plan: window.ACSUBPANEL.plan });
-    if (!spots.length) return T('Çağrıların hepsinde panel zaten var.');
+    const missed = [];
+    const spots = C.panelSpots(C.groupCalls(found), { taken: await takenSpans(info.at), end: info.end, plan: window.ACSUBPANEL.plan, onMiss: (c) => missed.push(c) });
+    if (missed.length) log(`ℹ ${T('Panele yer kalmayan çağrılar')}: ${missed.map((c) => A.fmt(c.s)).join(', ')}`);
+    if (!spots.length) return T(missed.length ? 'Çağrı bulundu ama panele yer kalmadı.' : 'Çağrıların hepsinde panel zaten var.');
     // kanal bagli degilse is hata sayilmaz: ne yapilacagi soylenir
     if (!st.subSettings().name) return T('Çağrı bulundu ama kanal adı yok: Kanal sekmesinden kanalını bağla.');
     for (const s of spots) {

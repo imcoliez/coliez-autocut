@@ -73,6 +73,8 @@ Panelin içindeki yardımcın. Bilgisayarında çalışan ücretsiz bir yapay ze
 
 - **Her konuda konuşur:** soru sor, fikir al, dertleş. Açık videonu, yapılan kesimi, kapakları, Shorts'ları ve bağlı kanalını bilir.
 - **İşi yaptırırsın:** "10 kapak yap", "sessizlikleri kes" ya da "5 Shorts çıkar" yazman yeterli. Her iş canlı durumuyla sohbette görünür, istediğin an durdurursun.
+- **Premiere'i görür:** "projemde kaç klip var", "imleç nerede", "zoom açık mı" diye sor; projene ve panele o an bakıp cevaplar. "12:30'a git", "işaret koy", "projeyi kaydet" de yazabilirsin.
+- **İş sürerken de açılır:** kapak çizilirken ya da altyazı hazırlanırken sohbet edebilirsin.
 - **Mikrofonla konuş:** söylediklerin sen konuşurken yazıya dönüşür.
 - **Başlık ve kapak fikri verir:** kanalının başlık düzenine bakar, oyunun tam adını ve serideki sıradaki numarayı yazar, hangisini neden önerdiğini söyler.
 - **İnternet varsa araştırır:** Vikipedi, Steam, YouTube ve haber arşivinden bakar; istersen kaynağını da verir. İnternet yoksa bildikleriyle cevap verir.
@@ -275,7 +277,7 @@ macOS, Premiere Elements ve Premiere Rush desteklenmiyor.
 - **Videon, sesin, yazıların ve kapakların hiçbir yere gönderilmez.** Konuşma tanıma ve yapay zekâ bilgisayarında çalışır. Kullanım takibi yoktur.
 - **İnternet yalnızca** kurulum, güncelleme kontrolü, herkese açık kanal bilgisi ve oyunun logosu için kullanılır. Chat Coliez'e güncel bir şey sorarsan yalnızca kısa bir arama sözü Vikipedi, Steam, YouTube ya da GDELT haber arşivine gider; sohbetin kendisi bilgisayarında kalır. Kurulumdan sonra internetsiz de çalışır.
 - **Güncellemeler imzalıdır.** İmzası tutmayan ya da eski bir sürüm kurulmaz.
-- **İndirilen dosyalar SHA256 ile doğrulanır** ve sürümleri sabittir. Her şey bu deponun kendi yedeğinden iner; yedeğe ulaşılamazsa resmi kaynak denenir.
+- **İndirilen dosyalar SHA256 ile doğrulanır** ve sürümleri sabittir. Önce resmi kaynağından iner; oraya ulaşılamazsa aynı dosya bu deponun kendi yedeğinden alınır.
 - **Kod açıktır.** Gizlenmiş ya da şifrelenmiş bölüm yoktur.
 
 ## Sık sorulanlar
@@ -368,6 +370,7 @@ Mimari, klasör yapısı ve sürüm çıkarma adımları [geliştirici kılavuzu
 | [Gemma 4 12B](https://huggingface.co/unsloth/gemma-4-12b-it-GGUF) | An seçimi, kapak yazısı, başlık, açıklama | Apache-2.0 |
 | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | Kapak çizen modeli çalıştırma | MIT |
 | [FLUX.2 klein 4B](https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF) | Kapak resmini çizme | Apache-2.0 |
+| [YOLOX-S](https://github.com/Megvii-BaseDetection/YOLOX) | Karede insan olup olmadığını anlama | Apache-2.0 |
 | [FLUX.2 small decoder](https://huggingface.co/black-forest-labs/FLUX.2-small-decoder) | Çizilen kapağı görüntüye çevirme | Apache-2.0 |
 | [Qwen3-4B](https://huggingface.co/unsloth/Qwen3-4B-GGUF) | Kapak tarifini resim modeline anlatma | Apache-2.0 |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Kanal bilgisi | Unlicense |

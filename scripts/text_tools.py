@@ -122,3 +122,49 @@ def lev(a, b):
             cur = min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] != b[j - 1]))
             prev, d[j] = d[j], cur
     return d[len(b)]
+
+
+# ---------- oyun adi bilinmeyebilir ----------
+NO_GAME = {'oyun', 'game', 'bilinmiyor', 'unknown'}   # eski paneller ad bulamayinca 'oyun' yolluyordu
+NO_GAME_LINE = 'Oyunun adı bilinmiyor: tahmin etme, hiçbir oyun adı yazma.'
+
+
+def game_name(raw):
+    """Oyunun adi; kesin bilinmiyorsa bos."""
+    s = ' '.join(str(raw or '').split())
+    return '' if lower_tr(s) in NO_GAME else s
+
+
+def game_line(game):
+    """Istemdeki oyun satiri."""
+    return 'Oyun: %s.' % game if game else NO_GAME_LINE
+
+
+# ---------- hitap sozleri ----------
+ADDRESS_NOTE = '"Kral", "baba", "dayı", "kardeşim", "abi", "hocam", "lan" gibi sözler hitaptır, kişi değildir; şarkı sözü, ses taklidi ve şaka da olay değildir.'
+ADDRESS = ('kral', 'baba', 'dayı', 'kardeş', 'abi', 'kanka', 'hoca', 'usta', 'reis', 'aga', 'moruk', 'birader')
+ADDRESS_BARE = {'lan', 'ulan', 'oğlum', 'bro', 'babuş'}
+CALL_RE = re.compile(r'(?:%s)(?:[ıiuü]?m|c[ıiuü](?:ğ[ıiuü])?m|l[ae]r)?$' % '|'.join(ADDRESS))
+NOUN_RE = re.compile(r'(%s)(?:l[ae]r)?(?:[ıiuü]?[mn][ıiuü]z|[ıiuü]?m|s?[ıiuü])?(?:n?[ıiuü]n|[ny]?[ıiuü]|[ny]?[ae]|n?[dt][ae]n?|y?l[ae])?$' % '|'.join(ADDRESS))
+
+
+def letters(text):
+    """Kucuk harfli kelimeler; kesme isareti kelimeyi bolmez ("Kral'dan" -> 'kraldan')."""
+    return re.findall(r'[^\W\d_]+', re.sub(r"['’]", '', lower_tr(text)))
+
+
+def address_as_person(text, speech):
+    """Metin bir hitap sozunu kisi sanmis mi ("Kral'dan mesaj aldik")? Konusmada soz hep yalin hitap olarak geciyorsa evet;
+    'krala', 'kralın' gibi cekimli gecen soz gercekten bir kisidir."""
+    said = None
+    for w in letters(text):
+        m = NOUN_RE.match(w)
+        if w in ADDRESS_BARE:
+            return True
+        if not m:
+            continue
+        if said is None:
+            said = {x.group(1) for x in (NOUN_RE.match(v) for v in letters(speech) if not CALL_RE.match(v)) if x}
+        if m.group(1) not in said:
+            return True
+    return False

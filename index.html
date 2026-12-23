@@ -292,6 +292,8 @@
   .jobstat{margin-top:8px;padding:6px 10px;border:0;border-left:2px solid var(--accent);border-radius:0 var(--r) var(--r) 0;background:var(--accent-tint);color:var(--fg-2);font-size:var(--t-s);line-height:1.5}
   .jobstat.ok{border-left-color:var(--ok);background:var(--ok-tint);color:var(--fg-2)}
   .jobstat.warn,.jobstat.err{border-left-color:var(--warn);background:var(--warn-tint);color:var(--fg)}
+  .updrow{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line)}
+  #updparts{margin-top:8px}
   .stat{color:var(--muted);margin-top:6px;min-height:15px;font-size:var(--t-s)}
   #info{margin-top:6px;min-height:16px;color:var(--info);font-size:var(--t-s)}
   #summary{margin-top:2px;color:var(--ok);font-size:var(--t-s)}
@@ -383,6 +385,9 @@
   .card{max-height:92%;overflow:auto;width:92%;max-width:440px;padding:16px;border:1px solid var(--line-2);border-radius:var(--r-lg);background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.45)}
   #busy .card{width:88%;max-width:400px}
   #edbox .card{max-width:none}
+  .gamerow{margin:0 0 6px 34px;align-items:center;gap:8px}
+  .gamerow input{flex:1;min-width:120px}
+  .gamerow small{flex-basis:100%}
   .mt{margin-bottom:12px;font-size:var(--t-l);font-weight:600;letter-spacing:.01em}
   .mbarwrap{overflow:hidden;height:4px;margin-bottom:12px;border-radius:2px;background:var(--line)}
   #mbar{height:100%;width:0;transition:width .3s;background:var(--accent)}
@@ -593,7 +598,7 @@
   .mk-yanik{display:none}.yanik .mk-yanik,.mk.fly.cayli .mk-cay{display:inline}.mk.fly:not(.cayli) .mk-cay,.yanik .mk-cay{display:none!important}.mk.fly.cayli .mk-bardak{animation:none}
   .mk-dokuldu{position:fixed;z-index:499;pointer-events:none;transform-origin:50% 100%;animation:mkdok 5s ease-out both}@keyframes mkdok{0%{transform:scale(.2,.6);opacity:.6}6%{transform:scale(1.06,1.1);opacity:1}10%,75%{transform:none;opacity:1}100%{opacity:0}}
   .mk-sigara{display:none}body.keyifte .mk.play .mk-sigara{display:inline}.mk-kor{animation:mkkor 2s ease-in-out infinite}@keyframes mkkor{50%{fill:#ffd08a}}
-  .mk-say.teklif{pointer-events:auto;cursor:pointer;box-shadow:0 0 0 2px var(--accent)}.mk-say.teklif:hover{background:#fff}
+  .mk-say.teklif{pointer-events:auto;cursor:pointer;box-shadow:0 0 0 2px var(--accent)}.mk-say.teklif:hover{background:var(--surface-3,#24407f)}
   #mmaskot{height:84px;text-align:center;margin:0 0 8px}body:not(.hal_is) #mmaskot{display:none}
   .mk-pc{transform-box:fill-box;transform-origin:center}.mk-el{animation:mkyaz .28s ease-in-out infinite}.mk-el.b2{animation-delay:-.14s}@keyframes mkyaz{50%{transform:translateY(-2.5px)}}.mk-ter{animation:mkter 2.2s ease-in infinite}@keyframes mkter{0%{opacity:0;transform:none}25%{opacity:1}100%{opacity:0;transform:translateY(16px)}}
   body.hal_is .mk.play:not(.fly) .mk-body{animation:mkheyecan .56s ease-in-out infinite}
@@ -613,7 +618,25 @@
   .mk-hapsu circle{opacity:0;animation:mkhapsu 3.2s ease-out}@keyframes mkhapsu{0%,44%{opacity:0;transform:translateY(-6px)}47%{opacity:1}75%,100%{opacity:0;transform:translate(-7px,12px)}}
   h1 .lg-esya,h1 .lg-esya g[transform]{transform-box:view-box;transform-origin:0 0}h1 .logo .mk-nota{filter:drop-shadow(0 0 1px #0a1226)}body.hal_doner .lg-kol,body.hal_telefon .lg-kol{display:none}
   body.hal_muzik .lg-bas,body.hal_dans .lg-bas{animation:mkritim .9s ease-in-out infinite}body.hal_oyun .lg-kol{animation-duration:.4s}body.hal_hapsir h1 .logo{animation:mkhapsir 3.2s ease-in-out}
-  .mk-say{position:fixed;z-index:501;padding:6px 12px;background:#f4f7fd;color:#14213f;border-radius:12px;font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none;animation:rise .15s ease-out}
+  .mk-a{opacity:0;transition:opacity .2s}body.adim_1 .a1,body.adim_2 .a2,body.adim_3 .a3{opacity:1}.mk-o,.o-konfeti,.o-damla{transform-box:fill-box;transform-origin:center}
+  body.hal_kedi .p-kedi,body.hal_modem .p-modem,body.hal_kurye .p-kurye,body.hal_sinek .p-sinek,body.hal_mikrofon .p-mikrofon,body.hal_sandalye .p-sandalye,body.hal_ayna .p-ayna,body.hal_cicek .p-cicek,body.hal_kahve .p-kahve,body.hal_fal .p-fal,body.hal_balon .p-balon,body.hal_yagmur .p-yagmur,body.hal_kar .p-kar,body.hal_pijama .p-pijama,body.hal_tatil .p-tatil,body.hal_kutlama .p-kutlama,body.hal_teselli .p-teselli{display:inline}
+  body.adim_1 .g1,body.adim_2 .g2{animation:ogel .7s ease-out both}@keyframes ogel{from{transform:translateX(26px);opacity:0}}
+  body.adim_3 .c3{animation:ogit .9s ease-in .3s both}@keyframes ogit{to{transform:translateX(30px);opacity:0}}
+  body.adim_1 .w1,body.adim_2 .w2,body.adim_3 .w3{animation:osalla .7s ease-in-out infinite}@keyframes osalla{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+  body.adim_3 .z3{animation:ozip .8s ease-in-out infinite}@keyframes ozip{50%{transform:translateY(-3px)}}
+  body.adim_1 .p1,body.adim_2 .p2,body.adim_3 .p3{animation:opat .4s ease-out both}@keyframes opat{0%{transform:scale(.3)}70%{transform:scale(1.15)}100%{transform:none}}
+  .o-yumruk{animation:oyumruk .55s ease-in infinite}@keyframes oyumruk{0%,100%{transform:translateY(-6px) rotate(-8deg)}50%{transform:translateY(4px) rotate(6deg)}}
+  .o-ucus{animation:oucus 2.6s linear infinite}@keyframes oucus{0%,100%{transform:translate(-20px,6px)}20%{transform:translate(4px,-6px)}45%{transform:translate(22px,8px)}65%{transform:translate(8px,18px)}85%{transform:translate(-12px,-4px)}}
+  .o-damla{animation:odamla 1.1s linear infinite}.o-damla.b2{animation-delay:-.4s}.o-damla.b3{animation-delay:-.75s}.o-damla.kisa{animation-name:odamlak}@keyframes odamla{0%{transform:none;opacity:1}80%{opacity:1}100%{transform:translateY(52px);opacity:0}}@keyframes odamlak{to{transform:translateY(13px);opacity:0}}
+  .o-tarak{animation:otarak 1.2s ease-in-out infinite}@keyframes otarak{0%,100%{transform:translateX(-5px)}50%{transform:translateX(5px) translateY(1px)}}
+  .o-sis{transform-origin:50% 0;animation:osis 1.4s ease-in-out infinite}@keyframes osis{0%,100%{transform:scale(.84)}60%{transform:scale(1.08)}}
+  .o-konfeti{animation:okonfeti 1.7s linear infinite}.o-konfeti.b2{animation-delay:-.6s}.o-konfeti.b3{animation-delay:-1.1s}@keyframes okonfeti{from{transform:none;opacity:1}to{transform:translateY(58px) rotate(320deg);opacity:0}}
+  .o-alkis{animation:oalkis .4s ease-in-out infinite}.o-alkis.ters{animation-name:oalkist}@keyframes oalkis{50%{transform:translateX(3px)}}@keyframes oalkist{50%{transform:translateX(-3px)}}
+  body.hal_sandalye.adim_2 .mk.play:not(.fly) .mk-body,body.hal_sandalye.adim_2 h1 .lg-bas{animation:okay 1.8s ease-in both}@keyframes okay{0%{transform:none}30%{transform:rotate(-8deg)}100%{transform:translate(5px,13px) rotate(24deg)}}
+  body.hal_kutlama .mk.play:not(.fly),body.hal_balon.adim_3 .mk.play:not(.fly){animation:mkhop .6s ease-out 3}body.hal_modem.adim_2 .mk.play:not(.fly) .mk-body,body.hal_kahve.adim_2 .mk.play:not(.fly) .mk-body{animation:mkheyecan .4s ease-in-out infinite}
+  body.hal_fal .mk.play:not(.fly) .mk-body,body.hal_cicek .mk.play:not(.fly) .mk-body,body.hal_ayna .mk.play:not(.fly) .mk-body,body.hal_teselli .mk.play:not(.fly) .mk-body{animation:mkdinle 3.4s ease-in-out infinite}
+  body.hal_tatil .mk-look,body.hal_tatil .lg-yuz{transform:none!important}body.olay .lg-kol,body.olay .lg-mik{display:none}.mk.play.sars{animation:osars .12s linear 6}@keyframes osars{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+  .mk-say{position:fixed;z-index:501;width:max-content;max-width:min(300px,calc(100vw - 12px));padding:7px 13px;background:var(--surface-2);color:var(--fg);border:1px solid var(--accent);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:14px;font-weight:600;line-height:1.35;pointer-events:none;animation:rise .15s ease-out}
   .botbody{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
   .botside{position:absolute;z-index:3;left:0;top:0;bottom:0;width:min(250px,86%);display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line);transform:translateX(-101%);transition:transform .18s ease}
   #bot.side .botside{transform:none}
@@ -656,10 +679,10 @@
   .botln{display:block}.botln+.botln{margin-top:10px}.botln.li,.botln.no{display:flex;gap:9px}.botln.li+.li,.botln.no+.no{margin-top:5px}.botln>i{flex:none;min-width:14px;font-style:normal;color:var(--info);text-align:right}.botln.li>i::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--info);vertical-align:.14em}.botln>span{flex:1;min-width:0}.botmsg b{color:#fff;font-weight:650}
   .botmsg p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
   .botmsg.me{display:flex;justify-content:flex-end;align-items:flex-end;gap:8px}
-  .botmsg.me>div{max-width:82%;padding:8px 13px;background:var(--accent-tint);color:var(--fg);border-radius:14px 14px 4px 14px}
+  .botmsg.me>div{max-width:82%;padding:8px 13px;background:var(--accent);color:#fff;border-radius:16px 16px 5px 16px}
   .botface{flex:none;width:26px;height:26px;border-radius:50%;object-fit:cover}
   .botmsg.it{display:flex;gap:10px;color:var(--fg)}
-  .botmsg.it>div{flex:1;min-width:0;padding-top:2px}
+  .botmsg.it>div{flex:0 1 auto;min-width:0;max-width:calc(100% - 36px);padding:9px 14px;background:var(--accent-tint);border:1px solid rgba(91,131,220,.32);border-radius:5px 16px 16px 16px}
   .botmsg.wait p{color:var(--muted)}
   .botmsg.wait p::after{content:'';display:inline-block;width:18px;height:4px;margin-left:7px;vertical-align:middle;background:radial-gradient(circle 2px,var(--info) 98%,transparent) 0 0/7px 4px;animation:botdots 1s steps(4) infinite}
   @keyframes botdots{from{width:0}to{width:22px}}
@@ -694,11 +717,14 @@
   .bothello{margin:auto;width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;text-align:center}
   .bothello>b{margin-top:12px;font-size:24px;letter-spacing:-.2px;color:var(--fg)}
   .bothello>p{margin:5px 0 22px;color:var(--fg-2)}
-  .bottwo{display:flex;gap:12px;width:100%}
+  .bottwo{display:flex;gap:16px;width:100%}
   .botasks{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;text-align:left}
-  .botasks small{color:var(--muted);padding-left:2px}
-  .botasks button{width:100%;height:auto;min-height:36px;margin:0;padding:8px 12px;text-align:left;font-weight:400;line-height:1.35;color:var(--fg-2);background:var(--surface);border:1px solid var(--line);border-radius:9px}
-  .botasks button:hover{color:#fff;border-color:var(--accent);background:var(--surface-2)}
+  .botasks small{padding:0 0 3px 3px;color:var(--info);font-size:13px;font-weight:600}
+  .botasks button{display:flex;align-items:center;gap:11px;width:100%;height:auto;min-height:48px;margin:0;padding:7px 12px 7px 8px;text-align:left;font-weight:600;line-height:1.3;white-space:normal;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:12px;transition:background .15s,border-color .15s,transform .15s}
+  .botasks button i{flex:none;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px;color:#a9c4ff;background:var(--accent-tint);transition:background .15s,color .15s}
+  .botasks button span{min-width:0;overflow-wrap:anywhere}
+  .botasks button:hover{border-color:var(--accent);background:var(--surface-2);transform:translateY(-1px)}
+  .botasks button:hover i{color:#fff;background:var(--accent)}
   .botfoot{flex:none;padding:8px 14px 14px}
   .botbar{display:flex;align-items:flex-end;gap:7px;max-width:708px;margin:0 auto;padding:9px 9px 9px 18px;background:var(--surface-2);border:1px solid var(--line-2);border-radius:26px;box-shadow:0 6px 22px rgba(0,0,0,.28);transition:border-color .15s,box-shadow .15s;cursor:text}
   .botbar:hover{border-color:#3b4d74}.botbar:focus-within,#bot.listen .botbar{border-color:#5b83dc;box-shadow:0 6px 22px rgba(0,0,0,.28),0 0 0 3px rgba(61,111,223,.18)}
@@ -740,6 +766,7 @@
 <script defer src="js/hosttext.js"></script>
 <script defer src="js/power.js"></script>
 <script defer src="js/warm.js"></script>
+<script defer src="js/updparts.js"></script>
 <script defer src="js/main.js"></script>
 <script defer src="js/focus.js"></script>
 <script defer src="js/tools-core.js"></script>
@@ -759,7 +786,9 @@
 <script defer src="js/moments.js"></script>
 <script defer src="js/viral.js"></script>
 <script defer src="js/logo-finder.js"></script>
+<script defer src="js/gamefind.js"></script>
 <script defer src="js/thumb.js"></script>
+<script defer src="js/gameask.js"></script>
 <script defer src="js/studio-core.js"></script>
 <script defer src="js/studio.js"></script>
 <script defer src="js/icons.js"></script>
@@ -770,7 +799,9 @@
 <script defer src="js/meta.js"></script>
 <script defer src="js/allinone.js"></script>
 <script defer src="js/bot-core.js"></script>
+<script defer src="js/botpremiere.js"></script>
 <script defer src="js/bot-acts.js"></script>
+<script defer src="js/mascotevents.js"></script>
 <script defer src="js/mascotplay.js"></script>
 <script defer src="js/bot.js"></script>
 <script defer src="js/mascotlife.js"></script>
@@ -780,7 +811,7 @@
 <script defer src="js/diag.js"></script>
 </head>
 <body>
-  <h1><img class="logo" src="img/logo.svg" alt="">Coliez Studio <small>v2.0.0</small><select id="powermode" class="powersel" title="Nazik: PC rahat kalır, iş yavaş biter. Tam güç: iş en hızlı biter."><option value="nazik">Nazik</option><option value="tam">Tam güç</option></select><span id="badge_ff" class="badge">ffmpeg…</span><button id="bot_open" class="botbtn" title="Sor, fikir al, araştır"><svg class="mk" width="18" height="18"><use href="#maskot"/></svg>Chat Coliez</button><button id="updcheck" class="iconbtn" title="Güncellemeleri kontrol et"><svg width="16" height="16"><use href="#i-renew"/></svg></button></h1>
+  <h1><img class="logo" src="img/logo.svg" alt="">Coliez Studio <small>v2.0.0</small><select id="powermode" class="powersel" title="Nazik: PC rahat kalır, iş yavaş biter. Tam güç: iş en hızlı biter."><option value="nazik">Nazik</option><option value="tam">Tam güç</option></select><span id="badge_ff" class="badge">ffmpeg…</span><button id="bot_open" class="botbtn" title="Sor, fikir al, araştır"><svg class="mk" width="18" height="18"><use href="#maskot"/></svg>Chat Coliez</button><button id="updcheck" class="iconbtn" title="Güncellemeleri denetle"><svg width="16" height="16"><use href="#i-renew"/></svg></button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -795,7 +826,7 @@
     <g class="mk-eyes"><rect x="22" y="28" width="6" height="10" rx="3" fill="#fff"/><rect x="36" y="28" width="6" height="10" rx="3" fill="#fff"/></g>
     <path d="M27 44q5 4 10 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
   </symbol></svg>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-side" viewBox="0 0 16 16"><path d="M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM6.5 2.5v11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-renew" viewBox="0 0 16 16"><path d="M13.2 8.3a5.2 5.2 0 1 1-1.5-4M12 1.900v2.700H9.300" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.8 4.5h10.4M6.2 4.2V2.8h3.6v1.4M4 4.7l.6 8.5h6.8l.6-8.5M6.7 7v4M9.3 7v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-dots" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></g></symbol><symbol id="i-new" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mic" viewBox="0 0 16 16"><path d="M8 2a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7V14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-copy" viewBox="0 0 16 16"><path d="M5.5 5.5h7v8h-7zM3.5 10.5v-8h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-ok" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-bad" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-pic" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M2.5 3h11v10h-11zM2.5 10.5l3-3 2.5 2.5 2-2 3.5 3.5M10.6 5.8h.01"/></symbol><symbol id="i-phone" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M4.5 1.8h7v12.4h-7zM7 6l2.6 1.7L7 9.4z"/></symbol><symbol id="i-cut" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M5.6 5.4L13 12.5M5.6 10.6L13 3.5M5.8 4.2a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM5.8 11.8a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0z"/></symbol><symbol id="i-read" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M8 4.2C6.500 3 4.300 2.700 2 3v9.300c2.300-.3 4.500 0 6 1.200 1.500-1.200 3.700-1.500 6-1.200V3c-2.300-.3-4.500 0-6 1.200zM8 4.200v9.300"/></symbol><symbol id="i-title" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M3 5V3h10v2M8 3v10M6 13h4"/></symbol><symbol id="i-chart" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M2.500 13.500h11M4.500 11V8M8 11V4.500M11.500 11V6.500"/></symbol><symbol id="i-search" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M7 11.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM10.300 10.300l3.200 3.200"/></symbol><symbol id="i-side" viewBox="0 0 16 16"><path d="M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM6.5 2.5v11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-renew" viewBox="0 0 16 16"><path d="M13.2 8.3a5.2 5.2 0 1 1-1.5-4M12 1.900v2.700H9.300" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.8 4.5h10.4M6.2 4.2V2.8h3.6v1.4M4 4.7l.6 8.5h6.8l.6-8.5M6.7 7v4M9.3 7v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-dots" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></g></symbol><symbol id="i-new" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mic" viewBox="0 0 16 16"><path d="M8 2a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7V14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-copy" viewBox="0 0 16 16"><path d="M5.5 5.5h7v8h-7zM3.5 10.5v-8h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-ok" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-bad" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
   <div id="bot_peek" role="status"></div>
   <div id="bot" style="display:none">
     <div class="bothead"><button id="bot_menu" class="iconbtn" title="Sohbetleri aç / kapat"><svg width="16" height="16"><use href="#i-side"/></svg></button><svg class="mk" width="30" height="30"><use href="#maskot"/></svg><div class="botname"><b>Chat Coliez</b><small id="bot_state">Sormaya hazır</small></div><button id="bot_new" class="iconbtn" title="Yeni sohbet"><svg width="16" height="16"><use href="#i-new"/></svg></button><button id="bot_close" class="iconbtn" title="Kapat"><svg width="14" height="14"><use href="#i-bad"/></svg></button></div>
@@ -848,6 +879,7 @@
       <label class="stepx"><input id="all_tlsubs" type="checkbox"><span><b>Altyazıyı videoya yerleştir</b><small>Tüm videoya; uzun videoda genelde kapalı kalır</small></span></label>
       <label class="stepx"><input id="all_shorts" type="checkbox" checked><span><b>Shorts çıkar</b><small>Shorts sekmesindeki ayarlarla</small></span></label>
       <label class="stepx"><input id="all_thumb" type="checkbox" checked><span><b>Kapak önerileri</b><small>Logo ve yazıyla 1280x720</small></span></label>
+      <div class="row gamerow"><label for="all_game">Oyun</label><input id="all_game" type="text" maxlength="60" placeholder="Oyunun tam adı"><small id="all_gamenote"></small></div>
       <label class="stepx"><input id="all_meta" type="checkbox" checked><span><b>Başlık ve açıklama</b><small>Başlık önerileri, şablonlu açıklama, bölümler ve etiketler (Yayın sekmesindeki şablonla)</small></span></label>
       <label class="chk" style="margin:8px 0 2px"><input id="all_submask" type="checkbox" checked> Altyazılarda küfürleri sansürle <small>(s***** · videoda, fragmanda, Shorts'ta ve altyazı dosyasında)</small></label>
       <label class="chk" style="margin:2px 0 2px"><input id="all_review" type="checkbox"> Altyazıyı kontrol etmem için dur <small>(bilgisayar başındaysan)</small></label>
@@ -1390,9 +1422,10 @@
     <div class="divider">Ayarlar</div>
     <div class="group">
       <h3>Güncelleme</h3>
-      <button id="updcheck2">Güncellemeleri kontrol et</button>
+      <button id="updcheck2">Güncellemeleri denetle</button>
       <div id="updstat" class="stat"></div>
-      <button id="updateall" class="sec">Güncelle (eklenti + Python, faster-whisper, ffmpeg)</button>
+      <div id="updparts"></div>
+      <button id="updateall" style="display:none">Şimdi güncelle</button>
       <button id="extrollback" class="sec" style="display:none">↶ Önceki sürüme dön</button>
     </div>
     <div class="group">
@@ -1434,9 +1467,18 @@
       <div id="mbody"></div>
       <div class="mbtns">
         <button id="mstop" class="stop" style="display:none">Durdur</button>
+        <button class="sec chatopen">Chat Coliez</button>
         <button id="mreport" class="sec" style="display:none">Raporu aç</button>
         <button id="mclose" class="sec" style="display:none">Kapat</button>
       </div>
+    </div>
+  </div>
+  <div id="gamebox" class="modal" style="z-index:70">
+    <div class="card">
+      <div class="mt">Hangi oyunu oynadın?</div>
+      <div class="hint">Oyunun adını kesin bulamadım. Yazarsan başlıkta, etiketlerde ve kapakta kullanırım, yazmazsan hiçbir yere ad koymam.</div>
+      <input id="ga_name" type="text" maxlength="60" placeholder="Oyunun tam adı" style="width:100%">
+      <div class="mbtns"><button id="ga_ok">Devam et</button><button id="ga_skip" class="sec">Adsız devam et</button></div>
     </div>
   </div>
   <div id="edbox" class="modal" style="z-index:60">
@@ -1456,7 +1498,7 @@
       <div id="bstep"></div>
       <div id="btime"></div>
       <div class="lockwarn">Bitene kadar Premiere'de timeline'a ve sequence'e dokunma. Araya giren düzenleme sonucu bozabilir.</div>
-      <div class="mbtns"><button id="bstop" class="stop" style="display:block">Durdur</button></div>
+      <div class="mbtns"><button id="bstop" class="stop" style="display:block">Durdur</button><button class="sec chatopen">Chat Coliez</button></div>
     </div>
   </div>
 </body>

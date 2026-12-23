@@ -853,3 +853,63 @@ function placeOverlay(plan) {
     return "OK|" + (t + 1);
   } catch (e) { return "ERR|" + e.toString(); }
 }
+
+// ---------- Chat Coliez: projenin o anki durumu (yalnizca okur) ve istenen kucuk isler ----------
+function botTracks(list, t, under) {
+  var out = [], i, k, n, c;
+  for (i = 0; i < list.numTracks && i < 20; i++) {
+    n = list[i].clips.numItems;
+    var muted = false, locked = false;
+    try { muted = !!list[i].isMuted(); } catch (e0) {}
+    try { locked = !!list[i].isLocked(); } catch (e1) {}
+    k = lowerBound(list[i].clips, t);   // imlecten sonra baslayan ilk klip; altindaki klip hemen oncesindedir
+    for (k = Math.min(k, n - 1); k >= 0; k--) {
+      c = list[i].clips[k];
+      if (c.start.seconds <= t) { if (c.end.seconds > t && under.length < 6) under.push('"' + esc(c.name) + '"'); break; }
+    }
+    out.push('{"n":' + n + ',"muted":' + muted + ',"locked":' + locked + '}');
+  }
+  return "[" + out.join(",") + "]";
+}
+function botState() {
+  try {
+    var p = app.project, names = [], i, seq = p.activeSequence;
+    for (i = 0; i < p.sequences.numSequences && i < 12; i++) names.push('"' + esc(p.sequences[i].name) + '"');
+    var head = '{"project":"' + esc(p.name) + '","seqCount":' + p.sequences.numSequences + ',"seqs":[' + names.join(",") + ']';
+    if (!seq) return head + "}";
+    var f = getSeqFormat(), t = seq.getPlayerPosition().seconds, under = [], sel = [], marks = [], mc = 0, sl = null, m;
+    var v = botTracks(seq.videoTracks, t, under), a = botTracks(seq.audioTracks, t, under);
+    try { sl = seq.getSelection(); } catch (e1) {}
+    for (i = 0; sl && i < sl.length && i < 5; i++) sel.push('{"name":"' + esc(sl[i].name) + '","s":' + sl[i].start.seconds + ',"e":' + sl[i].end.seconds + '}');
+    try {
+      mc = seq.markers.numMarkers;
+      m = mc ? seq.markers.getFirstMarker() : null;
+      for (i = 0; m && i < 12; i++) { marks.push('{"t":' + m.start.seconds + ',"name":"' + esc(m.name) + '"}'); m = seq.markers.getNextMarker(m); }
+    } catch (e2) {}
+    return head + ',"seq":' + f.slice(0, -1) + ',"end":' + Number(getSeqEnd()) + ',"playhead":' + t + ',"video":' + v + ',"audio":' + a + ',"under":[' + under.join(",") +
+      '],"selCount":' + (sl ? sl.length : 0) + ',"sel":[' + sel.join(",") + '],"markCount":' + mc + ',"marks":[' + marks.join(",") + ']}}';
+  } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
+}
+function botSeq() { var s = app.project.activeSequence; if (!s) throw new Error("Aktif sequence yok."); return s; }
+function botGo(sec) { try { botSeq().setPlayerPosition(ticksOf(sec)); return "OK"; } catch (e) { return "ERR: " + e.message; } }
+function botMark(sec, name) {
+  try {
+    var s = botSeq(), m = s.markers.createMarker(sec < 0 ? s.getPlayerPosition().seconds : sec);
+    if (name) m.name = name;
+    return "OK";
+  } catch (e) { return "ERR: " + e.message; }
+}
+function botSave() { try { app.project.save(); return "OK"; } catch (e) { return "ERR: " + e.message; } }
+function botOpen(name) {
+  try {
+    var i, q = String(name).toLowerCase(), part = null, s;
+    for (i = 0; i < app.project.sequences.numSequences; i++) {
+      s = app.project.sequences[i];
+      if (String(s.name).toLowerCase() === q) { app.project.openSequence(s.sequenceID); return "OK"; }
+      if (!part && String(s.name).toLowerCase().indexOf(q) >= 0) part = s;
+    }
+    if (!part) return "ERR: Bu adda sequence yok.";
+    app.project.openSequence(part.sequenceID);
+    return "OK";
+  } catch (e) { return "ERR: " + e.message; }
+}

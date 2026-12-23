@@ -9,8 +9,8 @@
    "size": 30859118,
    "sha256": "122068b208c132cce6fc75c0a4f027e0079c991c144185195a428619d872c488",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__llama-b13407-vulkan.zip",
-    "https://github.com/ggml-org/llama.cpp/releases/download/b13407/llama-b13407-bin-win-vulkan-x64.zip"
+    "https://github.com/ggml-org/llama.cpp/releases/download/b13407/llama-b13407-bin-win-vulkan-x64.zip",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__llama-b13407-vulkan.zip"
    ],
    "kind": "zip:llm/bin",
    "group": "ai",
@@ -22,8 +22,8 @@
    "size": 27546175,
    "sha256": "b7b6f662e356df2e35a6ed129361c509f5e79b552aad1f8afe55c6d38160cba1",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__llama-b13407-cpu.zip",
-    "https://github.com/ggml-org/llama.cpp/releases/download/b13407/llama-b13407-bin-win-cpu-x64.zip"
+    "https://github.com/ggml-org/llama.cpp/releases/download/b13407/llama-b13407-bin-win-cpu-x64.zip",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__llama-b13407-cpu.zip"
    ],
    "kind": "zip:llm/cpu",
    "group": "ai",
@@ -35,8 +35,8 @@
    "size": 25571098,
    "sha256": "51d86bb949488e572b00422f344990a4a81d982416d73b6c0e4ced2bcd423d19",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__onnxruntime-directml-1.24.4-cp314.zip",
-    "https://files.pythonhosted.org/packages/b7/04/816932a3ade867a687e406716ca76e0774c6b921545b45818e3ebfcc54ce/onnxruntime_directml-1.24.4-cp314-cp314-win_amd64.whl"
+    "https://files.pythonhosted.org/packages/b7/04/816932a3ade867a687e406716ca76e0774c6b921545b45818e3ebfcc54ce/onnxruntime_directml-1.24.4-cp314-cp314-win_amd64.whl",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__onnxruntime-directml-1.24.4-cp314.zip"
    ],
    "kind": "zip:speech/pkg",
    "group": "ai",
@@ -50,8 +50,8 @@
    "size": 1274342603,
    "sha256": "fdadc70836e6b028fd5e580417c312208dad073d2d01e509e2d127c1373399d8",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/speech__encoder_turbo_fp16.onnx",
-    "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/encoder_model_fp16.onnx"
+    "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/encoder_model_fp16.onnx",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/speech__encoder_turbo_fp16.onnx"
    ],
    "kind": "file",
    "group": "ai",
@@ -65,8 +65,8 @@
    "size": 7121861440,
    "sha256": "0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/llm__models__gemma-4-12b-it-Q4_K_M.gguf",
-    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-Q4_K_M.gguf"
+    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-Q4_K_M.gguf",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/llm__models__gemma-4-12b-it-Q4_K_M.gguf"
    ],
    "kind": "file",
    "group": "ai",
@@ -79,8 +79,8 @@
    "size": 4639716160,
    "sha256": "0cf13ac91a6c1b1aaaeae633181c75af0f1fa3da1a89abf2086038e105c789f0",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/llm__models__gemma-4-12b-it-UD-IQ3_XXS.gguf",
-    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-UD-IQ3_XXS.gguf"
+    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-UD-IQ3_XXS.gguf",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/llm__models__gemma-4-12b-it-UD-IQ3_XXS.gguf"
    ],
    "kind": "file",
    "group": "ai",
@@ -93,8 +93,8 @@
    "size": 23676803,
    "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/tools__yt-dlp.exe",
-    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/tools__yt-dlp.exe"
    ],
    "kind": "file",
    "group": "tools",
@@ -106,8 +106,8 @@
    "size": 32826391,
    "sha256": "0dcd9653125f842912ee925caa1b2f483f1494934fcc5aff9709dcedc55032a0",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__sd-cpp-1288-vulkan.zip",
-    "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1288-addada6/sd-master-addada6-bin-win-vulkan-x64.zip"
+    "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1288-addada6/sd-master-addada6-bin-win-vulkan-x64.zip",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/downloads__sd-cpp-1288-vulkan.zip"
    ],
    "kind": "zip:paint/bin",
    "group": "paint",
@@ -121,8 +121,8 @@
    "size": 2604311104,
    "sha256": "0b25d143c8469b342bc5af3bce92b783bf6b0636d285f7b2f75e38af63af9a15",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__flux2-klein-4b-Q4_K_M.gguf",
-    "https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF/resolve/a09d5bb51ac4000ccd9643d10e9db3ed14200508/flux-2-klein-4b-Q4_K_M.gguf"
+    "https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF/resolve/a09d5bb51ac4000ccd9643d10e9db3ed14200508/flux-2-klein-4b-Q4_K_M.gguf",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__flux2-klein-4b-Q4_K_M.gguf"
    ],
    "kind": "file",
    "group": "paint",
@@ -136,8 +136,8 @@
    "size": 2497281312,
    "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__qwen3-4b-Q4_K_M.gguf",
-    "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf"
+    "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__qwen3-4b-Q4_K_M.gguf"
    ],
    "kind": "file",
    "group": "paint",
@@ -151,8 +151,23 @@
    "size": 249519092,
    "sha256": "ea4273f02d1fafbf8e1d1c2cf6018ed8748652eb0bf34f2dd91171f16f15ab62",
    "urls": [
-    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__flux2-vae.safetensors",
-    "https://huggingface.co/black-forest-labs/FLUX.2-small-decoder/resolve/a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/full_encoder_small_decoder.safetensors"
+    "https://huggingface.co/black-forest-labs/FLUX.2-small-decoder/resolve/a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/full_encoder_small_decoder.safetensors",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__flux2-vae.safetensors"
+   ],
+   "kind": "file",
+   "group": "paint",
+   "parts": 0,
+   "vram_min": 4,
+   "card": true
+  },
+  {
+   "id": "paint-people",
+   "dest": "paint/models/yolox_s.onnx",
+   "size": 35858002,
+   "sha256": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+   "urls": [
+    "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx",
+    "https://github.com/imcoliez/coliez-studio/releases/download/ai-1/paint__models__yolox_s.onnx"
    ],
    "kind": "file",
    "group": "paint",

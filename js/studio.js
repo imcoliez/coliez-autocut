@@ -54,17 +54,26 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   // ---------- surec ----------
   // Iki ayri sira: yazi modeli isleri (ayni anda tek model) ve internetten bilgi okuma. Kanal bilgisi yazi isini engellemez,
   // ayni siradaki ikinci is hata vermez, birincisini bekler. Durdur: bekleyenler de iptal olur
-  let proc = null, net = null, stops = 0;
-  const queues = { llm: Promise.resolve(), net: Promise.resolve(), mic: Promise.resolve() };   // mic: sesle yazma, kanal bilgisi gibi islerin bitmesini beklemez
+  let proc = null, net = null, talk = null, stops = 0;
+  const queues = { llm: Promise.resolve(), talk: Promise.resolve(), net: Promise.resolve(), mic: Promise.resolve() };   // mic: sesle yazma, kanal bilgisi gibi islerin bitmesini beklemez
   // onEvent: her ilerleme olayi (istege bagli)
   const cancelled = () => Object.assign(new Error(T('İptal edildi.')), { cancelled: true });   // cagiran bunu gorunce yeni is baslatmaz
+  let painting = '';   // suren kapak ciziminin 'ara ver' dosyasi
   let closing = false;   // panel yenilenirken baslatilan is sahipsiz kalir ve ekran kartini tutar
   function run(py, args, statId, barId, onEvent) {
-    const name = path.basename(String(args[0] || '')), isPaint = name === PAINT, isLlm = LLM_SCRIPTS.indexOf(name) >= 0, q = isLlm || isPaint ? 'llm' : name === 'dictate.py' ? 'mic' : 'net', at = stops;
+    const name = path.basename(String(args[0] || '')), isPaint = name === PAINT, isLlm = LLM_SCRIPTS.indexOf(name) >= 0, isTalk = name === 'bot.py', at = stops;
+    // Sohbet siradaki islerin bitmesini beklemez: model aciksa ayni modele sorar; kapak ciziliyorsa cizim birakilir, cevap yazilir, kalan kapaklar sonra surer
+    if (isTalk && painting) { try { fs.writeFileSync(painting, ''); } catch (e) { /* cizim o anda bitti */ } }
+    const q = isTalk && host && host.isOpen() ? 'talk' : isLlm || isPaint ? 'llm' : name === 'dictate.py' ? 'mic' : 'net';
     const p = queues[q].then(() => {
       if (at !== stops) throw cancelled();
-      if (isPaint) { if (host) host.close(); return start(py, args, statId, barId, false, '', onEvent, true); }
-      return isLlm ? withModel(py, args, statId, barId, at, onEvent) : start(py, args, statId, barId, false, '', onEvent);
+      if (isPaint) {
+        if (host && host.isOpen()) { host.close(); args = args.concat('--freed'); }
+        const arg = (k) => String(args[args.indexOf(k) + 1]);
+        painting = path.join(arg('--root'), arg('--work'), 'ara');
+        return start(py, args, statId, barId, false, '', onEvent, true).finally(() => { painting = ''; });
+      }
+      return isLlm ? withModel(py, args, statId, barId, at, onEvent, isTalk) : start(py, args, statId, barId, false, '', onEvent);
     });
     queues[q] = p.catch(() => {});
     return p;
@@ -89,18 +98,18 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     noted = true; // panel acikken bir kez
     A.log('ℹ ' + T('Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Oyun ya da tarayıcı gibi açık programları kapatırsan hızlanır.'));
   }
-  async function withModel(py, args, statId, barId, at, onEvent) {
-    if (!host || !hasModel()) return start(py, args, statId, barId, true, '', onEvent);
+  async function withModel(py, args, statId, barId, at, onEvent, isTalk) {
+    if (!host || !hasModel()) return start(py, args, statId, barId, true, '', onEvent, false, isTalk);
     host.begin();
     try {
       if (statId) { $(statId).className = 'jobstat'; $(statId).textContent = T('Yazı modeli yükleniyor'); }
       const port = await host.ready();
       if (/:dar$/.test(port)) tightNote();
       if (at !== stops) throw cancelled();
-      return await start(py, args, statId, barId, true, port, onEvent);
+      return await start(py, args, statId, barId, true, port, onEvent, false, isTalk);
     } finally { host.end(); }
   }
-  function start(py, args, statId, barId, isLlm, port, onEvent, heavy) {
+  function start(py, args, statId, barId, isLlm, port, onEvent, heavy, isTalk) {
     return new Promise((resolve, reject) => {
       if (closing) return reject(cancelled());
       if (!py) return reject(new Error(T('Python kurulu değil. Kurulumu çalıştır.')));
@@ -108,8 +117,8 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
         try { needLlm(); } catch (e) { return reject(e); }
       }
       const me = spawn(py, ['-I', '-X', 'utf8'].concat(args), { windowsHide: true, env: Object.assign(pyEnv(), port ? { COLIEZ_LLM_PORT: port } : {}) });
-      if (isLlm || heavy) proc = me; else net = me;
-      const free = () => { if (proc === me) proc = null; if (net === me) net = null; };
+      if (isTalk) talk = me; else if (isLlm || heavy) proc = me; else net = me;
+      const free = () => { if (talk === me) talk = null; if (proc === me) proc = null; if (net === me) net = null; };
       const at = stops;
       if (window.ACPOWER) window.ACPOWER.track(me);
       let tail = '', last = null;
@@ -149,8 +158,8 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     }
     catch (e) { try { p.kill(); } catch (e2) { /* zaten kapandi */ } }
   }
-  window.addEventListener('beforeunload', () => { closing = true; killTree(proc); killTree(net); if (host) host.close(); }); // panel yenilenirse / kapanirsa model ve suren is acik kalmasin
-  function stop() { stops++; killTree(proc); killTree(net); if (host) host.close(); }
+  window.addEventListener('beforeunload', () => { closing = true; killTree(proc); killTree(net); killTree(talk); if (host) host.close(); }); // panel yenilenirse / kapanirsa model ve suren is acik kalmasin
+  function stop() { stops++; killTree(proc); killTree(net); if (host && !talk) host.close(); }   // suren sohbet cevabi isin Durdur'undan etkilenmez
 
   function fail(statId, e) {
     $(statId).className = 'jobstat err';
@@ -215,7 +224,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
 
   // Bagli kanal: kart bilgisi (coliez_channel_info) varsa kayitli adres
   const channelArg = () => (chInfo() ? C.normalizeChannel($('v_channel').value) : '');
-  window.ACSTUDIO = { run, stop, warm, hold, chatting: (on) => { if (host) host.setIdle(on ? window.ACWARM.IDLE_CHAT_MS : 0); }, cool: () => { if (host && !proc) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, hasModel, creator, subSettings, makePanel, channelArg,
+  window.ACSTUDIO = { run, stop, warm, hold, chatting: (on) => { if (host) host.setIdle(on ? window.ACWARM.IDLE_CHAT_MS : 0); }, cool: () => { if (host && !proc && !talk) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, hasModel, creator, subSettings, makePanel, channelArg,
     hasChannel: () => !!channelArg(), channelName: () => { const c = chInfo(); return c ? (c.ad || c.kulp || '') : ''; } };
 
   // ---------- Kanalim: ara, sec, bagla (yalnizca herkese acik bilgi) ----------

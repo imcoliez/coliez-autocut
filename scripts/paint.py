@@ -3,7 +3,7 @@
 Oyunu ezberden degil verilen kareden cizer: oyun adi bos ya da hic duyulmamis olsa da calisir.
 Butun yollar --root (runtime/paint) klasorune gore ve ASCII'dir; kullanici adinda Turkce harf olan bilgisayarda da sorun cikmaz.
 
-Girdi (--input, --root/work altinda): {"game": "", "w": 1024, "h": 576, "items": [{"ref": "r0.jpg", "look": "kahraman", "seed": 1, "out": "o0.png", "mask": "m0.png"}]}
+Girdi (--input, --root/work altinda): {"w": 1024, "h": 576, "items": [{"ref": "r0.jpg", "look": "kahraman", "seed": 1, "out": "o0.png", "mask": "m0.png"}]}
 Cikti: her resim bitince work altina yazilir ve PROGRESS {"asama":"kapak_resmi","sira","toplam","dosya"} basilir.
 Hicbir resim cizilemezse cikis kodu 1; bir kismi cizildiyse 0 (panel eksiklerde videodaki kareyi kullanir).
 """
@@ -22,12 +22,12 @@ import job_object  # noqa: E402
 
 MODELS = {'dit': 'models/flux2-klein-4b-Q4_K_M.gguf', 'text': 'models/qwen3-4b-Q4_K_M.gguf', 'vae': 'models/flux2-vae.safetensors'}
 EXE = 'bin/sd-cli.exe'
-REF_LONG = 768        # kaynak karenin uzun kenari: kucugunde ayrinti (kol, silah) karisiyor, buyugu cok yavas
+REF_LONG = 640        # kaynak karenin uzun kenari (olcum, RX 7600: 1024x576 + 768 -> 48 sn, 896x512 + 640 -> 19 sn, ayrinti ayni; 512'de ayrinti kayboluyor)
 STEPS = 4             # model 4 adima gore damitilmis
 MASK_STEPS = 4        # 2 adimda karakterin kafasi / kolu eksik cikiyor (denendi)
 MIN_GB, MAX_GB, DEF_GB = 1.5, 10.0, 3.0
 FIRST_WAIT, NEXT_WAIT = 300, 180   # sn: ilk resim (modeller yuklenir) / sonraki resimler; asilirsa takildi say
-GAME_MAX = 60
+FREE_WAIT, FREE_WANT = 4.0, 4600   # sn, MiB: yazi modelinin kapanmasi icin beklenen sure / bu kadar yer varsa beklenmez
 SAFE = re.compile(r'(?!\.+$)[\w.-]+', re.ASCII)   # fullmatch ile: '.', '..' ve satir sonu gecmez
 
 # Durus, yon ve kamera korunur: gormedigi yeri uydurunca kafa ters, kol bacak bozuk cikiyordu. Karaktere yakinlasmayi panel kareyi kirparak yapar (js/subject.js).
@@ -36,6 +36,7 @@ SAFE = re.compile(r'(?!\.+$)[\w.-]+', re.ASCII)   # fullmatch ile: '.', '..' ve 
 KEEP = ('as if a real camera had filmed the same moment. Keep the same camera angle and framing. '
         'Every person keeps exactly the same pose, position and direction as in the screenshot, with exactly the same head, hair, clothes and equipment in the same shapes and colors. '
         '{who}'
+        'No other person is added. '
         'Everything a person holds or carries is copied from the screenshot; nothing else is added to the hands, body or head. '
         'Same place, same ground, same surroundings and same weather as in the picture. {light} '
         'Natural human anatomy, every person has one head, two arms and two legs in natural positions. Natural skin, real fabric, extremely detailed realistic textures. '
@@ -46,8 +47,9 @@ KEEP = ('as if a real camera had filmed the same moment. Keep the same camera an
 BALD = ('The main character is seen from behind and is still seen from behind, with only the back of the head visible and the head not turned. '
         'The head is completely bald with bare skin, no hair is added. ')
 # Karede kimse yoksa (manzara, harita, arac): insan sozu gecince model adam uyduruyor, o yuzden ayri tarif
-EMPTY = ('as if a real camera had filmed the same place. Keep the same camera angle and framing. This is a landscape without any people: nobody is in the picture and nobody is added. '
-         'Same place, same ground, same buildings and vehicles, same surroundings and same weather as in the picture. {light} '
+EMPTY = ('as if a real camera had filmed the same place. Keep the same camera angle and framing. Nobody and nothing is added: no new person, no new object. '
+         'Every figure, creature, vehicle, machine and object that is already in the picture stays the same, in the same shape, color, size and position. '
+         'Same place, same ground, same buildings, same surroundings and same weather as in the picture. {light} '
          'Extremely detailed realistic textures. The whole picture is bright, colorful and easy to read at small size. '
          'Remove every menu, button, speech bubble, health bar, minimap, icon, cursor, colored outline and all text. '
          'Leave out any pasted photo or webcam picture. No text, no letters, no logo, no watermark.')
@@ -64,6 +66,9 @@ LOOKS = {
     'soguk': 'Bright crisp blockbuster colors: clear blue tones in the background, warm orange highlights on the main character, main character brightly lit.',
     'yakin': 'Bright portrait light on the main character, colorful strongly blurred background, glowing light edge around the character, vivid colors.',
 }
+# Kimse yokken tarz isigi (altin gunes, sis, kivilcim) yeri degistiriyor: ayda gun batimi ve cimen cikti. Yerin kendi isigi kalir, yalnizca canlanir
+SCENE_LIGHT = ('Keep the same light sources, the same sky and the same time of day as in the picture, only brighter, cleaner and more vivid, with rich contrast. '
+               'If the sky is black, it stays black; if this is a room, it stays the same room.')
 # Kullanicinin panelde yazdigi istek (scripts/cover_wish.py Ingilizceye cevirir): elde olan kapak resmi degistirilir
 WISH = ('Edit this picture: {wish} Everything that is not mentioned stays exactly the same: the same camera angle, the same people with exactly the same pose, position, '
         'direction, clothes and face, the same place. Natural human anatomy, every person has one head, two arms and two legs in natural positions. '
@@ -80,9 +85,10 @@ MASK_LONG = 512
 PLACE = ' The second picture shows the whole place where this moment happens. The place in the new picture is that same place, with the same ground, weather and season.'
 PLACE_LONG = 512
 # Cizmeden once: videodaki karede oyuncunun karakteri nerede? (kucuk ve hizli; sonucu js/subject.js okur)
-FIND = ('Keep every person in the foreground exactly as they are, at the same position and size, with their head, hair, hands and the things they hold, '
+FIND = ('Keep only the people whose head and body are visible, exactly as they are, at the same position and size, with their hair, hands and the things they hold, '
         'and replace everything else in the picture with one flat, solid, pure bright green color like a green screen. '
         'Buildings, ground, sky, plants, vehicles, objects, screen icons and tiny people far away also become green. '
+        'Machines, containers, tools and weapons at the edge of the picture that no visible person holds also become green. '
         'If there is no person in the picture, the whole picture becomes flat green.')
 
 
@@ -91,16 +97,10 @@ def progress(**kw):
     sys.stdout.flush()
 
 
-def clean_game(name):
-    """Oyun adi komut metnine girer: yalnizca harf, rakam ve basit isaretler."""
-    return re.sub(r'\s+', ' ', re.sub(r"[^\w '&:.,!+-]", ' ', str(name or ''))).strip()[:GAME_MAX]
-
-
-def prompt(look, game, empty=False, bald=False):
-    g, light = clean_game(game), LOOKS.get(look) or LOOKS['kahraman']
-    if empty:
-        light = re.sub(r'(the )?(main )?character', 'the scene', light)
-    return (f'Turn this {g + " " if g else "video "}game screenshot into a photorealistic frame of a big-budget film, '
+def prompt(look, empty=False, bald=False):
+    # Oyun adi YAZILMAZ: model adi bildigi oyuna cevirip karede olmayan insan ve yer uyduruyor (ayda orta cag adamlari)
+    light = SCENE_LIGHT if empty else LOOKS.get(look) or LOOKS['kahraman']
+    return ('Turn this video game screenshot into a photorealistic frame of a big-budget film, '
             + (EMPTY if empty else KEEP).format(light=light, who=BALD if bald else ''))
 
 
@@ -123,7 +123,7 @@ def script(job, work):
     lit = json.dumps
     prompts = []
     for it in job['items']:
-        it['prompt'] = FIND if it.get('find') else wish_prompt(it.get('wish')) or prompt(it.get('look'), job.get('game'), bool(it.get('empty')), bool(it.get('bald'))) + (PLACE if it.get('place') else '')
+        it['prompt'] = FIND if it.get('find') else wish_prompt(it.get('wish')) or prompt(it.get('look'), bool(it.get('empty')), bool(it.get('bald'))) + (PLACE if it.get('place') else '')
         if it['prompt'] not in prompts:
             prompts.append(it['prompt'])
     jobs = ',\n        '.join(f'{{ref = {lit(work + "/" + it["ref"])}, seed = {int(it["seed"])}}}' for it in job['items'])
@@ -186,11 +186,16 @@ def stage(job):
     return 'karakter' if job['items'][0].get('find') else 'kapak_resmi'
 
 
-def budget(llama):
+def budget(llama, freed=False):
     """Kartta gercekten bos olan yere gore kullanilacak bellek (GB)."""
     dev, used = vram.devices(llama) if llama else [], vram.used_mib()
     if len(dev) != 1 or used is None:
         return DEF_GB
+    # yazi modeli az once kapandiysa yeri birkac saniyede bosalir; dolu sanilirsa butun kapaklar cok yavas cizilir
+    until = time.monotonic() + (FREE_WAIT if freed else 0)
+    while dev[0][0] - used - vram.MARGIN < FREE_WANT and time.monotonic() < until:
+        time.sleep(0.4)
+        used = min(used, vram.used_mib() or used)
     return round(max(MIN_GB, min(MAX_GB, (dev[0][0] - used - vram.MARGIN) / 1024)), 1)
 
 
@@ -232,6 +237,9 @@ def paint(root, work, job, gb, total, before):
             progress(asama=stage(job), sira=before + done, toplam=total, dosya=job['items'][done - 1]['out'], maske=job['items'][done - 1].get('mask', ''))
         if ended or done == len(outs):
             break
+        if os.path.exists(os.path.join(root, work, 'ara')):   # sohbete yer aciliyor: kalanlari panel sonra yeniden ister
+            tail.append('ara')
+            break
         if time.monotonic() - last > (NEXT_WAIT if done else FIRST_WAIT):
             tail.append('zaman asimi')
             break
@@ -259,17 +267,22 @@ def check(job):
     return job
 
 
-def run(root, work, job, llama):
+def run(root, work, job, llama, freed=False):
     missing = [f for f in [EXE, *MODELS.values()] if not os.path.exists(os.path.join(root, f))]
     if missing:
         raise RuntimeError('Kapak yapay zekâsı kurulu değil.')
     total, done, tail = len(job['items']), 0, []
     progress(asama=stage(job), sira=0, toplam=total)
-    gb = budget(llama)
+    gb = budget(llama, freed)
     for _ in range(3):   # bellek yetmezse kalan resimler daha az bellekle yeniden denenir
         got, tail = paint(root, work, dict(job, items=job['items'][done:]), gb, total, done)
         done += got
-        if done == total or gb <= MIN_GB:
+        if done == total:
+            break
+        if os.path.exists(os.path.join(root, work, 'ara')):
+            progress(asama='ara', cizilen=done)
+            return done
+        if gb <= MIN_GB:
             break
         gb = round(max(MIN_GB, gb * 0.6), 1)
     # resim saglam ama karakterin kalibi cizilemedi (bellek): kapak yine kullanilir, yalnizca yazi onde kalir
@@ -288,13 +301,14 @@ def main(argv=None):
     ap.add_argument('--work', required=True, help='--root altinda, or. work/abc')
     ap.add_argument('--input', required=True)
     ap.add_argument('--llama', default='')
+    ap.add_argument('--freed', action='store_true', help='yazi modeli az once kapatildi: bellegin bosalmasi beklenir')
     a = ap.parse_args(argv)
     try:
         if not all(SAFE.fullmatch(p) for p in a.work.split('/')):
             raise ValueError('geçersiz klasör')
         with open(a.input, encoding='utf-8') as f:
             job = check(json.load(f))
-        n = run(os.path.abspath(a.root), a.work, job, a.llama)
+        n = run(os.path.abspath(a.root), a.work, job, a.llama, a.freed)
         progress(asama='tamam', cizilen=n)
         return 0
     except (OSError, ValueError, RuntimeError) as e:

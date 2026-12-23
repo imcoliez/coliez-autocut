@@ -20,7 +20,7 @@ except Exception:
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from text_tools import each, lower_tr  # noqa: E402
+from text_tools import ADDRESS_NOTE, address_as_person, each, game_line, game_name, lower_tr  # noqa: E402
 
 LINE_MAX = 16
 WORDS_MAX = 5
@@ -37,18 +37,18 @@ SWEAR_ROOTS = ('amk', 'amına', 'amina', 'orospu', 'oç', 'piç', 'sik', 'siktir
 EMOJI_RE = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF]')
 KEEP_RE = re.compile(r"[^0-9A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû!?'.%+\- ]")
 
-PROMPT = """Sen Türk oyun YouTube kanallarına kapak yazısı yazan bir editörsün. Oyun: {game}.
+PROMPT = """Sen Türk oyun YouTube kanallarına kapak yazısı yazan bir editörsün. {game}
 Aşağıda videodan birkaç an var; bazılarında olay hazır verilmiş. Her an için önce o anda ne olduğunu tek cümleyle yaz ("olay"), sonra kapağa basılacak {n} farklı kısa yazı yaz ("yazilar").
 
 Kurallar:
 - Döküm otomatik ses tanımadan geliyor, içinde yanlış duyulmuş anlamsız kelimeler var: onları ASLA kullanma, yalnızca açıkça anlaşılan olayı kullan.
-- Yazı o anda gerçekten olanı anlatsın; dökümde olmayan isim, yer, olay uydurma.
-- Her yazı 2-4 kelimelik, kendi başına anlamlı, doğru yazılmış bir Türkçe ifade olsun. Çoğunda çekimli bir fiil bulunsun (kaçtık, kaldı, geldi, bastık). Yan yana dizilmiş ilgisiz kelimeler yazma.
+- Yazı o anda gerçekten olanı anlatsın; dökümde olmayan isim, yer, olay uydurma. {address}
+- Her yazı 2-4 kelimelik, kendi başına anlamlı, doğru yazılmış bir Türkçe ifade olsun. Çoğunda çekimli bir fiil bulunsun (kaçtık, kaldı, geldi, bastık). Yan yana dizilmiş ilgisiz kelimeler yazma; iki çekimli fiili bağlaçsız yan yana koyma; kelimenin eki fiile uysun ("kapıyı açtık", "kapıya açtık" değil).
 - Konuşmadan cümle KOPYALAMA ("gel buraya", "yakın durun" olmaz); dışarıdan bakan biri gibi olayı anlat.
 - Somut ol: kim, ne ya da kaç sorusunun cevabı yazıda olsun (mızrak, at, 9 asker, köy, patron). Yazıyı tek başına okuyan biri "ne olmuş ki?" diye tıklamak istesin.
 - Hepsi küçük harfle, noktasız. En fazla {chars} harf.
 - İyi örnekler: "polisten kaçtık", "tek can kaldı", "bankayı soyduk", "hain içimizden çıktı", "ordu bizi kovalıyor", "mızrak atı durdurdu", "9 kişi 90 kişiye karşı", "takımı sattı".
-- Kötü örnekler: "atın takılması tehlike", "can yok imkansız", "yürü savaşı yol" (anlamsız), "arazi çok zor", "gel buraya", "çok kötü öldük" (sıradan, bir şey anlatmıyor), "bunu görmen lazım", "efsane an" (kalıp).
+- Kötü örnekler: "atın takılması tehlike", "can yok imkansız", "yürü savaşı yol", "taşa seçtik", "itti kızdı" (anlamsız, eki yanlış ya da kopuk), "arazi çok zor", "gel buraya", "çok kötü öldük" (sıradan, bir şey anlatmıyor), "bunu görmen lazım", "efsane an" (kalıp).
 - Küfür, argo, hakaret, emoji yok.
 - Yazılar birbirinden farklı olsun: biri olay, biri sonuç, biri merak uyandıran.
 
@@ -57,12 +57,12 @@ Anlar:
 
 Sadece JSON döndür."""
 
-JUDGE_PROMPT = """Sen titiz bir Türkçe öğretmeni ve YouTube kapak editörüsün. Oyun: {game}.
+JUDGE_PROMPT = """Sen titiz bir Türkçe öğretmeni ve YouTube kapak editörüsün. {game}
 Aşağıda her an için olay ve kapak yazısı adayları var. Her adaya 1-10 puan ver:
 - 9-10: her kelimesi doğru yazılmış gerçek Türkçe kelime, cümle düzgün, olayı hemen anlatıyor, merak ettiriyor.
 - 6-8: doğru Türkçe, olayı somut anlatıyor.
 - 5: doğru ama sıradan; hangi olay olduğu anlaşılmıyor ("arazi çok zor", "gel buraya").
-- 1-4: yazım hatası ya da uydurma kelime var, kelimeler birbirine bağlanmıyor, anlamsız ya da olayla ilgisiz.
+- 1-4: yazım hatası ya da uydurma kelime var, kelimeler birbirine bağlanmıyor, ek fiile uymuyor, iki fiil kopuk duruyor, anlamsız ya da olayla ilgisiz.
 Emin olmadığın kelime varsa 4'ün üstüne çıkma.
 
 {items}
@@ -71,7 +71,7 @@ Sadece JSON döndür: her adayın numarası ve puanı, ör. {{"1": 7, "2": 3}}."
 
 SURE_MIN = -2.5  # kelimenin ortasindaki en zayif jeton; gercek kelimeler olcumde neredeyse hep -2'nin ustunde
 JUDGE_MIN = 6
-ROUNDS = 1
+ROUNDS = 2       # yalnizca iyi yazisi cikmayan anlar ikinci kez yazilir
 
 SCHEMA = {
     'type': 'object',
@@ -123,8 +123,15 @@ def stems(text):
     return {w[:4] for w in _words(text.replace('İ', 'i').replace('I', 'ı')) if len(w) >= 3}
 
 
+# Cekimli kufurler; benzer yazilan temiz sozler ('sikke', 'sıçrama', 'götür', 'boks', 'amino') disarida kalir
+SWEAR_FORMS = re.compile(r'(?:am[ıi]n[ıia]\w*|s[ıi]çt\w*|sıç(?:ar|ay|ıy|ıp|ma[zky])\w*|sik(?:t|er|ey|iş|ik|im|ip)\w*'
+                         r'|bok(?:u|a|un|una|unu|tan|lu)?|götü?(?:n|ne|nü|m|me|mü|nden|ten|lek|veren)?)$')
+
+
 def has_swear(text, bad=()):
     ws = _words(text.replace('İ', 'i').replace('I', 'ı'))
+    if any(SWEAR_FORMS.match(w) for w in ws):
+        return True
     roots = tuple(r.lower() for r in SWEAR_ROOTS) + tuple(b.lower() for b in bad if b and len(b) >= 3)
     return any(w == r or (len(r) >= 4 and w.startswith(r)) for w in ws for r in roots)
 
@@ -132,6 +139,18 @@ def has_swear(text, bad=()):
 def is_cliche(text):
     t = upper_tr(text)
     return any(c in t for c in CLICHES)
+
+
+# Eylem bildiren yalin gecmis zaman ('koydu', 'sinirlendi'). -i hali almis adlara ('atı', 'haydutu', 'kurdu') benzeyenler sayilmaz
+PLAIN_PAST = re.compile(r'\w{2,}(?:[yşçkpf][dt]|nd|ld)[ıiuü]$')
+ANY_PAST = re.compile(r'\w{2,}[dt][ıiuü](?:k|m|n|lar|ler)?$')
+NOT_VERB = {'kendi', 'efendi', 'hindi', 'bandı', 'cildi', 'şimdi', 'artık', 'kedi', 'hadi'}
+
+
+def broken_verbs(text):
+    """Baglacsiz yan yana iki cekimli fiil: 'engel koydu sinirlendi'."""
+    ws = _words(lower_tr(text))
+    return any(PLAIN_PAST.match(a) and ANY_PAST.match(b) and a not in NOT_VERB and b not in NOT_VERB for a, b in zip(ws, ws[1:]))
 
 
 def check(option, bad=()):
@@ -144,7 +163,7 @@ def check(option, bad=()):
     full = (l1 + ' ' + l2).strip()
     if len(l1) > LINE_MAX or len(l2) > LINE_MAX or len(full.split()) > WORDS_MAX:
         return None
-    if is_cliche(full) or has_swear(full, bad):
+    if is_cliche(full) or has_swear(full, bad) or broken_verbs(full):
         return None
     return [l1, l2]
 
@@ -275,23 +294,31 @@ def drop_unsure(got, sure):
     return {k: dict(v, opts=[o for o in v['opts'] if ok(o)]) for k, v in got.items()}
 
 
+def usable(opts, it, game, bad):
+    """Bir anin puanlanacak secenekleri: hitap sozunu kisi sanan atilir; olaya dayanan varsa dayanaksizlar da atilir."""
+    src = source_of(it, game)
+    opts = [o for o in opts if not address_as_person(' '.join(o), it.get('text', ''))]
+    ranked = rank(opts, src, bad, n=OPTIONS + 1)
+    return [o for o in ranked if grounded(o, src)] or ranked
+
+
 def write(llm, game, items, bad, seed=0):
     """Yaz + ayri turda puanla. Iyi yazisi cikmayan anlar baska tohumla yeniden yazilir (en fazla ROUNDS tur)."""
+    game = game_name(game)
     pools = {it['id']: [] for it in items}
     for rnd in range(ROUNDS):
         todo = [it for it in items if not any(v >= JUDGE_MIN for v, _ in pools[it['id']])]
 
         def one(i, todo=todo, rnd=rnd):
             part = todo[i:i + BATCH]
-            prompt = PROMPT.format(game=game or 'oyun', n=OPTIONS + 1, chars=LINE_MAX * 2 - 4, items=items_block(part))
+            prompt = PROMPT.format(game=game_line(game), address=ADDRESS_NOTE, n=OPTIONS + 1, chars=LINE_MAX * 2 - 4, items=items_block(part))
             raw, sure = llm.chat_words(prompt, TEMP, MAX_TOKENS, write_schema([it['id'] for it in part]), seed=seed + i + rnd * 97, repeat=1.0)
             got = drop_unsure(parse(raw), sure)
             events = {k: v['olay'] for k, v in got.items()}
-            cands = {it['id']: rank(got.get(it['id'], {}).get('opts', []), source_of(it, game), bad, n=OPTIONS + 1)
-                     for it in part}
+            cands = {it['id']: usable(got.get(it['id'], {}).get('opts', []), it, game, bad) for it in part}
             if not any(cands.values()):
                 return
-            judge = JUDGE_PROMPT.format(game=game or 'oyun', items=judge_block([it['id'] for it in part], cands, events))
+            judge = JUDGE_PROMPT.format(game=game_line(game), items=judge_block([it['id'] for it in part], cands, events))
             keys = judge_keys([it['id'] for it in part], cands)
             scores = parse_scores(llm.chat(judge, 0.1, MAX_TOKENS, judge_schema(keys), seed=seed, repeat=1.0), keys)
             for k, opts in cands.items():

@@ -197,5 +197,24 @@ class WebTest(unittest.TestCase):
             self.assertIn('1.99 USD (indirimsiz 7.99) Şu an Steam', w.steam('oyun')[0]['metin'])
 
 
+class Live(unittest.TestCase):
+    def test_game_is_named_in_the_question(self):
+        self.assertEqual(bot.name_game('bu oyunun olayı ne', 'Moon Sweepers'), 'Moon Sweepers oyunun olayı ne')
+        self.assertEqual(bot.name_game('bu oyunun olayı ne', ''), 'bu oyunun olayı ne')
+
+    def test_small_talk_starts_at_once(self):
+        for x in ('canım sıkıldı biraz', 'bugün yoruldum aga', 'çok güldüm ya'):
+            self.assertFalse(bot.worth_planning(x), x)
+        for x in ('bu oyunun olayı ne', 'dolar kaç lira', 'warband hakkında bilgi ver', 'altyazıyı büyüt'):
+            self.assertTrue(bot.worth_planning(x), x)
+
+    def test_premiere_state_only_when_it_matters(self):
+        job = {'premiere': 'Proje: a.prproj', 'panel': 'Zoom: açık'}
+        self.assertIn('a.prproj', bot.live_state(job, 'projemde kaç klip var', False))
+        self.assertIn('Zoom: açık', bot.live_state(job, 'zoom açık mı', True))
+        self.assertEqual(bot.live_state(job, 'canım sıkıldı', False), '')
+        self.assertEqual(bot.live_state({}, 'projemde kaç klip var', True), '')
+
+
 if __name__ == '__main__':
     unittest.main()

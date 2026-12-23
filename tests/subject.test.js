@@ -60,3 +60,13 @@ test('oyuncunun karakteri: birden cok karede gorunen kiyafet', () => {
   assert.equal(S.judge([v(0)])(v(0)), true);
   assert.equal(S.judge([])(v(7)), true);            // hic gorunmedi: herkes kabul
 });
+
+test('only the places where a real person was found stay in the mask', () => {
+  const S = require('../js/subject.js'), w = 20, h = 10, grid = new Float32Array(w * h).fill(0);
+  for (let y = 2; y < 8; y++) { for (let x = 1; x < 4; x++) grid[y * w + x] = 1; for (let x = 14; x < 19; x++) grid[y * w + x] = 1; }   // solda kisi, sagda kova
+  const only = S.onlyPeople(grid, w, h, [{ x: 0.05, y: 0.2, w: 0.15, h: 0.6 }]), part = S.main(only, w, h, null);
+  assert.ok(part.box.x1 < 0.3);
+  assert.equal(S.main(S.onlyPeople(grid, w, h, [{ x: 0.45, y: 0.2, w: 0.1, h: 0.6 }]), w, h, null), null);
+  assert.equal(S.bigPeople([{ h: 0.05 }, { h: 0.5 }]).length, 1);
+  assert.equal(S.bigPeople(null).length, 0);
+});

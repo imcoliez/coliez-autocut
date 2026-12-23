@@ -127,10 +127,12 @@
   // Gercekten de soylenebilen kaliplar: yalnizca model duydugundan emin degilse uydurma sayilir
   const SAYABLE = [/izledi[ğg]iniz\s+i[çc]in\s+te[şs]ekk[üu]r/i, /abone\s+olmay[ıi]\s+unutmay[ıi]n/i, /thanks?\s+(you\s+)?for\s+watching/i];
   const SURE = 0.6;
-  function isHallucination(text, words) {
+  // near: hemen oncesinde / sonrasinda konusma var. Uydurma kalip sessizligin ortasinda cikar; konusmanin icindeyse kisik sesle gercekten soylenmistir
+  const NEAR_SEC = 3;
+  function isHallucination(text, words, near) {
     const t = trLower(text || ''); // "İ" /i ile "i" sayilmiyor, once kucult
     if (HALLUCINATIONS.some((re) => re.test(t))) return true;
-    if (!SAYABLE.some((re) => re.test(t))) return false;
+    if (!SAYABLE.some((re) => re.test(t)) || (near && /abone/.test(t))) return false;   // 'izlediğiniz için teşekkürler' en sik uydurulan kaliptir: ona yakinlik yetmez
     const ps = (words || []).map((w) => w.p).filter((p) => Number.isFinite(p));
     return !ps.length || ps.reduce((a, p) => a + p, 0) / ps.length < SURE;
   }
@@ -141,7 +143,8 @@
     const out = [];
     const off = offset || 0;
     segs.forEach((g, gi) => {
-      if (isHallucination(g.t || g.text, g.words)) return;
+      const a = segs[gi - 1], b = segs[gi + 1], talk = (x) => !!x && !HALLUCINATIONS.concat(SAYABLE).some((re) => re.test(trLower(x.t || x.text || '')));
+      if (isHallucination(g.t || g.text, g.words, (talk(a) && g.s - a.e < NEAR_SEC) || (talk(b) && b.s - g.e < NEAR_SEC))) return;
       const ws = g.words && g.words.length ? g.words : [{ s: g.s, e: g.e, w: g.t || g.text || '', p: 1 }];
       let prev = null;
       for (const w of ws) {

@@ -49,6 +49,19 @@ def test_creator_name_sanitizes_channel_names():
 def test_fill_is_single_pass():
     assert st.fill('{A} ve {B}', {'A': '{B}', 'B': 'x'}) == '{B} ve x'
     assert st.fill('{T0}-{T1} {YOK}', {'T0': 1, 'T1': '2'}) == '1-2 {YOK}'
+def test_unknown_game_is_empty_and_said_so():
+    assert st.game_name(' Oyun ') == '' and st.game_name(None) == '' and st.game_name(' Elden  Ring') == 'Elden Ring'
+    assert st.game_line('GTA 5') == 'Oyun: GTA 5.' and 'bilinmiyor' in st.game_line('')
+
+
+def test_address_words_are_people_only_when_declined():
+    talk = 'of kral ne güzel, gel dayım, yapma kardeşim, anne babam'
+    for bad in ("KRAL'DAN GELEN MESAJI ALDIK", 'Anne Babam Çığlığı', 'Dayının kapısı', 'lan dedik'):
+        assert st.address_as_person(bad, talk), bad
+    assert not st.address_as_person('KRALA BİAT ETTİK', 'kralın yanına gidelim')
+    assert not st.address_as_person('Lanet babacan ustalık lansman', talk)
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

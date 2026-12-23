@@ -78,6 +78,19 @@ def test_find_survives_broken_output():
     assert len(got) >= 1 and got[0]['puan'] > 70
 
 
+def test_prompts_without_a_known_game():
+    seen = []
+
+    class Fake:
+        def chat(self, prompt, *a, **k):
+            seen.append(prompt)
+            return '{}' if len(seen) > 1 else json.dumps({'anlar': [{'ilk': 0, 'vurus': 1, 'son': 2, 'tur': 'komik', 'olay': 'x', 'puan': 7}]})
+    items = m.find(Fake(), '', lines(5))
+    m.explain(Fake(), '', items, lines(5), 1)
+    assert 'bilinmiyor' in seen[0] and 'bir oyun videosundan' in seen[1] and all('{' not in p for p in seen)
+    assert m.tidy([{'ilk': 0, 'vurus': 1, 'son': 2, 'olay': 'x', 'puan': 'iyi'}], lines(5), 0, 5) == []
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

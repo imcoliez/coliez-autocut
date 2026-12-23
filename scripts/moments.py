@@ -15,7 +15,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from text_tools import each, fill  # noqa: E402
+from text_tools import ADDRESS_NOTE, each, fill, game_line, game_name  # noqa: E402
 
 CHUNK_CHARS = 5200
 OVERLAP = 6             # parca sinirindaki olay bolunmesin: son satirlar sonraki parcada da gorunur
@@ -26,10 +26,10 @@ MAX_SPAN = 75.0         # bir an en cok bu kadar surer (sn)
 LOUD = 0.35             # satirin bu orani yuksekse 'bagiriyor' isareti
 KINDS = ['komik', 'gerilim', 'aksiyon', 'saskinlik', 'basari', 'kayip']
 
-FIND_PROMPT = """Sen Türk oyun YouTube kanallarının kurgucususun. Oyun: {GAME}.
+FIND_PROMPT = """Sen Türk oyun YouTube kanallarının kurgucususun. {GAME}
 Aşağıda bir videonun numaralı konuşma satırları var; "!" işaretli satırlarda ses yüksek (bağırma, gülme, patlama).
 Bu parçadan, videoyu HİÇ izlememiş birinin bile durup izleyeceği en iyi anları seç: gerçekten komik bir olay ya da söz, beklenmedik terslik, büyük tepki, çatışmanın dönüm noktası, zor bir başarı, büyük kayıp.
-SEÇME: selamlama, menü/ayar/teknik konuşma, düz yol alma, eşya taşıma, abone/beğeni isteme, ne olduğu anlaşılmayan bölük pörçük konuşma.
+SEÇME: selamlama, menü/ayar/teknik konuşma, düz yol alma, eşya taşıma, abone/beğeni isteme, ne olduğu anlaşılmayan bölük pörçük konuşma. {ADDRESS}
 Her an için: "ilk" = olayın başladığı satır (izleyen durumu anlasın), "vurus" = en vurucu cümlenin satırı, "son" = tepkinin bittiği satır. Bir an 2-14 satır sürer. "olay" = kimin ne yaptığı, somut ve çekimli fiille, en çok 10 kelime ("Küçük bir mızrak atımızı durdurdu"; "komik bir an", "büyük bir tepki" gibi soyut yazma). "puan" = 1-10, cimri ol: 8 ve üstü yalnızca gerçekten çok iyi anlara.
 En fazla {N} an seç; iyi an yoksa daha az seç, hatta boş bırak.
 
@@ -98,6 +98,7 @@ def tidy(found, lines, a, b):
     for m in found if isinstance(found, list) else []:
         try:
             i, v, j = (min(b - 1, max(a, int(m[k]))) for k in ('ilk', 'vurus', 'son'))
+            score = max(1, min(10, int(m.get('puan') or 1)))
         except (KeyError, TypeError, ValueError):
             continue
         i, j = min(i, v, j), max(i, v, j)
@@ -108,7 +109,7 @@ def tidy(found, lines, a, b):
         event = ' '.join(str(m.get('olay', '')).split())
         if event:
             out.append({'ilk': i, 'vurus': v, 'son': j, 'tur': m.get('tur') if m.get('tur') in KINDS else 'komik', 'olay': event,
-                        'puan': max(1, min(10, int(m.get('puan') or 1)))})
+                        'puan': score})
     return out
 
 
@@ -135,7 +136,7 @@ def judge_all(llm, game, items, lines):
         text = '\n\n'.join('%d) %s\n%s' % (n, m['olay'], ' / '.join(lines[x]['t'] for x in range(m['ilk'], m['son'] + 1))[:JUDGE_CHARS])
                            for n, m in enumerate(part, 1))
         try:
-            got = json.loads(llm.chat(fill(JUDGE_PROMPT, {'GAME': game, 'ITEMS': text}), 0.1, 40 * len(part) + 60, judge_schema(len(part)), repeat=1.0))
+            got = json.loads(llm.chat(fill(JUDGE_PROMPT, {'GAME': game or 'oyun', 'ITEMS': text}), 0.1, 40 * len(part) + 60, judge_schema(len(part)), repeat=1.0))
         except ValueError:
             got = {}
         return [dict(m, puan=total(m['puan'], got.get(str(n))), notlar=got.get(str(n))) for n, m in enumerate(part, 1)]
@@ -162,7 +163,7 @@ def explain(llm, game, items, lines, n):
         text = '\n\n'.join('%d) %s\n%s' % (i, m['olay'], ' / '.join(lines[x]['t'] for x in range(m['ilk'], m['son'] + 1))[:JUDGE_CHARS])
                            for i, m in enumerate(part, 1))
         try:
-            got = json.loads(llm.chat(fill(EXPLAIN_PROMPT, {'GAME': game, 'ITEMS': text}), 0.3, 130 * len(part) + 60, explain_schema(len(part)), repeat=1.0))
+            got = json.loads(llm.chat(fill(EXPLAIN_PROMPT, {'GAME': game or 'oyun', 'ITEMS': text}), 0.3, 130 * len(part) + 60, explain_schema(len(part)), repeat=1.0))
         except (ValueError, OSError, RuntimeError):   # bulunan anlar aciklama yuzunden kaybolmaz
             got = {}
         out = []
@@ -181,7 +182,7 @@ def find(llm, game, lines):
         progress(asama='anlar', sira=n + 1, toplam=len(parts))
         text = '\n'.join(line_text(i, lines[i]) for i in range(a, b))
         try:
-            got = json.loads(llm.chat(fill(FIND_PROMPT, {'GAME': game, 'N': PER_CHUNK, 'LINES': text}), 0.2, 700, find_schema(a, b), repeat=1.0))
+            got = json.loads(llm.chat(fill(FIND_PROMPT, {'GAME': game_line(game), 'ADDRESS': ADDRESS_NOTE, 'N': PER_CHUNK, 'LINES': text}), 0.2, 700, find_schema(a, b), repeat=1.0))
         except ValueError:
             return []
         return tidy(got.get('anlar'), lines, a, b)
@@ -222,7 +223,7 @@ def main():
     progress(asama='model_yukleniyor')
     llm = Llm(a.llama, a.model, a.gpu_layers)
     try:
-        game = req.get('game') or 'oyun'
+        game = game_name(req.get('game'))
         items = explain(llm, game, find(llm, game, lines), lines, int(req.get('neden') or 0))
         items = cover_texts(llm, game, items, lines, int(req.get('covers') or 0), req.get('bad') or [])
     finally:

@@ -46,6 +46,8 @@
     hapsir: '<g class="mk-hapsu" fill="#bfe3ff"><circle cx="30" cy="50" r="1.6"/><circle cx="24" cy="54" r="1.3"/><circle cx="37" cy="55" r="1.4"/><circle cx="31" cy="58" r="1"/><circle cx="41" cy="50" r="1.1"/></g>',
   };
   PROPS.dans = PROPS.muzik;
+  const EV = root.ACMASCOTEVENTS;   // kedi, modem, kurye... (js/mascotevents.js)
+  if (EV) Object.assign(PROPS, EV.PROPS);
   const props = (skip) => Object.keys(PROPS).filter((k) => !(skip || []).includes(k)).map((k) => `<g class="mk-p p-${k}">${PROPS[k]}</g>`).join('');
   const FACES = {   // gozlerin yerine gecen cizimler
     mutlu: '<path d="M21 35q4-7 8 0M35 35q4-7 8 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
@@ -87,7 +89,9 @@
     b.style.top = (above < 6 ? Math.max(6, r.top + r.height / 2 - b.offsetHeight / 2) : above) + 'px';
     if (above < 6 && s.closest('.bothead')) b.style.top = r.bottom + 6 + 'px';   // sohbet basligindaki adi kapatmasin
     else if (above < 6) b.style.left = clamp(r.right + 6, 6, root.innerWidth - b.offsetWidth - 6) + 'px';   // ustte yer yoksa yanina: sekmeleri kapatmaz
-    setTimeout(() => b.remove(), (go ? OFFER_MS : SAY_MS) + b.textContent.length * LETTER_MS);
+    const ms = (go ? OFFER_MS : SAY_MS) + b.textContent.length * LETTER_MS;
+    setTimeout(() => b.remove(), ms);
+    return ms;
   }
   const POKE = ['Gıdıklandım!', 'Buradayım!', 'Hop!', 'Efendim?', 'Dokunma, iş yapıyorum!', 'Tamam tamam, duydum!', 'Bir daha dürtsene!', 'Kulaklığım kaydı!'];
   const DIZZY = ['Başım döndü!', 'Yavaş, midem bulandı!', 'Dünya mı dönüyor, ben mi?', 'Dur, çayım dökülecek!'], THROWN = ['Uçuyorum!', 'Tut beni!', 'Yere bakma, yere bakma!', 'Yumuşak iniş lütfen!'], LANDED = ['Bir daha yapalım!', 'Ayaklarım yere bastı!', 'Güzel atıştı!', 'Oh, evim evim!'];
@@ -95,7 +99,14 @@
   const ASLEEP = ['Ah, sonunda geldin!', 'Ama ne güzel uyuyordum!', 'Ne oluyor, deprem mi?', 'Beş dakika daha!', 'İnsan bir seslenir önce!', 'Tam rüyanın en güzel yeriydi!', 'Kalktım kalktım, sallama!'], TEA_HELD = ['Dikkat, elimde çay var!', 'Yavaş, dökülecek!', 'Çayımı bitirseydim bari!'];
   const bags = {};
   // Torba: listedeki butun laflar soylenmeden hicbiri tekrar etmez
-  function pick(list) { const key = list[0]; if (!bags[key] || !bags[key].length) bags[key] = list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); return bags[key].pop(); }
+  function pick(list) {
+    const key = list[0], old = bags[key] || { left: [], last: null };
+    let left = old.left.length ? old.left : list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    if (left.length > 1 && left[left.length - 1] === old.last) left = [old.last, ...left.slice(0, -1)];   // torba yenilenince son laf ust uste gelmesin
+    const last = left[left.length - 1];
+    bags[key] = { left: left.slice(0, -1), last };
+    return last;
+  }
   let held = false;
 
   function attach(s, size) {
@@ -180,11 +191,24 @@
     p.style.left = clamp(x - 75, 0, Math.max(0, root.innerWidth - 150)) + 'px'; p.style.top = floor - 70 + 'px';
     document.body.appendChild(p); setTimeout(() => p.remove(), PUDDLE_MS);
   }
-  function poke(s) { cheer(s, pick(POKE)); }
+  // Ust uste hizli tiklanirsa titrer ve sitem eder
+  const TAPS = 5, TAPS_MS = 2500, SHIVER_MS = 750;
+  let taps = [];
+  function poked(s) {
+    const t = root.performance.now();
+    taps = taps.concat(t).slice(-TAPS);
+    if (!EV || !EV.burst(taps, t, TAPS, TAPS_MS)) return pick(POKE);
+    taps = [];
+    s.classList.add('sars'); setTimeout(() => s.classList.remove('sars'), SHIVER_MS);
+    return pick(EV.SAY.hizli);
+  }
+  function poke(s) { cheer(s, poked(s)); }
+  // Olaylarda butun figurlerin yuzu birlikte degisir ('': olagan yuz)
+  function face(name) { document.querySelectorAll('svg.mk.play:not(.fly)').forEach((s) => mood(s, name)); }
   function cheer(s, text) {
     mood(s, 'mutlu'); s.classList.remove('hop'); s.getBoundingClientRect(); s.classList.add('hop');
-    say(s, text);
     setTimeout(() => { mood(s, ''); s.classList.remove('hop'); }, MOOD_MS);
+    return say(s, text);
   }
   // Yuz fareyi izler: ekran karesi basina en cok bir hesap. far: tam donus icin gereken uzaklik (px)
   const LOOK_FAR = 160, LOGO_X = 13, LOGO_Y = 8, LOGO_REST = 4000;
@@ -205,5 +229,5 @@
       clearTimeout(rest); rest = setTimeout(() => { logo.classList.remove('bakiyor'); face.removeAttribute('transform'); }, LOGO_REST);
     });
   }, { passive: true });
-  root.ACMASCOT = { props, cheer, say, pick, poked: () => pick(POKE), make(px) { const s = live(px); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Chat Coliez'); attach(s, px); return s; } };
+  root.ACMASCOT = { props, cheer, say, pick, poked, face, make(px) { const s = live(px); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Chat Coliez'); attach(s, px); return s; } };
 })(typeof window !== 'undefined' ? window : globalThis);

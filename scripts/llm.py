@@ -51,10 +51,9 @@ EVENT_SCHEMA = {
         'required': ['t', 'olay', 'tur']}}},
     'required': ['olaylar']}
 EVENT_PROMPT = """Aşağıda bir Türk oyun YouTube videosunun zaman damgalı konuşma dökümünün bir parçası var.{WHO}
-OYUN: {GAME}
-{INFO}
+{GAME}{INFO}
 Bu parçada GERÇEKTEN olan oyun olaylarını çıkar: ne yapıldı, ne oldu, kime ne oldu. Maç tabanlı oyunlarda (PUBG gibi) iniş, eşya toplama, çatışma, daire, final gibi maç akışını yakala.
-Kurallar: yalnızca dökümde geçenleri yaz, uydurma. Yalnızca o anda EKRANDA olanı yaz: plan, niyet, dilek, genel yorum olay değildir. Döküm otomatik ses tanımadan gelir; anlamsız kelimeleri kullanma. Her olay tek kısa cümle, "biz" dili, şimdiki zaman, ETKEN fiil: kimin kime yaptığı açık olsun ("Haydutlar bize saldırıyor", "Düşmanın kafasına ok atıyoruz"; "vurulur", "gidilir" gibi edilgen yazma). Zaman damgasını dökümdeki satırdan al (m:ss).
+Kurallar: yalnızca dökümde geçenleri yaz, uydurma. Yalnızca o anda EKRANDA olanı yaz: plan, niyet, dilek, genel yorum olay değildir. Döküm otomatik ses tanımadan gelir; anlamsız kelimeleri kullanma, ne olduğu anlaşılmayan yerden olay çıkarma. {ADDRESS} Her olay tek kısa cümle, "biz" dili, şimdiki zaman, ETKEN fiil: kimin kime yaptığı açık olsun ("Haydutlar bize saldırıyor", "Düşmanın kafasına ok atıyoruz"; "vurulur", "gidilir" gibi edilgen yazma). Zaman damgasını dökümdeki satırdan al (m:ss).
 tur: komik (gülünç an, saçma hata, espri), dramatik (kayıp, ihanet, gerilim), aksiyon (çatışma, kaçış), normal.
 En fazla {N} olay.
 
@@ -158,7 +157,8 @@ class Llm:
         env = dict(os.environ, GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM='1')
         ctx = CTX_CPU if self.cpu else CTX_TIGHT if self.tight else CTX
         cmd = [exe, '-m', model, '--port', str(self.port), '--host', '127.0.0.1', '-c', str(ctx), '--no-webui']
-        cmd += ['-np', str(self.slots())] + ([] if self.cpu else list(GPU_ARGS))
+        # bir yer fazla: panelde is surerken sohbet sira beklemez ve okudugu rehber hafizada kalir (js/studio.js 'talk')
+        cmd += ['-np', str(self.slots() + (0 if self.cpu else 1))] + ([] if self.cpu else list(GPU_ARGS))
         if gpu_layers >= 0:  # verilmezse llama.cpp ekran kartinin bos bellegine gore katmanlari kendisi sigdirir
             cmd += ['-ngl', str(gpu_layers)]
         cmd += list(extra)
@@ -303,19 +303,21 @@ def extract_events(llm, lines, game, info, creator=''):
     parts = st.chunks(lines)
     name = st.creator_name(creator)
     who = (' Videoyu çeken kişi %s.' % name) if name else ''
-    events = []
+    events, speech = [], ' '.join(lines)
     per = 8
 
     def one(i):
         progress(asama='olaylar', sira=i + 1, toplam=len(parts))
-        p = st.fill(EVENT_PROMPT, {'WHO': who, 'GAME': game, 'INFO': info, 'N': per, 'TEXT': '\n'.join(parts[i])})
+        p = st.fill(EVENT_PROMPT, {'WHO': who, 'GAME': st.game_line(st.game_name(game)), 'INFO': '\n' + info if info else '', 'ADDRESS': st.ADDRESS_NOTE, 'N': per, 'TEXT': '\n'.join(parts[i])})
         return parse_events(llm.chat(p, 0.2, 2600, schema=event_schema(parts[i])))
     for got in st.each(llm, one, range(len(parts))):
         for e in got:
             try:
-                events.append({'t': st.parse_mmss(e['t']), 'olay': st.clean(e['olay'], creator), 'tur': e['tur']})
-            except (ValueError, KeyError):
+                ev = {'t': st.parse_mmss(e['t']), 'olay': st.clean(e['olay'], creator), 'tur': e['tur']}
+            except (ValueError, KeyError, TypeError, AttributeError):
                 continue
+            if ev['olay'] and not st.address_as_person(ev['olay'], speech):   # hitap sozunden uydurulan kisi: olay supheli
+                events.append(ev)
     events.sort(key=lambda e: e['t'])
     return events
 

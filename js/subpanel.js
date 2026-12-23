@@ -4,14 +4,20 @@
 (function (root) {
   'use strict';
   const ORDER = ['like', 'sub', 'comment'];
-  const IN = 0.5, FIRST = 0.95, STEP = 0.85, HOLD = 0.95, OUT = 0.45, MOVE = 0.42;
+  const IN = 0.5, FIRST = 0.95, STEP = 0.85, STEP_SAID = 0.5, HOLD = 0.95, OUT = 0.45, MOVE = 0.42;
 
-  // kinds: ['like', ...] ya da [{kind, at}] (at: tiklama ani, sn). Panel son tiklamadan sonra kisa sure daha kalir.
+  // kinds: ['like', ...] ya da [{kind, at}] (at: tiklama ani, sn; son tiklamada hold: panelin ondan sonra kalacagi sure).
+  // Ayni dugme birden cok kez istenebilir: her istekte yeniden tiklanir.
   function plan(kinds) {
     const all = (kinds && kinds.length ? kinds : ORDER).map((k) => (typeof k === 'string' ? { kind: k, at: 0 } : k)).filter((k) => ORDER.indexOf(k.kind) >= 0);
-    const clicks = all.reduce((out, k) => [...out, { kind: k.kind, at: +Math.max(k.at || 0, out.length ? out[out.length - 1].at + STEP : FIRST).toFixed(3) }], []);
-    const out = +(clicks[clicks.length - 1].at + HOLD).toFixed(3);
+    const clicks = all.reduce((out, k) => [...out, { kind: k.kind, at: +Math.max(k.at || 0, out.length ? out[out.length - 1].at + (k.at ? STEP_SAID : STEP) : FIRST).toFixed(3), ...(k.hold ? { hold: k.hold } : {}) }], []);
+    const out = +(clicks[clicks.length - 1].at + (clicks[clicks.length - 1].hold || HOLD)).toFixed(3);
     return { clicks, out, dur: +(out + OUT).toFixed(3) };
+  }
+  // Dugmenin t anindaki hali: on (ilk tiklamadan sonra hep acik kalir), dt: son tiklamadan beri gecen sure
+  function pressed(p, kind, t) {
+    const at = p.clicks.filter((c) => c.kind === kind && c.at <= t).map((c) => c.at);
+    return { on: at.length > 0, dt: at.length ? t - at[at.length - 1] : -1 };
   }
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
@@ -119,7 +125,7 @@
       if (o.avatar) { const m = Math.min(o.avatar.width, o.avatar.height); c.drawImage(o.avatar, (o.avatar.width - m) / 2, (o.avatar.height - m) / 2, m, m, ax, ay, as, as); }
       else {
         c.fillStyle = '#2a4a86'; c.fillRect(ax, ay, as, as); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = `700 ${Math.round(44 * u)}px ${FONT}`; c.fillText((o.name.trim()[0] || 'C').toLocaleUpperCase('tr'), ax + as / 2, ay + as / 2 + 2 * u);
+        c.font = `700 ${Math.round(44 * u)}px ${FONT}`; c.fillText((Array.from(o.name.trim())[0] || 'C').toLocaleUpperCase('tr'), ax + as / 2, ay + as / 2 + 2 * u);
       }
       c.restore();
       const tx = ax + as + 20 * u, tw = (tall ? X + W - pad : btn.like.x - 18 * u) - tx, mid = ay + as / 2;
@@ -127,7 +133,7 @@
       c.fillText(fit(c, o.name, tw), tx, o.sub ? mid - 17 * u : mid);
       if (o.sub) { c.fillStyle = '#9aa6ba'; c.font = `400 ${Math.round(22 * u)}px ${FONT}`; c.fillText(fit(c, o.sub, tw), tx, mid + 21 * u); }
       ORDER.forEach((name) => {
-        const cl = p.clicks.find((q) => q.kind === name), dt = cl ? t - cl.at : -1, on = dt >= 0, b = btn[name], z = pop(dt);
+        const { on, dt } = pressed(p, name, t), b = btn[name], z = pop(dt);
         c.save(); c.translate(b.x + b.w / 2, by + bh / 2); c.scale(z, z); c.translate(-b.w / 2, -bh / 2);
         rr(c, 0, 0, b.w, bh, bh / 2);
         const sub = name === 'sub';
@@ -151,7 +157,7 @@
     return { plan: p, top, height: sh, draw };
   }
 
-  const api = { plan, slide, cursorAt, soundWav, scene, ORDER };
+  const api = { plan, pressed, slide, cursorAt, soundWav, scene, ORDER };
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') { module.exports = api; return; }
 
   const loadImage = (file) => new Promise((ok) => {
@@ -177,8 +183,8 @@
       p.stdin.on('error', () => { /* ffmpeg kapandi: sebep asagida */ });
       const done = new Promise((ok, bad) => { p.on('error', bad); p.on('close', (code) => (code === 0 ? ok() : bad(new Error(err.trim() || 'ffmpeg ' + code)))); });
       done.catch(() => { /* asagida beklenir */ });
-      for (let i = 0; i < n && p.exitCode === null; i++) {
-        if (o.cancelled && o.cancelled()) { p.kill(); break; }
+      for (let i = 0; i < n && p.exitCode === null && p.signalCode === null && !p.stdin.destroyed; i++) {
+        if (o.cancelled && o.cancelled()) { p.kill(); await done.catch(() => {}); throw new Error(root.ACF ? root.ACF.T('İptal edildi.') : 'İptal edildi.'); }
         s.draw(c, (i + 0.5) / fps);
         const d = c.getImageData(0, 0, o.w, s.height).data;
         if (!p.stdin.write(Buffer.from(d.buffer))) await new Promise((r) => { p.stdin.once('drain', r); p.once('close', r); });

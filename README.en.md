@@ -38,6 +38,8 @@ Your assistant inside the panel: a free AI that runs on your computer, with no q
 
 - **Talks about anything** and knows your open video, cuts, thumbnails, Shorts and connected channel.
 - **Does the work:** write "make 10 thumbnails", "cut the silences" or "make 5 Shorts". Each job shows its live progress and can be stopped.
+- **Sees Premiere:** ask "how many clips are in my project", "where is the playhead" or "is zoom on"; it looks at your project and the panel at that moment. You can also write "go to 12:30", "add a marker" or "save the project".
+- **Stays open during jobs:** you can chat while thumbnails are drawn or subtitles are prepared.
 - **Voice input:** your words appear while you speak.
 - **Title and thumbnail ideas** in your channel's own style, with the full game name and the next episode number.
 - **Looks things up** on Wikipedia, Steam, YouTube and a news archive when you are online, and shows sources if you ask. Offline, it answers from what it knows.
@@ -180,7 +182,7 @@ macOS, Premiere Elements and Premiere Rush are not supported.
 - **Your video, voice, text and thumbnails are never sent anywhere.** Speech recognition and the AI run on your computer. There is no tracking.
 - **The internet is only used** for installing, checking for updates, public channel information and game logos. If you ask Chat Coliez about something current, only a short search phrase goes to Wikipedia, Steam, YouTube or the GDELT news archive; the chat itself stays on your computer. After installation it also works offline.
 - **Updates are signed.** An update with a bad signature, or an older version, is not installed.
-- **Downloads are pinned and verified with SHA256**, and come from this repository's own backup; the official source is only the fallback.
+- **Downloads are pinned and verified with SHA256**, and come from their official source first; if it is unreachable, the same file comes from this repository's own backup.
 
 ## Uninstall
 

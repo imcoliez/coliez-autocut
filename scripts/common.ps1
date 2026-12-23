@@ -173,6 +173,13 @@ function Get-KitFile([string]$Url) {
   return ''
 }
 
+# İndirme sırası: önce resmi site, olmazsa kendi arşivimiz (adres listeleri böyle yazılır). Taşınabilir yedek klasörü
+# varsa arşiv adresi öne alınır: dosya internete çıkmadan oradan kopyalanır.
+function Sort-Urls([string[]]$Urls) {
+  if (-not @(Get-KitDirs).Count) { return $Urls }
+  return @(@($Urls | Where-Object { Get-KitFile $_ }) + @($Urls | Where-Object { -not (Get-KitFile $_) }))
+}
+
 # 5 sn'lik https denemesi: internet yoksa kurulum dakikalarca beklemeden açıkça söyler
 function Test-Online {
   if (@(Get-KitDirs).Count) { return $true }   # her şey yedek klasöründe
@@ -206,8 +213,8 @@ function Get-Url([string[]]$Urls, [string]$OutFile, [int]$MinBytes = 4096, [stri
     Say "    güvenlik: $(Split-Path -Leaf $OutFile) için doğrulama özeti yok, indirilmedi" "    security: no checksum for $(Split-Path -Leaf $OutFile), not downloaded"
     return $false
   }
+  $Urls = @(Sort-Urls (@($Urls) | Where-Object { $_ }))
   foreach ($u in $Urls) {
-    if (-not $u) { continue }
     $kit = Get-KitFile $u
     if ($kit) {
       try {
@@ -219,7 +226,8 @@ function Get-Url([string[]]$Urls, [string]$OutFile, [int]$MinBytes = 4096, [stri
     }
     if ($u -notlike 'https://*') { Say "    güvensiz adres atlandı ($u)" "    insecure address skipped ($u)"; continue }
     $part = "$OutFile.part"
-    $tries = $(if ($Sha256) { 4 } else { 2 })
+    # arkada başka kaynak varken bir sitede uzun beklenmez; inen kısım sıradaki kaynakta kaldığı yerden sürer
+    $tries = $(if ($Sha256 -and $u -eq $Urls[-1]) { 4 } else { 2 })
     for ($try = 1; $try -le $tries; $try++) {
       # SHA256 verilen dosya yarıda kaldıysa kaldığı yerden sürer (sonuç yine özetle doğrulanır); özetsiz olan baştan iner
       $resume = ($Sha256 -and $Curl -and (Test-Path -LiteralPath $part) -and (Get-Item -LiteralPath $part).Length -gt 0)
@@ -488,7 +496,7 @@ function Set-PythonSource([string]$Ver) {
   New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null
   if (-not (Test-Path -LiteralPath $f) -or (Get-Sha256 $f) -ne $p.sha256) {
     Say "  Python $full indiriliyor..." "  Downloading Python $full..."
-    if (-not (Get-Url @(($MirrorBase + $p.asset), $p.url) $f -Sha256 $p.sha256)) { return }
+    if (-not (Get-Url @($p.url, ($MirrorBase + $p.asset)) $f -Sha256 $p.sha256)) { return }
   }
   $env:UV_PYTHON_INSTALL_MIRROR = ([Uri]$root).AbsoluteUri.TrimEnd('/')
 }
@@ -527,7 +535,7 @@ function Install-Vc {
   $fs = $null
   try {
     # Microsoft'un kalıcı adresi zamanla yeni sürüm verir: sabit SHA256 yerine Microsoft imzası doğrulanır
-    if (-not (Get-Url @(($MirrorBase + 'vc_redist.x64.exe'), 'https://aka.ms/vs/17/release/vc_redist.x64.exe') $exe 1000000 -VerifiedByCaller)) { return $false }
+    if (-not (Get-Url @('https://aka.ms/vs/17/release/vc_redist.x64.exe', ($MirrorBase + 'vc_redist.x64.exe')) $exe 1000000 -VerifiedByCaller)) { return $false }
     # imza kontrolünden çalıştırmaya kadar dosya yalnızca okunabilir açık tutulur: arada değiştirilemez/yerine konamaz
     $fs = [IO.File]::Open($exe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     $sig = Get-AuthenticodeSignature -LiteralPath $exe

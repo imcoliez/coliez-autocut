@@ -180,7 +180,7 @@
       await keepSeq();
     };
     pauseHook = pausePoint;
-    $('all_stop').onclick = () => { stopped = true; $('stop').onclick(); if (resumeFn) resumeFn(); };
+    $('all_stop').onclick = () => { stopped = true; if (window.ACGAMEASK) window.ACGAMEASK.close(); $('stop').onclick(); if (resumeFn) resumeFn(); };
     $('all_pause').style.display = 'block';
     $('all_pause').textContent = T('Duraklat');
     try {
@@ -218,6 +218,8 @@
       // secilen akislar dosya basina uygulanir (fetchClips); tek akisli dosyalar 1. akista kalir
       if (pf.streams && pf.streams.size) restoreStream = () => A.setAutoStreams(null);
       stopCheck();
+      // oyunun adi uzun is baslamadan belli olsun: kesin bulunamazsa bir kez sorulur, asla baska videonun adi kullanilmaz
+      if (window.ACGAMEASK && ['shorts', 'thumb', 'meta', 'teaser'].some((k) => want[k])) { $('all_now').textContent = T('Oyunun adı'); await window.ACGAMEASK.need(pf.media, await seqName()); stopCheck(); }
       A.aiSoon(['srt', 'tlsubs', 'shorts', 'thumb', 'meta', 'teaser'].some((k) => want[k]));
       let cutRan = false;   // kesilecek yer yoksa kesimin icindeki sansur / altyazi da calismaz: asagida ayri yapilir
       if (want.cut) {
@@ -322,7 +324,7 @@
           const lines = S.buildLines(words, Object.assign({ mask: flags ? (w) => flags[idx.get(w)] : null, lang: $('sublang').value, detected: tw.lang }, FULL_SUB));
           const dir = A.videoDir(raw, 'Altyazı', srcOf(f)), base = `${name || 'video'} altyazi`;
           fs.writeFileSync(path.join(dir, base + '.srt'), D.buildSrt(D.tidySubtitles(lines)), 'utf8');
-          const txt = S.buildLines(words, { maxChars: 110, maxDur: 15, gap: 1.2, lang: $('sublang').value, detected: tw.lang }).map((l) => `[${ytTime(l.s)}] ${l.text}`).join('\r\n') + '\r\n';
+          const txt = S.buildLines(words, { mask: flags ? (w) => flags[idx.get(w)] : null, maxChars: 110, maxDur: 15, gap: 1.2, lang: $('sublang').value, detected: tw.lang }).map((l) => `[${ytTime(l.s)}] ${l.text}`).join('\r\n') + '\r\n';
           fs.writeFileSync(path.join(dir, base + '.txt'), txt, 'utf8');
           srtFile = path.join(dir, base + '.srt');
           log(`✔ ${T('Tam altyazı kaydedildi')}: ${srtFile}`);

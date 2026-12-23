@@ -92,5 +92,29 @@ def test_every_option_is_scored_and_covers_do_not_repeat():
     assert r['1'][0] == ['AT', 'DURDU'] and r['2'] == [['GEL', 'BURAYA']]
 
 
+def test_broken_and_invented_texts_are_refused():
+    for bad in ('engel koydu sinirlendi', 'amını okuyayım', 'sıçtık resmen'):
+        assert ct.check(ct.split_lines(bad)) is None, bad
+    for good in ('mızrak atı durdurdu', 'haydutu vurduk', 'kurdu vurduk', 'şimdi yandık', 'kapıyı açtı', 'eve götürdük', 'boks yaptık', 'sikke bulduk'):
+        assert ct.check(ct.split_lines(good)), good
+    it = {'id': '1', 'text': 'kral temizletti bize ayı', 'olay': 'Kral mesaj yolladı'}
+    assert ct.usable([['KRAL', 'KIZDI'], ['AYI', 'TEMİZLEDİK'], ['ORDU', 'DAĞILDI']], it, '', []) == [['AYI', 'TEMİZLEDİK']]
+
+
+def test_prompt_without_a_known_game():
+    seen = []
+
+    class Fake(FakeLlm):
+        def chat(self, prompt, *a, **k):
+            seen.append(prompt)
+            return super().chat(prompt, 0, 0)
+    raw = json.dumps({'anlar': [{'id': '1', 'olay': 'o', 'yazilar': ['tek can kaldı']}]})
+    ct.write(Fake([raw, '{"1": 9}']), 'oyun', [{'id': '1', 'text': 'tek can kaldı'}], [])
+    assert len(seen) == 2 and all('bilinmiyor' in p and 'Oyun: ' not in p for p in seen)
+
+
 if __name__ == '__main__':
+    for name, fn in sorted(globals().items()):      # sinif disindaki testler
+        if name.startswith('test_') and callable(fn):
+            fn()
     unittest.main()

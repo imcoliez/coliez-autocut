@@ -8,7 +8,7 @@
   const { T, log } = A, SJ = window.ACSUBJECT;
   const STUDIO = () => window.ACSTUDIO;   // bu dosyadan sonra yuklenir
   const FILES = ['bin/sd-cli.exe', 'models/flux2-klein-4b-Q4_K_M.gguf', 'models/qwen3-4b-Q4_K_M.gguf', 'models/flux2-vae.safetensors'];
-  const WIDE = [1024, 576], TALL = [720, 1280], REF_LONG = 1024, FLAT = 7;
+  const WIDE = [896, 512], TALL = [576, 1024], REF_LONG = 896, FLAT = 7;
   const TALL_SPOT = [1, 2, 2, 1, 1, 3, 3];   // istekteki yer (ust, sol, sag, sol ust, sag ust, sol alt, sag alt) -> Shorts yerleri
   const root = () => STUDIO().P.paint();
   const ready = () => !!STUDIO() && FILES.every((f) => fs.existsSync(path.join(root(), f)));
@@ -53,21 +53,46 @@
   }
   const wipe = (dir) => { try { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); fs.rmdirSync(dir); } catch (e) { /* sonraki temizlikte */ } };
 
+  // ---------- karede gercekten insan var mi ----------
+  // files -> her dosya icin [{x,y,w,h,p}] ya da null (bakilamadi: insan var denmez)
+  async function people(files) {
+    const none = files.map(() => null), model = path.join(root(), 'models', 'yolox_s.onnx');
+    if (!files.length || !fs.existsSync(model)) return none;
+    const inp = path.join(path.dirname(files[0]), `kisi_${path.basename(files[0], path.extname(files[0]))}.json`);
+    try {
+      fs.writeFileSync(inp, JSON.stringify({ files }), 'utf8');
+      const r = await A.runProc(STUDIO().P.mainPy(), ['-X', 'utf8', '-I', STUDIO().P.script('people.py'), '--input', inp, '--model', model], { timeout: 60000 + files.length * 3000, keep: 4000 + files.length * 1500 });
+      for (const ln of r.text.split(/\r?\n/)) if (ln.startsWith('KISI {')) { const v = JSON.parse(ln.slice(5)); if (v.i in none) none[v.i] = v.people; }
+    } catch (e) { /* bakilamadi: sahne oldugu gibi cizilir */ }
+    return none;
+  }
+
   // ---------- karakteri bulma ----------
   const FIND_LONG = 384, GRID = 96, BODY = 160;
   // frames: [{img, face}]; sonuc found'a yazilir. Bulunamazsa sahne oldugu gibi kullanilir
   async function locate(frames, statId) {
-    const list = frames.filter((f, i) => !found.has(f.img) && frames.findIndex((x) => x.img === f.img) === i);
-    if (!list.length || !ready()) return;
+    const all = frames.filter((f, i) => !found.has(f.img) && frames.findIndex((x) => x.img === f.img) === i);
+    if (!all.length || !ready()) return;
+    const look = path.join(root(), 'work', 'ara' + Date.now().toString(36)), who = new Map();
+    fs.mkdirSync(look, { recursive: true }); active.add(path.basename(look));
+    try {
+      const files = all.map((f, i) => { const k = path.join(look, `k${i}.jpg`); writeRef(f.img, k, [f.img.width, f.img.height], 1); return k; });
+      (await people(files)).forEach((p, i) => who.set(all[i].img, SJ.bigPeople(p)));
+    } finally { active.delete(path.basename(look)); wipe(look); }
+    // insan olmayan kare: yalnizca sahne. Kalip cizdirilmez (hem uydurma olmaz hem zaman kazanilir)
+    all.forEach((f) => { if (!who.get(f.img).length) found.set(f.img, { part: null, bald: false, empty: true, colors: null }); });
+    const list = all.filter((f) => who.get(f.img).length);
+    if (!list.length) return;
     const tall = list[0].img.height > list[0].img.width, size = tall ? [224, FIND_LONG] : [FIND_LONG, 224];
     await session(size, 'karakter', T('Karakterin aranıyor'), { statId }, (dir) => list.map((f, i) => {
       writeRef(f.img, path.join(dir, `r${i}.jpg`), size, 1);
       return { ref: `r${i}.jpg`, find: true, seed: 3, out: `o${i}.png` };
     }), async (dir, i) => {
       const img = list[i].img, gw = tall ? Math.round(GRID * 0.56) : GRID, gh = tall ? GRID : Math.round(GRID * 0.56), read = (im) => { const c = document.createElement('canvas'); c.width = gw; c.height = gh; const g = c.getContext('2d'); g.drawImage(im, 0, 0, gw, gh); return g.getImageData(0, 0, gw, gh).data; };
-      const m = read(await keep(path.join(dir, `o${i}.png`))), grid = new Float32Array(gw * gh);
-      for (let k = 0; k < grid.length; k++) grid[k] = m[k * 4 + 1] - Math.max(m[k * 4], m[k * 4 + 2]) > 60 ? 0 : 1;
-      const face = list[i].face, part = SJ.main(grid, gw, gh, face && { x: face.x + face.w / 2, y: face.y + face.h / 2 }), on = new Uint8Array(gw * gh);
+      const m = read(await keep(path.join(dir, `o${i}.png`))), raw = new Float32Array(gw * gh);
+      for (let k = 0; k < raw.length; k++) raw[k] = m[k * 4 + 1] - Math.max(m[k * 4], m[k * 4 + 2]) > 60 ? 0 : 1;
+      const real = who.get(img), face = list[i].face, at = face && { x: face.x + face.w / 2, y: face.y + face.h / 2 };
+      const part = SJ.main(SJ.onlyPeople(raw, gw, gh, real), gw, gh, at) || SJ.main(SJ.boxGrid(gw, gh, real[0]), gw, gh, at), on = new Uint8Array(gw * gh);
       if (part) for (const k of part.cells) on[k] = 1;
       // kiyafet: bas (ust ucte bir) sayilmaz; arkadan sac, onden yuz gorunur ve ayni kisi farkli cikar
       const neck = part ? (part.box.y0 + (part.box.y1 - part.box.y0) * 0.33) * gh : 0;
@@ -79,8 +104,7 @@
         g.drawImage(img, b.x0 * img.width, b.y0 * img.height, bw, bh, 0, 0, W, H);
         bald = SJ.bareHead(g.getImageData(0, 0, W, H).data, W, H, (x, y) => on[Math.min(gh - 1, Math.floor((b.y0 + (b.y1 - b.y0) * y / H) * gh)) * gw + Math.min(gw - 1, Math.floor((b.x0 + (b.x1 - b.x0) * x / W) * gw))]);
       }
-      // empty: karede kimse yok. Neredeyse hicbir yer yesile donmediyse model karar verememistir; kisi olabilir
-      found.set(img, { part, bald, empty: !part && grid.reduce((a, v) => a + v, 0) / grid.length < 0.8, colors: part ? SJ.colors(read(img), (k) => (k >= neck * gw ? on[k] : 0)) : null });
+      found.set(img, { part, bald, empty: !part, colors: part ? SJ.colors(read(img), (k) => (k >= neck * gw ? on[k] : 0)) : null });
     });
   }
 
@@ -92,12 +116,15 @@
     if (plain.length) await locate(plain, o.statId);
     const done = new Set(), pass = (idx, fresh) => paintOnce(idx.map((i) => (fresh ? Object.assign({}, items[i], { seed: seedOf() }) : items[i])),
       Object.assign({}, o, { onDone: (k, pic, mask) => { done.add(idx[k]); o.onDone(idx[k], pic, mask); } }));
-    await pass(items.map((x, i) => i), false);
-    const left = items.map((x, i) => i).filter((i) => !done.has(i));
-    if (left.length && done.size) await pass(left, true);
+    const rest = () => items.map((x, i) => i).filter((i) => !done.has(i));
+    paused = false;
+    await pass(rest(), false);
+    while (paused && rest().length) { paused = false; await pass(rest(), false); }   // sohbete cevap icin ara verildi, kaldigi yerden surer
+    if (rest().length && done.size) await pass(rest(), true);
     if (done.size && done.size < items.length) log('ℹ ' + T('Bazı kapaklar çizilemedi, onlarda videodaki kare kullanıldı.'));
     return done.size;
   }
+  let paused = false;
   const active = new Set();   // suren cizimlerin klasorleri: ayni anda baslayan ikinci is onlari silmez
   // Bir cizim isi: klasor acilir, girdi yazilir, biten her resim onReady(dir, i) ile hemen kullanilir, klasor silinir
   async function session(size, stage, label, o, make, onReady) {
@@ -110,6 +137,7 @@
       fs.writeFileSync(input, JSON.stringify({ game: o.game || '', w: size[0], h: size[1], items: make(dir) }), 'utf8');
       await STUDIO().run(STUDIO().P.mainPy(), [STUDIO().P.script('paint.py'), '--root', base, '--work', 'work/' + id, '--input', input, '--llama', STUDIO().P.llama()], o.statId || null, o.barId || null,
         (ev) => {
+          if (ev.asama === 'ara') paused = true;
           if (ev.asama !== stage) return;
           const e = document.getElementById('info');
           if (e) e.textContent = `${label} ${ev.sira}/${ev.toplam}`;
@@ -120,16 +148,19 @@
       log('⚠ ' + T('Kapak yapay zekâsı çalışmadı, videodaki kareler kullanılıyor: ') + e.message);
     } finally { await Promise.all(waits); active.delete(id); wipe(dir); }   // yarida kalsa da biten son resim kaybolmaz
   }
+  const nobody = (it) => !it.wish && !!found.get(it.img) && found.get(it.img).empty;
   async function paintOnce(items, o) {
     const size = o.tall ? TALL : WIDE;
     let got = 0;
     await session(size, 'kapak_resmi', T('Kapaklar yapay zekâyla çiziliyor'), o, (dir) => items.map((it, i) => {
 const near = writeRef(it.img, path.join(dir, `r${i}.jpg`), size, it.zoom || (it.wish ? 1 : CS.zoomOf(it.look)), it.wish ? '' : it.look);
       if (near) writeRef(it.img, path.join(dir, `s${i}.jpg`), size, 1);   // karaktere yakinlasinca cevreyi de gosterir
-      return { ref: `r${i}.jpg`, place: near ? `s${i}.jpg` : '', look: it.look, wish: it.wish || '', empty: !!found.get(it.img) && found.get(it.img).empty, bald: !!found.get(it.img) && !!found.get(it.img).bald, seed: it.seed || seedOf(), out: `o${i}.png`, mask: `m${i}.png` };
+      return { ref: `r${i}.jpg`, place: near ? `s${i}.jpg` : '', look: it.look, wish: it.wish || '', empty: !!found.get(it.img) && found.get(it.img).empty, bald: !!found.get(it.img) && !!found.get(it.img).bald, seed: it.seed || seedOf(), out: `o${i}.png`, mask: nobody(it) ? '' : `m${i}.png` };
     }), async (dir, i) => {
       const pic = await keep(path.join(dir, `o${i}.png`));
       if (isFlat(pic)) return;
+      // kimsenin olmadigi sahneye yapay zeka adam eklediyse o resim atilir: baska tohumla yeniden cizilir, yine olmazsa videodaki kare kalir
+      if (nobody(items[i]) && SJ.bigPeople((await people([path.join(dir, `o${i}.png`)]))[0]).length) return;
       let mask = null;
       try { mask = await keep(path.join(dir, `m${i}.png`)); } catch (e) { /* karaktersiz: yazi onde kalir */ }
       got++;

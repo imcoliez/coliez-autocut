@@ -101,7 +101,7 @@
     saveText(dir, 'titles', meta.basliklar.join('\n'));
     saveText(dir, 'desc', meta.aciklama);
     saveText(dir, 'chapters', meta.bolum_metni);
-    saveText(dir, 'tags', [meta.hashtagler.join(' '), '', meta.etiket_metni].join('\n'));
+    saveText(dir, 'tags', [meta.hashtagler.join(' '), meta.etiket_metni].filter(Boolean).join('\n\n'));
     OLD_FILES.forEach((n) => { try { fs.unlinkSync(path.join(dir, n)); } catch (e) { /* yok */ } });
   }
   async function build(f, o) {
@@ -127,13 +127,13 @@
     const titles = await refreshTitles(st), haveTitles = titles.have;
     checkCancel();
     const src = (f.clips || []).map((c) => c.media).find(Boolean);
-    const game = o.game || (window.ACTHUMB && window.ACTHUMB.gameOf(src, name, tw.words)) || 'oyun';
+    const game = o.game || (window.ACTHUMB && window.ACTHUMB.gameOf(src, name, tw.words)) || '';   // bos: oyun kesin bilinmiyor, hicbir ad yazilmaz
     const args = [st.P.script('video_meta.py'), '--transcript', tr, '--out', out, '--llama', st.P.llama(), '--model', st.P.llm(),
       '--game', game, '--channel', st.creator(), '--template', tpl]; // kanal yoksa bos: ilk satir isimsiz
     if (haveTitles) args.push('--titles', TITLES);
     // kayit dosyasinin adi: 'Warband Native Bolum 1' gibi adlarda bolum numarasi ve seri buradan gelir
     if (src) args.push('--source', path.basename(src));
-    const al = (window.ACLOGO && window.ACLOGO.shortNames(game)) || [];
+    const al = (game && window.ACLOGO && window.ACLOGO.shortNames(game)) || [];
     if (al.length) args.push('--aliases', al.join('|'));   // 'gta 5', 'warband': insanlarin arattigi kisa adlar (etiketler)
     if (+$('m_episode').value > 0) args.push('--episode', String(+$('m_episode').value));
     if (o.cover) args.push('--cover', o.cover);

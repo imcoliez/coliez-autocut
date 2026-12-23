@@ -1159,7 +1159,7 @@
       }
     }
     setAutoStreams(streams);
-    return { ok: true, clips: usable.length, stream: streams.size ? Math.max(...streams.values()) : 0, streams };
+    return { ok: true, clips: usable.length, media: usable[0].media, stream: streams.size ? Math.max(...streams.values()) : 0, streams };
   }
 
   // ---------- hizli mod: yeni sequence (XML) ----------
@@ -2682,6 +2682,24 @@
     else if (last.reached === false) setUpdStat(`v${VERSION} · ${T('Güncelleme sunucusuna ulaşılamadı.')} ${T('Eklenti çalışmaya devam eder.')} (${when})`);
     else setUpdStat(`✔ ${T('Her şey güncel')} · v${VERSION} · ${T('son kontrol')} ${when}`, 'ok');
   }
+  // Kurulu parcalar (Python, faster-whisper, ffmpeg, modeller, yapay zekâ) eklentiyle ayni dugmeden denetlenir
+  function checkParts(items) {
+    const S = window.ACSTUDIO, parts = window.ACUPD.check({
+      fs, path, rt: runtimeDir(), core: readJson(path.join(extDir(), 'scripts', 'ai', 'core.json'), {}), status: readJson(path.join(runtimeDir(), 'status.json'), {}),
+      ai: { chat: !!(S && S.hasModel()), paint: !!(window.ACPAINT && window.ACPAINT.ready()), ytdlp: !!(S && S.P.ytdlp()) }
+    });
+    const box = $('updparts');
+    box.textContent = '';
+    for (const p of [{ ad: 'Coliez Studio', surum: VERSION, ok: !items.length }].concat(parts)) {
+      const row = document.createElement('div'), name = document.createElement('span'), state = document.createElement('b');
+      row.className = 'updrow'; name.textContent = T(p.ad);
+      state.textContent = p.ok ? `✔ ${p.surum || T('hazır')}` : T(p.istege ? 'kurulu değil (isteğe bağlı)' : p.exe || !p.surum ? 'eksik' : 'güncellenecek');
+      row.append(name, state); box.appendChild(row);
+    }
+    const setup = window.ACUPD.needsSetup(parts), exe = window.ACUPD.needsExe(parts);
+    $('updateall').style.display = items.length || setup ? '' : 'none';
+    return { setup, exe };
+  }
   function showUpdates(items) {
     if (!items || !items.length) { $('updbar').style.display = 'none'; return; }
     $('updtext').textContent = `${T('Güncelleme var')}: ${items.join(', ')}`;
@@ -2699,10 +2717,10 @@
     try { localStorage.setItem(UPD_KEY, JSON.stringify(last)); } catch (e) {}
     showUpdates(items);
     showUpdStat(last);
-    if (items.length) log(`${T('Güncelleme var')}: ${items.join(', ')} · ${T('Ayarlar > "Güncelle" ya da Kur.bat')}`);
+    if (items.length) log(`${T('Güncelleme var')}: ${items.join(', ')} · ${T('Ayarlar > "Güncellemeleri denetle"')}`);
     return last;
   }
-  // elle kontrol: ust kosedeki ⟳ ve Ayarlar > "Güncellemeleri kontrol et"
+  // elle kontrol: ust kosedeki ⟳ ve Ayarlar > "Güncellemeleri denetle"
   let updChecking = false;
   async function manualUpdateCheck() {
     if (updChecking) return;
@@ -2712,7 +2730,10 @@
     setUpdStat(T('Güncellemeler kontrol ediliyor...'));
     try {
       const r = await checkUpdates(true);
-      if (r && !r.items.length) log(r.reached ? `✔ ${T('Her şey güncel')} (v${VERSION})` : `⚠ ${T('Güncelleme sunucusuna ulaşılamadı.')} ${T('İnternet bağlantını kontrol et.')}`);
+      const need = checkParts((r && r.items) || []);
+      if (need.setup && !(r && r.items.length)) setUpdStat(T('Bazı parçalar eksik ya da eski. "Şimdi güncelle"ye bas.'), 'warn');
+      else if (need.exe) setUpdStat(T('Yapay zekâ parçaları eksik. ColiezStudioKurulum.exe dosyasını çalıştır, yalnızca eksikler iner.'), 'warn');
+      else if (r && !r.items.length) log(r.reached ? `✔ ${T('Her şey güncel')} (v${VERSION})` : `⚠ ${T('Güncelleme sunucusuna ulaşılamadı.')} ${T('İnternet bağlantını kontrol et.')}`);
     } catch (e) { setUpdStat('⚠ ' + e.message, 'warn'); }
     finally { updChecking = false; $('updcheck').classList.remove('spin'); $('updcheck2').disabled = false; }
   }
@@ -2760,7 +2781,8 @@
         setTimeout(() => location.reload(), 2500);
         return;
       }
-      await checkUpdates(true).catch(() => {});
+      const last = await checkUpdates(true).catch(() => null);
+      checkParts((last && last.items) || []);
     } catch (e) { log('⚠ ' + e.message); }
     finally { busy = false; setButtons(); }
   };

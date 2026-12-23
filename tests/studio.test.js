@@ -33,7 +33,7 @@ test('findCalls ignores talk that is not a call', () => {
 test('groupCalls + panelSpots: one panel per moment, each button clicked when it is said', () => {
   const plan = require('../js/subpanel.js').plan;
   const g = C.groupCalls([{ s: 50, kind: 'sub' }, { s: 53, kind: 'like' }, { s: 54, kind: 'sub' }, { s: 90, kind: 'comment' }]);
-  assert.deepStrictEqual(g.map((x) => x.items.map((i) => i.kind)), [['sub', 'like'], ['comment']]);
+  assert.deepStrictEqual(g.map((x) => x.items.map((i) => i.kind)), [['sub', 'like', 'sub'], ['comment']]);
   const r = C.panelSpots(g, { taken: [], end: 600, plan });
   assert.strictEqual(r.length, 2);
   assert.ok(Math.abs(r[0].at + r[0].clicks[1].at - 53.35) < 0.1);

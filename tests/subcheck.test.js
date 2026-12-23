@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { applyFixes, pickByAudio, lineTexts } = require('../js/subcheck.js');
+const { applyFixes, pickByAudio, lineTexts, latinOnly, preFix, keepIn } = require('../js/subcheck.js');
 const seg = (...ws) => ({ s: 0, e: 9, words: ws.map((w, i) => ({ s: i, e: i + 0.5, w, p: 0.5 })) });
 
 test('replaces a word without touching its time', () => {
@@ -30,4 +30,31 @@ test('the audio decides: unfitting ideas are dropped, best one wins a place', ()
 });
 test('lineTexts gives the line with and without the fix', () => {
   assert.deepStrictEqual(lineTexts(seg('bir', 'tü', 'gördüm'), { k: 1, n: 2, to: 'tükürdüm' }), ['bir tü gördüm', 'bir tükürdüm']);
+});
+
+const said = (t) => [seg(...t.split(' '))];
+const text = (segs) => segs[0].words.map((w) => w.w).join(' ');
+test('foreign letters are cleaned, the word and its time stay', () => {
+  assert.strictEqual(latinOnly('aldanmış\uc2a4\ud0c0hran,'), 'aldanmış,');
+  assert.strictEqual(latinOnly('\uc2a4\ud0c0hran'), 'hran');
+  assert.strictEqual(latinOnly('\uc2a4\ud0c0?'), '(?)?');
+  assert.strictEqual(latinOnly('\u0430ma'), 'ama');           // Kiril a
+  assert.strictEqual(latinOnly("İğde'yi,"), "İğde'yi,");
+  const r = preFix(said('bir \uc2a4 iki'), []);
+  assert.deepStrictEqual(r.segs[0].words.map((w) => [w.w, w.s]), [['bir', 0], ['(?)', 1], ['iki', 2]]);
+});
+test('the channel name is corrected only in a self-introduction', () => {
+  const fix = (t, n) => text(preFix(said(t), [n || 'Coliez']).segs);
+  assert.strictEqual(fix('Merhaba arkadaşlar ben Kuleyaz Arkadaşlar bugün'), 'Merhaba arkadaşlar ben Coliez Arkadaşlar bugün');
+  assert.strictEqual(fix('merhaba ben kule yaz, bugün'), 'merhaba ben Coliez, bugün');
+  assert.strictEqual(fix('Selam ben Mört.', 'Mert'), 'Selam ben Mert.');
+  for (const t of ['ben kalayız dedim', 'Selam ben kolay bir iş', 'Kuleyaz geldi', 'merhaba ben Samet', 'ben Coliez geldim', 'tamam ben. Kuleyaz geldi', 'selam ben kalıyoz ama o kalıyoz dedi']) assert.strictEqual(fix(t), t);
+  assert.strictEqual(text(preFix(said('ben Kuleyaz'), []).segs), 'ben Kuleyaz');
+});
+test('sure fixes reach the caller even when the check fails', () => {
+  const mine = said('selam ben Kuleyaz'), ws = mine[0].words;
+  mine[0].t = 'selam ben Kuleyaz';
+  keepIn(mine, preFix(mine, ['Coliez']).segs);
+  assert.strictEqual(ws[2].w, 'Coliez');
+  assert.strictEqual(mine[0].t, 'selam ben Coliez');
 });

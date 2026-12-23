@@ -17,8 +17,8 @@ from concurrent.futures import ThreadPoolExecutor, wait
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 UA = 'desktop-assistant/1.0'      # genel ad: kullanici ya da proje bilgisi gonderilmez
-WAIT = 7                          # sn; tek istek
-TOTAL_WAIT = 14                   # sn; butun arama
+WAIT = 5                          # sn; tek istek
+TOTAL_WAIT = 6                    # sn; butun arama
 READ_MAX = 1_500_000
 QUERY_MAX = 120
 TEXT_MAX = 1300
