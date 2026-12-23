@@ -33,7 +33,8 @@ test('cover: a menu screen that does not move is penalised, moving gameplay is n
   const menu = pic((i) => (i % 7) * 30);
   const p = C.stillPenalties([{ t: 1, data: menu }, { t: 2, data: menu }, { t: 10, data: pic((i) => i % 200) }, { t: 11, data: pic((i) => (i * 3 + 50) % 200) }, { t: 30, data: menu }]);
   assert.ok(p[0] > 0 && p[1] > 0);
-  assert.deepEqual(p.slice(2), [0, 0, 0]);
+  assert.deepEqual(p.slice(2, 4), [0, 0]);
+  assert.ok(p[4] > 0, 'the same screen seen again much later is a menu too');
   assert.ok(C.stillPenalties([{ t: 5, data: menu, probe: menu }])[0] > 0);
   assert.equal(C.stillPenalties([{ t: 5, data: menu, probe: pic((i) => i % 200) }])[0], 0);
 });

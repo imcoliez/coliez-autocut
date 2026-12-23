@@ -58,8 +58,9 @@ WISH = ('Edit this picture: {wish} Everything that is not mentioned stays exactl
         'No text, no letters, no logo, no watermark.')
 WISH_MAX = 400
 # Karakteri ayirma: ayni model, kucuk boyda yesil perde (yazi karakterin arkasina girebilsin)
-MASK = ('Keep only the one main character in the foreground exactly as they are, at the same position and size, and replace everything else in the picture '
-        'with one flat, solid, pure bright green color like a green screen. Vehicles, buildings, plants, objects and other people behind the main character also become green. '
+MASK = ('Keep every person in the foreground exactly as they are, at the same position and size, with their head, hair, hands and the things they hold, '
+        'and replace everything else in the picture with one flat, solid, pure bright green color like a green screen. '
+        'Buildings, ground, sky, plants, objects and tiny people far away also become green. '
         'If there is no person, keep only the main vehicle or animal. No shadows, no ground.')
 MASK_LONG = 512
 

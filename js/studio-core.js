@@ -24,6 +24,7 @@
       case 'olaylar': return { text: `Videodaki olaylar çıkarılıyor (${ev.sira}/${ev.toplam})` };
       case 'anlar': return { text: `Yapay zekâ en iyi anları arıyor (${ev.sira}/${ev.toplam})`, pct: ev.toplam ? (100 * (ev.sira - 1)) / ev.toplam : null };
       case 'altyazi_denetim': return { text: `Altyazı yapay zekâyla denetleniyor (${ev.sira}/${ev.toplam})`, pct: ev.toplam ? (100 * (ev.sira - 1)) / ev.toplam : null };
+      case 'anlar_neden': return { text: 'Shorts anlarının neden seçildiği yazılıyor' };
       case 'kapak_yazisi': return { text: 'Kapak yazıları yazılıyor (yerel model)' };
       case 'kapak_resmi': return { text: `Kapaklar yapay zekâyla çiziliyor (${ev.sira}/${ev.toplam})`, pct: ev.toplam ? (100 * ev.sira) / ev.toplam : null };
       case 'anlar_puan': return { text: 'Anlar karşılaştırılıp puanlanıyor' };

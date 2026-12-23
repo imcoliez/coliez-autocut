@@ -45,6 +45,24 @@ def test_unclear_moment_cannot_lead():
     assert m.total(10, {'ilgi': 10, 'net': 1, 'vurus': 10}) < 50 < m.total(8, {'ilgi': 8, 'net': 8, 'vurus': 8})
 
 
+def test_explain_fills_top_moments_only_and_survives_broken_answers():
+    class Fake:
+        def __init__(self, bad):
+            self.bad = bad
+
+        def chat(self, prompt, *a, **k):
+            if self.bad:
+                return '{yarim'
+            n = len(a[2]['required'])
+            return json.dumps({str(i + 1): {'paylas': 7, 'neden': ' bir  neden ', 'oneri': 'x'} for i in range(n)})
+    items = [{'ilk': i, 'vurus': i, 'son': i, 'olay': 'o%d' % i} for i in range(8)]
+    got = m.explain(Fake(False), 'oyun', items, lines(10), 6)
+    assert [x['olay'] for x in got] == [x['olay'] for x in items]
+    assert all(x['neden'] == 'bir neden' and x['paylas'] == 7 for x in got[:6]) and 'neden' not in got[6]
+    assert [x['neden'] for x in m.explain(Fake(True), 'oyun', items, lines(10), 3)[:3]] == ['', '', '']
+    assert m.explain(Fake(True), 'oyun', items, lines(10), 0) == items
+
+
 def test_find_survives_broken_output():
     class Fake:
         def __init__(self):

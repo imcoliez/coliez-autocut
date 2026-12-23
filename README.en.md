@@ -72,7 +72,9 @@ Builds a 15 to 25 second teaser at the start of the video. The AI on your comput
 
 <img src="docs/img/panel-shorts.png" width="270" align="right" alt="Shorts and Thumbnail tab">
 
-Uses the same AI selection as the teaser: scores the best moments out of 100, tells you why, and exports vertical MP4 files with subtitles.
+Uses the same AI selection as the teaser: scores the best moments out of 100 and exports vertical MP4 files with subtitles.
+
+- **Score card:** hook, clarity, peak, shareability, energy and pace for every moment, why the AI picked it and how to make the clip stronger.
 
 - 1 to 15 clips, each 15 to 90 seconds long.
 - Zooms on loud moments, shake, flash and a choice of backgrounds.
@@ -94,7 +96,7 @@ Takes frames from the best moments, and the AI on your computer turns them into 
 - **Game logo:** it recognizes the game by itself; if you type a name, it searches while you type, even if you misspell it.
 - **Episode number** such as #1 in a corner, if you want it.
 
-The thumbnail AI needs a dedicated graphics card with 4 GB of memory or more. Without one, thumbnails are made from the video frame; text, logo and editing stay the same. Saved as a 1280x720 PNG or JPG.
+The thumbnail AI needs a dedicated graphics card with 4 GB of memory or more. Without one, thumbnails are made from the video frame; text, logo and editing stay the same. Click the ones you like; only your picks are saved, as a 1280x720 PNG or JPG. After cutting, the panel reminds you before you render if this video has no Shorts or thumbnail yet.
 
 ### Subscribe panel
 

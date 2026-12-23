@@ -6,7 +6,7 @@
   const FONT = '"Segoe UI Black", "Arial Black", Impact, sans-serif';   // kalin, genis; Turkce harfleri tam, Windows'la gelir
   const FX = typeof window !== 'undefined' && window.ACTITLEFX ? window.ACTITLEFX : require('./titlefx.js');   // CEP'te module da var, goreli require calismaz
 
-  const DEPTH = 0.2, STEP = 1.6;            // harf derinligi (yazi boyunun orani) ve kopyalar arasi piksel
+  const DEPTH = 0.16, STEP = 1.6;            // harf derinligi (yazi boyunun orani) ve kopyalar arasi piksel
   const HIDE_MAX = 0.18, LETTER_HIDE_MAX = 0.5; // karakterin ortebilecegi en cok yazi payi: butun yazi / tek harf (ustunde yazi okunmaz)
   const KEY_LO = 60, KEY_HI = 150;          // yesil perde esikleri
   const AREA_MIN = 0.008, AREA_MAX = 0.72;  // karakter payi bunun disindaysa ayirma basarisizdir
@@ -84,7 +84,17 @@
     return best;
   }
 
-  const api = { bestCorner, cornerAt, MATERIALS, materialOf, keyGreen, maskOk, covered, bestSpot, spotsOf, HIDE_MAX, LETTER_HIDE_MAX };
+  // Logonun kendi golgesi / parlamasi (yari saydam hale) hacim cizilince leke olur: hale payi buyukse yalnizca dolu kismi kalir
+  const HALO_LO = 0.8, HALO_HI = 1, HALO_SHARE = 0.18;
+  function stripHalo(data) {
+    let some = 0, half = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 8) { some++; if (data[i] < 235) half++; }
+    if (!some || half / some < HALO_SHARE) return false;
+    for (let i = 3; i < data.length; i += 4) data[i] = Math.round(255 * smooth(HALO_LO, HALO_HI, data[i] / 255));
+    return true;
+  }
+
+  const api = { stripHalo, bestCorner, cornerAt, MATERIALS, materialOf, keyGreen, maskOk, covered, bestSpot, spotsOf, HIDE_MAX, LETTER_HIDE_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
@@ -100,6 +110,23 @@
   }
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
   const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+  // Logo resmi bir kez temizlenir (hale); temizlenince neredeyse bos kalirsa oldugu gibi kullanilir
+  const cleaned = new WeakMap();
+  function cleanLogo(img) {
+    if (cleaned.has(img)) return cleaned.get(img);
+    let out = img;
+    try {
+      const c = document.createElement('canvas'), k = Math.min(1, 900 / Math.max(img.width, img.height));
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+      const px = g.getImageData(0, 0, c.width, c.height);
+      const solid = () => { let n = 0; for (let i = 3; i < px.data.length; i += 4) if (px.data[i] > 128) n++; return n; }, before = solid();
+      if (stripHalo(px.data) && solid() > before * 0.25) { g.putImageData(px, 0, 0); out = c; }
+    } catch (e) { /* okunamayan resim: oldugu gibi */ }
+    cleaned.set(img, out);
+    return out;
+  }
 
   // Resmin isigi: en parlak bolgenin yeri ve rengi, ortalama renk
   function lightOf(img) {
@@ -165,6 +192,13 @@
       gr.addColorStop(0, `rgba(255,255,255,${a.toFixed(3)})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = gr; g.fillRect(x - s, y - s, 2 * s, 2 * s);
     }
+    // kenarlar tamamen saydamlasir: yoksa yazinin altinda duz kesilmis acik bir serit gorunuyordu
+    g.globalCompositeOperation = 'destination-in';
+    for (const [x1, y1] of [[512, 0], [0, 256]]) {
+      const f = g.createLinearGradient(0, 0, x1, y1);
+      [[0, 0], [0.12, 0.15], [0.32, 1], [0.68, 1], [0.88, 0.15], [1, 0]].forEach(([k, a]) => f.addColorStop(k, `rgba(0,0,0,${a})`));
+      g.fillStyle = f; g.fillRect(0, 0, 512, 256);
+    }
     puffs = c;
     return c;
   }
@@ -208,7 +242,7 @@
     const b = layer('yansima', Math.round(W / 8), Math.round(H / 8));
     b.filter = 'blur(5px)'; b.drawImage(img, 0, 0, b.canvas.width, b.canvas.height); b.filter = 'none';
     F.globalCompositeOperation = 'source-atop';
-    F.save(); F.globalCompositeOperation = 'source-atop'; F.globalAlpha = 0.34 * amount; F.drawImage(b.canvas, 0, -H * 0.15, W, H * 1.3); F.restore();
+    F.save(); F.globalCompositeOperation = 'source-atop'; F.globalAlpha = 0.22 * amount; F.drawImage(b.canvas, 0, -H * 0.15, W, H * 1.3); F.restore();
     const rim = (dx, dy, color, alpha) => {
       const r = layer('kenar', W, H);
       r.drawImage(face, 0, 0); r.globalCompositeOperation = 'source-in'; r.fillStyle = color; r.fillRect(0, 0, W, H);
@@ -310,11 +344,11 @@
     if (o.logo && o.logo.img) {
       const l = logoBox(o.logo, p, sub, W, H), paint = () => {
         const L = layer('logo', W, H);
-        L.imageSmoothingQuality = 'high'; L.drawImage(o.logo.img, l.x, l.y, l.w, l.h);
+        L.imageSmoothingQuality = 'high'; L.drawImage(cleanLogo(o.logo.img), l.x, l.y, l.w, l.h);
         const sil = layer('logokalip', W, H); sil.drawImage(L.canvas, 0, 0);
         light(L, sil.canvas, img, W, H, l.h * 0.35, sun, '#FFFFFF', 0.4);
         g.save(); g.globalAlpha = o.logo.alpha == null ? 1 : o.logo.alpha;
-        drawSolid('logohacim', L.canvas, ['#050506', '#1B1C20', '#4A4C53'], l, l.h * 0.3);
+        drawSolid('logohacim', L.canvas, ['#050506', '#1B1C20', '#4A4C53'], l, l.h * 0.14);
         g.restore();
       };
       if (l.hid > LOGO_HIDE_MAX) lateLogo = paint; else paint();
@@ -336,8 +370,8 @@
       drawSolid('hacim', F.canvas, mat.side, p, S);
       const haze = sun.color.map((v) => Math.min(255, Math.round(v * 0.75 + 60))), k = o.fog == null ? 1 : o.fog;
       if (k > 0) {
-        fog(g, p.x - S * 0.7, p.y + p.h - S * 0.42, p.w + S * 1.4, S * 0.95, haze, 0.85 * k);
-        fog(g, p.x + p.w * 0.55, p.y - S * 0.2, p.w * 0.6, S * 0.7, haze, 0.35 * k);
+        fog(g, p.x - S * 0.7, p.y + p.h - S * 0.42, p.w + S * 1.4, S * 0.95, haze, 0.5 * k);
+        fog(g, p.x + p.w * 0.55, p.y - S * 0.2, p.w * 0.6, S * 0.7, haze, 0.2 * k);
         embers(g, String(o.seed || 1), p, S, hexRgb(mat.light), Math.round(26 * k));
       }
     }

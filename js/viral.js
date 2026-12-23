@@ -105,6 +105,49 @@
     const good = v.good.map((r) => '+ ' + reasonText(r)).join('\n'), bad = v.bad.map((r) => '- ' + reasonText(r)).join('\n');
     return [`${T('Viral skor')}: ${v.score}/100 · ${T(VERDICT[v.verdict])}`, parts, good, bad].filter(Boolean).join('\n');
   }
+  const isOpen = (it, k) => (it.open === undefined ? k === 0 : it.open);
+  // Puan karti: karar, alt basliklar, neden secildi, ilk soz, nasil daha iyi olur. Kapaliyken tek satir
+  function scoreCard(it, k) {
+    const C = window.ACSHORTSCORE, v = it.vs, open = isOpen(it, k), card = el('div', 'why ' + v.verdict + (open ? ' full' : ''));
+    const head = el('div', 'whyhd'), notes = v.good.slice(0, 2).map((r) => '+ ' + reasonText(r)).concat(v.bad.slice(0, 2).map((r) => '- ' + reasonText(r)));
+    head.appendChild(el('b', '', T(VERDICT[v.verdict])));
+    head.appendChild(document.createTextNode(open ? '' : ' · ' + (it.why || notes.join(' · '))));
+    head.appendChild(el('span', 'more', open ? T('Kapat') : T('Ayrıntı')));
+    head.onclick = () => { it.open = !open; renderVr(); };
+    card.appendChild(head);
+    if (!open) return card;
+    const grid = el('div', 'bars');
+    for (const b of C.bars(it)) {
+      const name = el('span', 'bn', T(b.name)), line = el('span', 'bl'), fill = el('i', C.levelOf(b.value));
+      name.title = line.title = T(b.tip);
+      fill.style.width = b.value + '%';
+      line.appendChild(fill);
+      grid.append(name, line, el('span', 'bv', String(b.value)));
+    }
+    card.appendChild(grid);
+    const say = (title, text) => { if (text) { const p = el('p'); p.appendChild(el('b', '', T(title))); p.appendChild(document.createTextNode(' ' + text)); card.appendChild(p); } };
+    say('Neden bu an?', it.why || v.good.map(reasonText).join(', '));
+    const first = C.opening(vrState.words, it.s, it.e);
+    say('İlk duyulan söz:', first && `"${first}"`);
+    if (it.why && v.good.length) say('Artıları:', v.good.map(reasonText).join(', '));
+    if (v.bad.length) say('Eksileri:', v.bad.map(reasonText).join(', '));
+    say('Daha iyi olması için:', it.tip || T(C.fixOf(it)));
+    return card;
+  }
+  // Kucuk dikey onizleme: cikmis MP4 varsa o, yoksa timeline'daki parcalardan hazirlanan kopya. Kutu bir kez kurulur, liste yenilenince ayni kalir
+  function hoverOf(it) {
+    if (!window.ACHOVER) return null;
+    const key = it.file || '';
+    if (it.hov && it.hovKey === key) return it.hov;
+    const vr = vrState;
+    it.hovKey = key;
+    it.hov = window.ACHOVER.box(() => {
+      if (it.file && fs.existsSync(it.file)) return { file: it.file };
+      const [s, e] = it.range || rangeOf(it);
+      return { video: piecesOf(picOf(vr), s, e), audio: piecesOf(vr.f.clips, s, e), focus: +$('vr_focus').value / 100 };
+    }, openBig);
+    return it.hov;
+  }
   function renderVr() {
     const box = $('vr_list');
     box.textContent = '';
@@ -120,24 +163,28 @@
       row.appendChild(timeCell(vrState.seqId, it.s));
       const tx = el('span', 'tx', it.file ? '✔ ' + path.basename(it.file) : it.text);
       tx.title = `${ytTime(it.s)} - ${ytTime(it.e)}\n${it.text}` + (it.file ? '\n' + it.file : '');
+      tx.style.cursor = 'pointer';
+      tx.onclick = () => { it.open = !isOpen(it, k); renderVr(); };
       row.appendChild(tx);
       if (it.file && fs.existsSync(it.file)) row.appendChild(btn('▶', () => previewVr(it), T('Çıkan Shorts\'u burada izle')));
       row.appendChild(btn('MP4', () => exportVr([it]), T('Bu anı dikey MP4 olarak çıkar')));
       row.appendChild(btn(T('Seq'), () => shortsVr(it, k), T('Bu andan Premiere\'de dikey sequence oluştur')));
       box.appendChild(row);
-      const why = el('div', 'why ' + v.verdict);
-      why.appendChild(el('b', '', T(VERDICT[v.verdict])));
-      const notes = v.good.slice(0, 2).map((r) => '+ ' + reasonText(r)).concat(v.bad.slice(0, 2).map((r) => '- ' + reasonText(r)));
-      if (notes.length) why.appendChild(document.createTextNode(' · ' + notes.join(' · ')));
-      why.title = badge.title;
-      box.appendChild(why);
+      const line = el('div', 'momline'), hov = hoverOf(it);
+      if (hov) line.appendChild(hov);
+      line.appendChild(scoreCard(it, k));
+      box.appendChild(line);
     });
     $('vr_acts').style.display = 'flex';
+    if (!A.isBusy()) loadPreviews();
   }
+  // Resimler liste acilinca sirayla hazirlanir (is surerken degil: kodlama ve yapay zeka yavaslamasin)
+  function loadPreviews() { for (const it of (vrState && vrState.items) || []) if (it.hov) it.hov.load(); }
   // Cikan MP4'u panelin icinde oynatir
-  function previewVr(it) {
+  const previewVr = (it) => openBig(it.file);
+  function openBig(file) {
     const v = $('vr_prev');
-    v.src = A.fileUrlOf(it.file) + '?' + Date.now();
+    v.src = A.fileUrlOf(file) + '?' + Date.now();
     v.style.display = 'block';
     v.play().catch(() => { /* kullanici oynatir */ });
     v.scrollIntoView({ block: 'nearest' });
@@ -182,7 +229,7 @@
     const curse = (w) => !!flags[idx.get(w)];
     // once yapay zeka: olayi anlayarak secer. Yetmezse (ya da kurulu degilse) ses + kelime puanlamasi tamamlar.
     const game = (window.ACTHUMB ? window.ACTHUMB.gameOf(f.clips[0] && f.clips[0].media, info.name, tw.words) : '');
-    const smart = window.ACMOMENTS ? await window.ACMOMENTS.find({ words: tw.words, clips: f.clips, loud, game, covers: (opts && opts.covers) || 0,
+    const smart = window.ACMOMENTS ? await window.ACMOMENTS.find({ words: tw.words, clips: f.clips, loud, game, covers: (opts && opts.covers) || 0, whys: opts && (opts.teaser || opts.detached) ? 0 : n,
       bad: window.ACCOVERTEXT ? window.ACCOVERTEXT.badWords({ flags: new Set(tw.words.filter((w, i) => flags[i])) }) : [] }) : null;
     const items = [];
     for (const m of smart || []) {
@@ -840,5 +887,5 @@
     return `${picks.length} ${T('an')} · ${dur.toFixed(1)} ${T('sn')}${subs}` + (+q[3] ? ` · ${T('beyaz flaş')}` : '');
   }
 
-  Object.assign(U, { addTeaser, findVr, exportList, clipSig, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
+  Object.assign(U, { idle: () => { if (vrState && $('vr_list').childElementCount) loadPreviews(); }, addTeaser, findVr, exportList, clipSig, getVr: () => vrState, piecesOf, momentLine, _filterGraph: filterGraph });
 })();

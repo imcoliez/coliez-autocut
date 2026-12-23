@@ -122,7 +122,9 @@ Videonun başına 15-25 saniyelik bir fragman koyar. Bilgisayarındaki yapay zek
 
 <img src="docs/img/panel-shorts.png" width="270" align="right" alt="Shorts ve Kapak sekmesi">
 
-Fragmanla aynı seçimi kullanır: yapay zekânın bulduğu en iyi anlara 100 üzerinden puan verir, neden seçtiğini yazar ve her birini dikey, altyazılı MP4 olarak çıkarır.
+Fragmanla aynı seçimi kullanır: yapay zekânın bulduğu en iyi anlara 100 üzerinden puan verir ve her birini dikey, altyazılı MP4 olarak çıkarır.
+
+**Puan kartı:** her anın altında kanca, anlaşılırlık, doruk, paylaşılma, enerji ve tempo ayrı ayrı görünür. Yapay zekâ o anı neden seçtiğini ve klibi nasıl güçlendireceğini de yazar. İstemediğin anın işaretini kaldırırsın.
 
 **Nasıl kullanılır**
 1. Hazır ayarı seç: **Viral**, **Enerjik**, **Sade** ya da **Özel**.
@@ -162,7 +164,9 @@ Beğendiğine tıkla ve düzenle:
 - **Düzen:** yazıyı, logoyu ve bölüm numarasını kapağın üstünde sürükle ya da tek tuşla yazının yerini değiştir.
 - **İşaret ve çerçeve:** daire, ok ve renkli çerçeve.
 
-1280x720 PNG ya da JPG olarak kaydedilir.
+Beğendiğin kapaklara tıklayıp işaretle; yalnızca seçtiklerin 1280x720 PNG ya da JPG olarak kaydedilir.
+
+**Hatırlatma:** kesim bitince bu videodan Shorts ya da kapak yapmadıysan panel render almadan önce hatırlatır.
 
 ### Abone paneli
 

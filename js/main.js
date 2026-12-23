@@ -1341,6 +1341,7 @@
     $('mreport').style.display = f.type === 'ok' && f.stats && f.stats.file ? 'block' : 'none';
     renderModal();
     playDone(f.type === 'ok');
+    if (f.type === 'ok' && window.ACREMIND && !document.body.classList.contains('allrun')) window.ACREMIND.check();   // Shorts / kapak hatirlatmasi
   }
   $('mclose').onclick = () => { M.open = false; $('modal').className = 'modal'; };
   $('mstop').onclick = () => { cancel = true; M.note = 'Durduruluyor...'; killAll(); renderModal(); };
@@ -2325,6 +2326,8 @@
       if (js) js.end(false, msg);
     } finally {
       busy = false; $('analyze').disabled = false; $('stop').style.display = 'none';
+      if (window.ACREMIND) window.ACREMIND.refresh();
+      if (window.ACTOOLS_UI && window.ACTOOLS_UI.idle) window.ACTOOLS_UI.idle();   // Shorts onizlemeleri
       $('info').textContent = ''; setButtons(); renderCensorList();
     }
   }
@@ -2417,6 +2420,19 @@
       return d;
     }
     return path.join(root, base);
+  }
+  // Videonun var olan cikti klasoru (olusturmaz); yoksa ''
+  function videoFound(name, source) {
+    const root = outRoot(), base = safeName(baseVideoName(name), Math.max(8, Math.min(60, PATH_MAX - PATH_TAIL - root.length))) || 'Video';
+    for (let i = 1; i <= 50; i++) {
+      const d = path.join(root, i === 1 ? base : `${base} (${i})`);
+      if (!fs.existsSync(d)) return '';
+      try {
+        const have = JSON.parse(fs.readFileSync(path.join(d, SRC_MARK), 'utf8')).kaynak;
+        if (!source || normSrc(have) === normSrc(source)) return d;
+      } catch (e) { /* isaretsiz klasor: baska videonun olabilir */ }
+    }
+    return '';
   }
   function videoDir(name, sub, source) {
     const d = path.join(videoBase(name, source), sub || '');
@@ -2980,7 +2996,7 @@
     $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
     evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
     generateSubtitles, styledSubtitles, relisten, scoreTexts, transcriptModel, detectedLang, D, S, WIN,
-    VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, rootDir, runPs, closeModal: () => $('mclose').onclick(),
+    VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, videoFound, rootDir, runPs, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
     aiSoon: (on) => { aiAhead = !!on; if (window.ACSTUDIO && window.ACSTUDIO.hold) window.ACSTUDIO.hold(aiAhead); }, isBusy: () => busy, isCancelled: () => cancel, preflight, setAutoStreams, backupOnce, procs, killAll
   };

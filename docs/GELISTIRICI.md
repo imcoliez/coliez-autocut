@@ -36,6 +36,8 @@ js/
   coverstyle.js          Kapak tarzları ve seçilen kapaklardan tarz öğrenme (yalnızca bu bilgisayarda saklanır)
   scenetext.js, titlefx.js   Yazıyı ve logoyu sahnenin içine yerleştirme, yazı görünümleri
   viral.js               Fragman ve Shorts: an seçimi, dışa aktarma
+  shortscore.js          Shorts puan kartı (alt puanlar, neden seçildi, öneri)
+  remind.js              Kesimden sonra eksik Shorts / kapak hatırlatması (çıktı klasörüne bakar)
   moments.js             En iyi anları yerel modelle bulur (fragman, Shorts ve kapak aynı listeyi kullanır)
   subcheck.js            Altyazı denetimi: yanlış duyulan kelimeler (model önerir, ses doğrular)
   studio.js, studio-core.js   Kanal bağlama, abone paneli ayarları, Python süreçleri

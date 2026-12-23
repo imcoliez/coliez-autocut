@@ -242,6 +242,7 @@
       // en iyi anlar ve kapak yazilari tek model oturumunda hazirlanir; Shorts ve kapak adimlari hazirini kullanir
       const thN = window.ACCOVERSTYLE ? window.ACCOVERSTYLE.momentCount(+$('th_n').value) : +$('th_n').value;
       if (window.ACMOMENTS) window.ACMOMENTS.wantCovers(Math.max(want.shorts && $('vr_cover').checked ? +$('vr_n').value : 0, want.thumb ? thN : 0) && Math.max(+$('vr_n').value, thN) + 2);
+      if (window.ACMOMENTS) window.ACMOMENTS.wantWhys(want.shorts ? +$('vr_n').value : 0);
       if (want.teaser) await addTeaser();
 
       // 2a2) konusmada 'abone olun / begenin / yorumlara yazin' denen yerlere abone paneli
@@ -346,12 +347,13 @@
       $('all_stop').style.display = 'none';
       $('all_pause').style.display = 'none';
       pauseReq = false; resumeFn = null; pauseHook = null;
-      if (window.ACMOMENTS) window.ACMOMENTS.wantCovers(0);
+      if (window.ACMOMENTS) { window.ACMOMENTS.wantCovers(0); window.ACMOMENTS.wantWhys(0); }
       $('all_now').textContent = '';
       const bad = rep.filter((r) => !r.ok).length;
       renderReport(rep, `${bad ? '⚠ ' + bad + ' ' + T('adımda sorun var') : '✔ ' + T('Hepsi bitti')} · ${T('toplam süre')} ${fmt((Date.now() - t0 - pausedMs) / 1000)}` + (srtFile ? ` · ${srtFile}` : ''));
       log(`${bad ? '⚠' : '✔'} ${T('Hepsini yap')}: ${rep.length - bad}/${rep.length} ${T('adım tamam')} (${fmt((Date.now() - t0 - pausedMs) / 1000)})`);
       if (window.ACCLEAN) window.ACCLEAN.run(); // edit bitti: eklentinin gecici dosyalari silinir
+      if (window.ACREMIND) window.ACREMIND.check();   // Shorts ya da kapak yapilmadiysa render oncesi hatirlat
       if (A.playDone) A.playDone(!bad);
     }
   }

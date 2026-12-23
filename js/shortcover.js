@@ -70,8 +70,17 @@
   // frames: [{t, data, probe?}] (kucuk RGBA kareler). probe: kaynakta yarim saniye sonraki kare (kesimden sonrasi olsa bile);
   // yoksa zamanca en yakin komsuya bakilir. Neredeyse ayniysa kareye ceza yazilir.
   const STILL_DIFF = 4, STILL_MAX_GAP = 2.5, STILL_PENALTY = 80;
+  // Ayni ekran baska bir anda aynen gorunuyorsa (yazisi degisse bile) menudur: oyun goruntusu tekrar etmez
+  const SAME_DIFF = 8, SAME_SHARE = 0.62;
+  function sameScreen(a, b) {
+    let same = 0, n = 0;
+    for (let k = 1; k < a.length; k += 4) { if (Math.abs(a[k] - b[k]) < SAME_DIFF) same++; n++; }
+    return n > 0 && same / n >= SAME_SHARE;
+  }
   function stillPenalties(frames) {
     return frames.map((f, i) => {
+      if (f.probe && f.probe.length === f.data.length && sameScreen(f.data, f.probe)) return STILL_PENALTY;
+      if (frames.some((o, j) => i !== j && Math.abs(o.t - f.t) > 0.05 && o.data.length === f.data.length && sameScreen(f.data, o.data))) return STILL_PENALTY;
       let near = f.probe && f.probe.length === f.data.length ? { data: f.probe } : null, gap = STILL_MAX_GAP;
       if (!near) frames.forEach((o, j) => { const d = Math.abs(o.t - f.t); if (i !== j && d > 0.05 && d <= gap && o.data.length === f.data.length) { gap = d; near = o; } });
       if (!near) return 0;

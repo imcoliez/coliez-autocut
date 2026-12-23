@@ -41,6 +41,16 @@ JUDGE_PROMPT = """Aşağıda bir {GAME} videosundan seçilmiş anlar var. Her bi
 {ITEMS}"""
 
 
+EXPLAIN_BATCH = 4
+EXPLAIN_PROMPT = """Aşağıda bir {GAME} videosundan seçilmiş, dikey kısa video (Shorts) olacak anlar var. Her biri için yaz:
+"paylas" = izleyen bunu arkadaşına gönderir ya da yorumda tartışır mı, 1-10 (cimri ol);
+"neden" = izleyen neden durup sonuna kadar izler: o anda olan somut şeye dayan, tek cümle, en çok 18 kelime ("komik bir an" gibi boş söz yazma);
+"oneri" = kurgucuya bu klibi güçlendirecek tek somut öneri, en çok 14 kelime (nerede başlasın, hangi söz yazıyla vurgulansın, nerede bitsin).
+Düzgün Türkçe yaz, konuşmada olmayan bir şey uydurma.
+
+{ITEMS}"""
+
+
 def progress(**kw):
     sys.stdout.write('PROGRESS ' + json.dumps(kw, ensure_ascii=False) + '\n')   # tek parca: ayni anda yazan isler satiri bolmesin
     sys.stdout.flush()
@@ -128,9 +138,39 @@ def judge_all(llm, game, items, lines):
             got = json.loads(llm.chat(fill(JUDGE_PROMPT, {'GAME': game, 'ITEMS': text}), 0.1, 40 * len(part) + 60, judge_schema(len(part)), repeat=1.0))
         except ValueError:
             got = {}
-        return [dict(m, puan=total(m['puan'], got.get(str(n)))) for n, m in enumerate(part, 1)]
+        return [dict(m, puan=total(m['puan'], got.get(str(n))), notlar=got.get(str(n))) for n, m in enumerate(part, 1)]
     res = [m for r in each(llm, one, range(0, len(items), JUDGE_BATCH)) for m in r]
     return sorted(res, key=lambda m: -m['puan'])
+
+
+def explain_schema(n):
+    one = {'type': 'object', 'required': ['paylas', 'neden', 'oneri'], 'properties': {
+        'paylas': {'type': 'integer', 'minimum': 1, 'maximum': 10}, 'neden': {'type': 'string', 'maxLength': 170}, 'oneri': {'type': 'string', 'maxLength': 140}}}
+    keys = [str(i + 1) for i in range(n)]
+    return {'type': 'object', 'required': keys, 'properties': {k: one for k in keys}}
+
+
+def explain(llm, game, items, lines, n):
+    """Shorts puan karti: en iyi n anin neden secildigi ve nasil guclenecegi. Yazilamazsa an aciklamasiz doner."""
+    top = items[:n]
+    if not top:
+        return items
+    progress(asama='anlar_neden')
+
+    def one(k):
+        part = top[k:k + EXPLAIN_BATCH]
+        text = '\n\n'.join('%d) %s\n%s' % (i, m['olay'], ' / '.join(lines[x]['t'] for x in range(m['ilk'], m['son'] + 1))[:JUDGE_CHARS])
+                           for i, m in enumerate(part, 1))
+        try:
+            got = json.loads(llm.chat(fill(EXPLAIN_PROMPT, {'GAME': game, 'ITEMS': text}), 0.3, 130 * len(part) + 60, explain_schema(len(part)), repeat=1.0))
+        except ValueError:
+            got = {}
+        out = []
+        for i, m in enumerate(part, 1):
+            g = got.get(str(i)) or {}
+            out.append(dict(m, paylas=g.get('paylas'), neden=' '.join(str(g.get('neden') or '').split()), oneri=' '.join(str(g.get('oneri') or '').split())))
+        return out
+    return [m for r in each(llm, one, range(0, len(top), EXPLAIN_BATCH)) for m in r] + items[n:]
 
 
 def find(llm, game, lines):
@@ -183,7 +223,8 @@ def main():
     llm = Llm(a.llama, a.model, a.gpu_layers)
     try:
         game = req.get('game') or 'oyun'
-        items = cover_texts(llm, game, find(llm, game, lines), lines, int(req.get('covers') or 0), req.get('bad') or [])
+        items = explain(llm, game, find(llm, game, lines), lines, int(req.get('neden') or 0))
+        items = cover_texts(llm, game, items, lines, int(req.get('covers') or 0), req.get('bad') or [])
     finally:
         llm.close()
     with open(a.out, 'w', encoding='utf-8') as f:

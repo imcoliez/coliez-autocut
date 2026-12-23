@@ -49,6 +49,7 @@
       for (const it of res.items || []) if (it.options && it.options.length) map.set(String(it.id), it.options);
       return map.size ? map : null;
     } catch (e) {
+      if (A.isCancelled && A.isCancelled()) throw e;
       A.log('⚠ ' + T('Kapak yazısı modeli çalışmadı, anın cümlesi kullanılıyor: ') + e.message);
       return null;
     }
