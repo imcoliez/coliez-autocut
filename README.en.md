@@ -9,7 +9,7 @@
 <h3 align="center">Turn a raw recording into a YouTube video without leaving Premiere Pro.</h3>
 
 <p align="center">
-  Cuts, subtitles, censoring, Shorts, a teaser, thumbnails and a subscribe panel, all in one place.<br>
+  Cuts, subtitles, censoring, Shorts, a teaser, thumbnails, a subscribe panel and Chat Coliez, an assistant you can talk to, all in one place.<br>
   Free. No account, no subscription, no API key. Your video never leaves your computer.
 </p>
 
@@ -29,6 +29,26 @@
 ## Features in detail
 
 Put your video on the timeline, choose the steps you want and press **Do everything**. Each step also works on its own. The interface is available in English and Turkish and follows Premiere's language.
+
+### Chat Coliez
+
+<img src="docs/img/panel-chat.png" width="270" align="right" alt="Chat Coliez">
+
+Your assistant inside the panel: a free AI that runs on your computer, with no quota, account or subscription.
+
+- **Talks about anything** and knows your open video, cuts, thumbnails, Shorts and connected channel.
+- **Does the work:** write "make 10 thumbnails", "cut the silences" or "make 5 Shorts". Each job shows its live progress and can be stopped.
+- **Voice input:** your words appear while you speak.
+- **Title and thumbnail ideas** in your channel's own style, with the full game name and the next episode number.
+- **Looks things up** on Wikipedia, Steam, YouTube and a news archive when you are online, and shows sources if you ask. Offline, it answers from what it knows.
+- **Writes first** when a job ends or on the first start of the day. You can turn this off in Settings.
+- **Tidy chats:** separate chats, groups, one-click clearing with undo.
+
+The little character follows your mouse, takes tea breaks and falls asleep. You can grab, shake and throw it.
+
+The AI can be wrong, so check important facts. It works with text and cannot see pictures.
+
+<br clear="both">
 
 ### Cutting
 
@@ -106,7 +126,7 @@ Finds the places where you ask viewers to subscribe, like or comment. At that ex
 
 <img src="docs/img/panel-chan.png" width="270" align="right" alt="Channel tab">
 
-- **Titles** that follow your channel's own style and episode numbers.
+- **Titles:** ask Chat Coliez. Suggestions follow your channel's own style and are saved to a file too.
 - **Description** from your own template. Only the changing parts are filled in, ending with a question about the video and a request to like and subscribe.
 - **Chapters** with timestamps, about one every minute.
 - **Tags** made from the game's common names and things that really happen in the video.
@@ -158,7 +178,7 @@ macOS, Premiere Elements and Premiere Rush are not supported.
 ## Privacy and security
 
 - **Your video, voice, text and thumbnails are never sent anywhere.** Speech recognition and the AI run on your computer. There is no tracking.
-- **The internet is only used** for installing, checking for updates, public channel information and game logos. After installation it also works offline.
+- **The internet is only used** for installing, checking for updates, public channel information and game logos. If you ask Chat Coliez about something current, only a short search phrase goes to Wikipedia, Steam, YouTube or the GDELT news archive; the chat itself stays on your computer. After installation it also works offline.
 - **Updates are signed.** An update with a bad signature, or an older version, is not installed.
 - **Downloads are pinned and verified with SHA256**, and come from this repository's own backup; the official source is only the fallback.
 

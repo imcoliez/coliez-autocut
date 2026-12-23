@@ -375,6 +375,8 @@ namespace ColiezStudioSetup
             new[] { "Shorts", T("En iyi anlardan dikey video", "Vertical clips of the best moments") },
             new[] { T("Kapak", "Thumbnails"), T("Videonun karesinden 10 seçenek", "10 options from your video's frames") },
             new[] { T("Başlık ve açıklama", "Title and description"), T("Kanalının düzenine uygun", "In your channel's own style") },
+            new[] { "Chat Coliez", T("Yaz ya da söyle, işi yapsın", "Type or speak, it does the job") },
+            new[] { T("Kanal ekranı", "Channel screen"), T("Abone ve izlenmelerin tek yerde", "Your subscribers and views in one place") },
             new[] { T("Fragman", "Teaser"), T("Başa en iyi anlardan kısa giriş", "A short opening from the best moments") },
             new[] { T("Abone paneli", "Subscribe panel"), T("Abone, beğeni, yorum dediğin anda", "The moment you ask for it") },
         };
@@ -539,7 +541,7 @@ namespace ColiezStudioSetup
             page.Controls.Add(At(Caption(T("NELER YAPAR", "WHAT IT DOES")), M, 152, LW, 16));
             for (int i = 0; i < Features.Length; i++)
             {
-                int x = M + (i % 2) * (232 + 16), y = 176 + (i / 2) * 40;
+                int x = M + (i % 2) * (232 + 16), y = 174 + (i / 2) * 35;
                 page.Controls.Add(new Label { BackColor = Theme.AccentDim, Location = new Point(S(x), S(y + 3)), Size = new Size(Math.Max(2, S(2)), S(30)) });
                 page.Controls.Add(At(L(Features[i][0], Theme.Semi(9.5f), Theme.Fg), x + 12, y, 220, 18));
                 page.Controls.Add(At(L(Features[i][1], Theme.Text(8.5f), Theme.Muted), x + 12, y + 18, 220, 18));
@@ -706,7 +708,7 @@ namespace ColiezStudioSetup
             if (Has(s, "VC++") || Has(s, "vc_redist")) return T("Programların çalışması için gereken Microsoft bileşeni.", "A Microsoft component the programs need to run.");
             if (Has(s, "Araçlar") || Has(s, "Tools (")) return T("Kanalını bağlamak ve son başlıklarına bakmak için küçük bir araç.", "A small tool that links your channel and reads its latest titles.");
             if (Has(s, "yt-dlp")) return T("Kanalını bağlamak ve son başlıklarına bakmak için küçük bir araç.", "A small tool that links your channel and reads its latest titles.");
-            if (Has(s, "gemma")) return T("Altyazıyı denetleyen, fragman ve Shorts anlarını seçen; kapak yazısı, başlık ve açıklama yazan yerel yapay zekâ.", "The local AI that proofreads subtitles, picks teaser and Shorts moments and writes thumbnail text, titles and descriptions.");
+            if (Has(s, "gemma")) return T("Altyazıyı denetleyen, fragman ve Shorts anlarını seçen; kapak yazısı, başlık ve açıklama yazan, Chat Coliez'i konuşturan yerel yapay zekâ.", "The local AI that proofreads subtitles, picks teaser and Shorts moments, writes thumbnail text, titles and descriptions, and powers Chat Coliez.");
             if (Has(s, "onnxruntime") || Has(s, "encoder_turbo")) return T("Konuşmayı ekran kartında dinler; altyazı ve kesim çok daha hızlı başlar.", "Listens to speech on your graphics card, so subtitles and cuts start much sooner.");
             if (Has(s, "llama") || Has(s, "Yazı modeli deneniyor") || Has(s, "Testing the writing model")) return T("Yapay zekâyı ekran kartında, olmazsa işlemcide çalıştırır.", "Runs the AI on your graphics card or CPU.");
             if (Has(s, "whisper") || Has(s, "Konuşma") || Has(s, "speech model")) return T("Konuşmayı yazıya döker; altyazı, kesim ve sansür bunu kullanır.", "Turns speech into text; subtitles, cuts and censoring rely on it.");

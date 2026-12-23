@@ -242,6 +242,11 @@ def before_text(chat):
     return '\n'.join('%s: %s' % ('Kişi' if m['role'] == 'user' else 'Sen', re.sub(r'\s+', ' ', m['content'])[:220]) for m in chat[-5:-1]) or '-'
 
 
+# Kisi uzun istediyse model kisa kesmesin
+LONG = re.compile(r'\b(uzun uzun|uzunca|ayrıntılı|detaylı|detaylıca|ayrıntılarıyla|baştan sona|in detail|detailed|long answer)\b', re.I)
+LONG_NOTE = '\n\n(Uzun ve ayrıntılı anlat: konuyu 5-8 paragrafta sırayla işle; yıl, isim ve olay gibi somut bilgiler ver. Emin olmadığın ayrıntıyı yazma, aynı şeyi tekrarlama.)'
+
+
 def acts(llm, job, chat):
     """Istek -> [{id, deger}]. Panelin verdigi id'lerden baskasi yazilamaz; anlasilmazsa bos."""
     ids = [str(x) for x in job.get('ids') or []]
@@ -360,6 +365,8 @@ def main():
                 found = bot_web.research(kind, q, q_en, links)
                 extra = with_web(question, found, True)
         text = (extra or question) + ('\n\n' + guide if guide else '')
+        if LONG.search(question) and not guide:
+            text += LONG_NOTE
         if job.get('now') and work_talk(chat):
             text += '\n\n(Panelin şu anki durumu, yalnızca gerekirse kullan: %s)' % str(job['now'])[:700]
         if not work_talk(chat):

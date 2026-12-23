@@ -109,6 +109,7 @@
       go.forEach((k) => r.appendChild(btn('sec', `${T(TAB_NAMES[k])} ${T('sekmesini aç')}`, () => { document.querySelector(`.tab[data-tab="${k}"]`).click(); show(false); })));
       box.appendChild(r);
     }
+    if (m.cut) box.appendChild(el('small', 'botcut', T('Burada durdurdun.')));
     if (m.offers) {   // kendiliginden yazdigi mesajin onerileri
       const r = el('div', 'mini');
       m.offers.forEach((o) => r.appendChild(btn('sec', o, () => { if (!running) ask(o); })));
@@ -127,7 +128,7 @@
     c.textContent = '';
     m.acts.forEach((j) => {
       const r = el('div', `botact ${j.st || ''}`), i = el('i'), t = el('div');
-      if (MARK[j.st]) i.appendChild(icon(MARK[j.st], 12));
+      if (MARK[j.st]) i.appendChild(icon(MARK[j.st], 9));
       t.append(el('b', '', j.name), el('small', '', j.text || (j.st === 'now' ? T('Başlıyor') : j.st ? '' : T('Sırada'))));
       r.append(i, t);
       if (j.st === 'now' && j.long) r.appendChild(btn('sec', T('Durdur'), () => { const b = $('all_stop').offsetParent ? $('all_stop') : $('stop'); b.onclick(); }));
@@ -330,11 +331,12 @@
     let part = '', done = false, fact = '', jobs = null;
     const say = (t) => { p.textContent = t; row.classList.add('wait'); atEnd(); };
     say(T(!warming && (st.isRunning() || A.isBusy()) ? 'Şu an başka bir iş sürüyor, sıra gelince cevaplayacağım' : 'Düşünüyorum')); state('Düşünüyor');
-    setRunning({ stop: () => { try { fs.writeFileSync(stop, ''); } catch (e) { /* cevap kendi biter */ } if (!done) finish({}); } });
+    setRunning({ stop: () => { try { fs.writeFileSync(stop, ''); } catch (e) { /* cevap kendi biter */ } if (!done) finish({ cut: true }); } });
     const finish = (end) => {   // cevap bitince hemen gosterilir; kisi notu arkadan gelir
       done = true;
       const m = { role: 'assistant', content: B.clean((end && end.metin) || part) || T('Durduruldu.'), src: (end && end.kaynak) || [] };
       if (idea) m.idea = idea;
+      if (end && end.cut && part) m.cut = true;
       row.classList.remove('wait'); row.dataset.text = B.plain(m.content); paintText(p, m.content); extras(box, m); atEnd();
       add(c, m); setRunning(null);
       if (hidden()) peek(m.content, c);
@@ -393,7 +395,7 @@
       drawActs(box, m); atEnd();
     }
     const good = m.acts.filter((a) => a.st === 'ok').length;
-    m.content = p.textContent = T(good === m.acts.length ? 'Tamamdır, hallettim.' : good ? 'Bir kısmı oldu, kalanına bak.' : 'Bu sefer olmadı, sebebi aşağıda.');
+    m.content = p.textContent = T(good === m.acts.length ? 'Tamamdır, hallettim.' : good ? 'Bir kısmı oldu, kalanına bak.' : m.acts.every((a) => a.text === T('İptal edildi.')) ? 'Tamam, durdurdum.' : 'Bu sefer olmadı, sebebi aşağıda.');
     add(c, m);
     if (hidden()) peek(`${m.content} ${m.acts.map((a) => (a.text && a.st === 'bad' ? `${a.name}: ${a.text}` : a.name)).join(', ')}`, c);
   }

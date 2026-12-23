@@ -43,6 +43,12 @@ js/
   studio.js, studio-core.js   Kanal bağlama, abone paneli ayarları, Python süreçleri
   calls.js, subpanel.js  Konuşmadaki abone / beğeni / yorum çağrılarını bulma ve panel animasyonu
   meta.js                Başlık, açıklama, bölümler, etiketler
+  bot.js, bot-core.js    Chat Coliez: sohbet ekranı, sohbet listesi, mesaj biçimi, panel bilgisi
+  bot-acts.js            Yazıyla ya da sesle verilen işler (yeni düğme eklersen komutunu buraya yaz)
+  botnudge.js            Kendiliğinden yazılan mesajlar (iş bitince, günün ilk açılışında); model çalıştırmaz
+  mascotplay.js, mascotlife.js   Figürün fiziği ve laf listeleri; molaları, uykusu, kendiliğinden konuşması
+  ctxmenu.js             Panelin sağ tık menüsü
+  hoverplay.js, subject.js   Shorts önizlemesi; kapakta karakterin yerini bulma
   power.js               Nazik / Tam güç modu (alt süreç önceliği ve çekirdek maskesi)
   hosttext.js            Premiere (jsx) hata metinlerinin düzgün Türkçe / İngilizcesi; jsx tarafına yeni ERR| eklersen buraya da ekle
   focus.js, diag.js      Odak ve tanılama / sistem testi
@@ -69,8 +75,11 @@ scripts/
   cover_wish.py          Panele yazılan kapak isteğini ayırır: görüntü, yazı, görünüm, yer
   channel_info.py        Kanal adı, resmi ve son başlıklar (anahtarsız)
   channel_stats.py       Kanal istatistikleri: kanal sayfası + RSS + yt-dlp (anahtarsız), panel tarafı js/chstats.js
+  bot.py, bot_web.py     Chat Coliez'in cevabı ve izinli, anahtarsız kaynaklardan araştırma
+  dictate.py             Mikrofondaki konuşmayı canlı yazıya döker
   video_meta.py          Başlık, açıklama, bölüm ve etiket üretimi
   ai/                    manifest.json (model / araç listesi), core.json, fw-lock.txt
+img/logo.svg             Tek logo kaynağı; değiştirince python installer/logo_uret.py ve installer/ico_uret.py çalıştır (Edge ya da Chrome ister)
 installer/               Kurulum sihirbazı (Kurulum.cs, build.ps1, app.manifest, logo.*, icons/)
 tools/                   release.py, ai_backup.py, core_backup.py, offline_backup.py
 tests/                   Node ve Python testleri
@@ -126,17 +135,8 @@ Kural: **hiçbir bileşen "en son sürüm"den indirilmez.** Hepsi `scripts/ai/ma
 
 ## 5. Testler
 
-Dosyaları **tek tek** ver:
-
 ```powershell
-node --test tests/i18n.test.js
-node --test tests/speech.test.js
-node --test tests/dsp.test.js
-node --test tests/tools.test.js
-node --test tests/logo.test.js
-node --test tests/shortcover.test.js
-node --test tests/studio.test.js
-node --test tests/subcheck.test.js
+node --test (Get-ChildItem tests\*.test.js).FullName
 ```
 
 Python testleri `tests/test_*.py`: `python -X utf8 -I tests/test_moments.py` gibi tek tek çalıştırılır; model gerektirmez, hızlıdır.

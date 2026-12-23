@@ -555,7 +555,7 @@
   /* Chat Coliez */
   .botbtn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 6px;margin:0 4px 0 0;width:auto;flex:none;font-size:var(--t-s);font-weight:600;color:#fff;background:var(--accent-tint);border:1px solid var(--accent);border-radius:13px}
   .botbtn:hover,.botbtn.on{background:var(--accent)}
-  #bot{position:fixed;left:0;right:0;top:52px;bottom:0;z-index:60;flex-direction:column;background:var(--bg);--t-s:13px;--t-m:16px;--t-l:17px;font-size:15px}
+  #bot{position:fixed;left:0;right:0;top:0;bottom:0;z-index:60;flex-direction:column;background:var(--bg);--t-s:13px;--t-m:16px;--t-l:17px;font-size:15px}
   #bot button{font-size:14px}
   #bot .botpick,#bot .botasks button{font-size:15px}
   #bot_peek{position:fixed;right:14px;bottom:48px;z-index:55;display:flex;max-width:min(340px,calc(100% - 28px));background:var(--surface-2);border:1px solid var(--accent);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.45);visibility:hidden;opacity:0;transform:translateY(10px);transition:opacity .2s,transform .2s,visibility .2s}
@@ -593,6 +593,25 @@
   .mk-dokuldu{position:fixed;z-index:499;pointer-events:none;transform-origin:50% 100%;animation:mkdok 5s ease-out both}@keyframes mkdok{0%{transform:scale(.2,.6);opacity:.6}6%{transform:scale(1.06,1.1);opacity:1}10%,75%{transform:none;opacity:1}100%{opacity:0}}
   .mk-sigara{display:none}body.keyifte .mk.play .mk-sigara{display:inline}.mk-kor{animation:mkkor 2s ease-in-out infinite}@keyframes mkkor{50%{fill:#ffd08a}}
   .mk-say.teklif{pointer-events:auto;cursor:pointer;box-shadow:0 0 0 2px var(--accent)}.mk-say.teklif:hover{background:#fff}
+  #mmaskot{height:84px;text-align:center;margin:0 0 8px}body:not(.hal_is) #mmaskot{display:none}
+  .mk-pc{transform-box:fill-box;transform-origin:center}.mk-el{animation:mkyaz .28s ease-in-out infinite}.mk-el.b2{animation-delay:-.14s}@keyframes mkyaz{50%{transform:translateY(-2.5px)}}.mk-ter{animation:mkter 2.2s ease-in infinite}@keyframes mkter{0%{opacity:0;transform:none}25%{opacity:1}100%{opacity:0;transform:translateY(16px)}}
+  body.hal_is .mk.play:not(.fly) .mk-body{animation:mkheyecan .56s ease-in-out infinite}
+  .mk-p{display:none}body.hal_is .p-is,body.hal_oyun .p-oyun,body.hal_doner .p-doner,body.hal_muzik .p-muzik,body.hal_telefon .p-telefon,body.hal_hapsir .p-hapsir,body.hal_dans .p-dans{display:inline}
+  .mk-mouth,.mk-kolu,.mk-tus,.mk-isir,.mk-tel,.mk-nota,.mk-kirinti,.mk-hapsu circle{transform-box:fill-box;transform-origin:center}.mk-mouth{transform-origin:50% 0}
+  body.hal_doner .mk.play .mk-mouth{animation:mkcigne .45s ease-in-out infinite}body.hal_telefon .mk.play .mk-mouth{animation:mkcigne .32s ease-in-out infinite}@keyframes mkcigne{50%{transform:scaleY(1.9)}}
+  .mk-isir{animation:mkisir 2.6s ease-in-out infinite}@keyframes mkisir{0%,100%{transform:none}30%,55%{transform:translate(-9px,-3px) rotate(-10deg)}}
+  .mk-kirinti{animation:mkkirinti 1.3s ease-in infinite}.mk-kirinti.b2{animation-delay:-.6s}@keyframes mkkirinti{from{opacity:1}to{opacity:0;transform:translateY(12px)}}
+  .mk-kolu{animation:mkkolu .5s ease-in-out infinite}@keyframes mkkolu{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(1px)}}.mk-tus{animation:mktus .3s steps(1) infinite}.mk-tus.b2{animation-delay:-.15s}@keyframes mktus{50%{opacity:.3}}
+  body.hal_oyun .mk.play:not(.fly) .mk-body{animation:mkheyecan .5s ease-in-out infinite}@keyframes mkheyecan{50%{transform:translateY(1.5px) rotate(1.5deg)}}
+  .mk-tel{animation:mktel 1.4s ease-in-out infinite}@keyframes mktel{50%{transform:rotate(-5deg)}}body.hal_telefon .mk.play:not(.fly) .mk-body{animation:mkdinle 3.4s ease-in-out infinite}@keyframes mkdinle{30%,60%{transform:rotate(-5deg)}80%{transform:rotate(3deg)}}
+  .mk-dalga{animation:mktus 1s steps(1) infinite}.mk-dalga.b2{animation-delay:-.5s}
+  .mk-nota{animation:mknota 1.8s ease-out infinite}.mk-nota.b2{animation-delay:-.6s}.mk-nota.b3{animation-delay:-1.2s}@keyframes mknota{0%{opacity:0;transform:none}20%{opacity:1}100%{opacity:0;transform:translateY(-14px) rotate(16deg)}}
+  body.hal_muzik .mk.play:not(.fly) .mk-body{animation:mkritim .9s ease-in-out infinite}@keyframes mkritim{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg) translateY(1.5px)}}
+  body.hal_dans .mk.play:not(.fly){animation:mkdans 1.6s ease-in-out infinite}@keyframes mkdans{0%,100%{transform:none}15%{transform:translate(-9px,-7px) rotate(-14deg)}30%{transform:translate(-9px,0) scale(1.08,.92)}50%{transform:translateY(-10px) scaleX(-1)}65%{transform:translate(9px,-7px) rotate(14deg)}80%{transform:translate(9px,0) scale(1.08,.92)}}
+  body.hal_hapsir .mk.play:not(.fly){animation:mkhapsir 3.2s ease-in-out}@keyframes mkhapsir{25%{transform:rotate(9deg) translateY(-3px)}40%{transform:rotate(13deg) translateY(-6px) scale(.95,1.08)}46%{transform:rotate(-15deg) translateY(3px) scale(1.12,.86)}60%{transform:rotate(3deg)}70%,100%{transform:none}}
+  .mk-hapsu circle{opacity:0;animation:mkhapsu 3.2s ease-out}@keyframes mkhapsu{0%,44%{opacity:0;transform:translateY(-6px)}47%{opacity:1}75%,100%{opacity:0;transform:translate(-7px,12px)}}
+  h1 .lg-esya,h1 .lg-esya g[transform]{transform-box:view-box;transform-origin:0 0}h1 .logo .mk-nota{filter:drop-shadow(0 0 1px #0a1226)}body.hal_doner .lg-kol,body.hal_telefon .lg-kol{display:none}
+  body.hal_muzik .lg-bas,body.hal_dans .lg-bas{animation:mkritim .9s ease-in-out infinite}body.hal_oyun .lg-kol{animation-duration:.4s}body.hal_hapsir h1 .logo{animation:mkhapsir 3.2s ease-in-out}
   .mk-say{position:fixed;z-index:501;padding:6px 12px;background:#f4f7fd;color:#14213f;border-radius:12px;font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none;animation:rise .15s ease-out}
   .botbody{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
   .botside{position:absolute;z-index:3;left:0;top:0;bottom:0;width:min(250px,86%);display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line);transform:translateX(-101%);transition:transform .18s ease}
@@ -658,17 +677,18 @@
   .botsrc{margin-top:8px;padding-left:10px;border-left:2px solid var(--line-2);display:flex;flex-direction:column;align-items:flex-start;gap:4px}
   .botlink{width:auto;max-width:100%;height:auto;margin:0;padding:0;background:none;border:0;color:var(--info);font-weight:400;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .botlink:hover{background:none;text-decoration:underline}
-  .botacts{margin-top:9px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface);overflow:hidden}
-  .botact{display:flex;align-items:center;gap:10px;padding:9px 12px}
+  .botcut{display:block;margin-top:6px;color:var(--fg-2)}
+  .botacts{margin-top:6px;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:hidden}
+  .botact{display:flex;align-items:center;gap:7px;padding:3px 10px 3px 7px;font-size:13px}
   .botact+.botact{border-top:1px solid var(--line)}
-  .botact>i{flex:none;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid var(--line-2);color:#fff}
+  .botact>i{flex:none;width:14px;height:14px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid var(--line-2);color:#fff}
   .botact.now>i{border-color:var(--accent);border-right-color:transparent;animation:botspin .8s linear infinite}
   @keyframes botspin{to{transform:rotate(360deg)}}
   .botact.ok>i{background:#1f8f5f;border-color:#1f8f5f}
   .botact.bad>i{background:#a13c45;border-color:#a13c45}
-  .botact>div{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.4}
+  .botact>div{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:0 7px;align-items:baseline;line-height:1.45}
   .botact b{font-weight:600}
-  .botact small{color:var(--muted);overflow-wrap:anywhere}
+  .botact small{color:var(--fg-2);font-size:12px;overflow-wrap:anywhere}
   .botact button{flex:none;width:auto;margin:0;padding:0 11px}
   .bothello{margin:auto;width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;text-align:center}
   .bothello>b{margin-top:12px;font-size:24px;letter-spacing:-.2px;color:var(--fg)}
@@ -710,7 +730,7 @@
   @media (max-height:430px){.bothello>svg{display:none}.bothello>p{margin-bottom:12px}}
   @media (min-width:700px){.botside{position:static;transform:none;flex:none}#bot.nar .botside,#bot.side #bot_dim{display:none}}
   @media (max-width:430px){.bottwo{flex-direction:column}}
-  @media (prefers-reduced-motion:reduce){.mk-eyes,.mk-bardak,.mk-buhar,.mk-z,.mk-spin,.mk.play,#bot.think .bothead .mk,.botmsg,.botmsg.wait .mk{animation:none}}
+  @media (prefers-reduced-motion:reduce){.mk-eyes,.mk-bardak,.mk-buhar,.mk-z,.mk-spin,.mk.play,#bot.think .bothead .mk,.botmsg,.botmsg.wait .mk,.mk *,body[class*=hal] .mk.play,body[class*=hal] h1 .logo *{animation:none!important}}
 </style>
 <script src="js/boot.js"></script>
 <script defer src="js/dsp.js"></script>
@@ -1406,6 +1426,7 @@
 
   <div id="modal" class="modal">
     <div class="card">
+      <div id="mmaskot"></div>
       <div id="mtitle" class="mt"></div>
       <div id="mbarwrap" class="mbarwrap"><div id="mbar"></div></div>
       <div id="mlock" class="lockwarn">Bitene kadar Premiere'de timeline'a ve sequence'e dokunma. Araya giren düzenleme kesimleri kaydırabilir.</div>

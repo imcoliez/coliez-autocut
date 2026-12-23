@@ -10,7 +10,7 @@
 <h3 align="center">Ham kaydı Premiere Pro'dan çıkmadan YouTube'a hazırla.</h3>
 
 <p align="center">
-  Kesim, altyazı, sansür, fragman, YouTube Shorts, kapak ve abone paneli tek yerde.<br>
+  Kesim, altyazı, sansür, fragman, YouTube Shorts, kapak, abone paneli ve sohbet edip iş yaptırabildiğin Chat Coliez tek yerde.<br>
   Ücretsiz. Hesap yok, abonelik yok, API anahtarı yok. Videon bilgisayarından çıkmaz.
 </p>
 
@@ -64,6 +64,26 @@ Aşağıdakiler Coliez Studio'nun bir Warband kaydından kendi ürettiği çıkt
 </p>
 
 ## Özellikler, tek tek
+
+### Chat Coliez
+
+<img src="docs/img/panel-chat.png" width="270" align="right" alt="Chat Coliez sohbet ekranı">
+
+Panelin içindeki yardımcın. Bilgisayarında çalışan ücretsiz bir yapay zekâ; kota, hesap ya da abonelik yok.
+
+- **Her konuda konuşur:** soru sor, fikir al, dertleş. Açık videonu, yapılan kesimi, kapakları, Shorts'ları ve bağlı kanalını bilir.
+- **İşi yaptırırsın:** "10 kapak yap", "sessizlikleri kes" ya da "5 Shorts çıkar" yazman yeterli. Her iş canlı durumuyla sohbette görünür, istediğin an durdurursun.
+- **Mikrofonla konuş:** söylediklerin sen konuşurken yazıya dönüşür.
+- **Başlık ve kapak fikri verir:** kanalının başlık düzenine bakar, oyunun tam adını ve serideki sıradaki numarayı yazar, hangisini neden önerdiğini söyler.
+- **İnternet varsa araştırır:** Vikipedi, Steam, YouTube ve haber arşivinden bakar; istersen kaynağını da verir. İnternet yoksa bildikleriyle cevap verir.
+- **Kendisi de yazar:** iş bitince sırada ne olduğunu, günün ilk açılışında kanalından haberi yazar. Ayarlar'dan kapatabilirsin.
+- **Düzenli sohbetler:** ayrı sohbetler aç, grupla, tek tıkla temizle ya da geri al.
+
+Köşedeki küçük figür de boş durmaz: fareni izler, çay molası verir, uyuyakalır. Tutup sallayabilir, fırlatabilirsin.
+
+Yapay zekâ yanılabilir; önemli bilgileri kontrol et. Resimleri göremez, yazıyla çalışır.
+
+<br clear="both">
 
 [Kesim](#kesim) · [Altyazı](#altyazı) · [Küfür sansürü](#küfür-sansürü) · [Fragman](#fragman) · [Shorts](#youtube-shorts) · [Kapak](#kapak) · [Abone paneli](#abone-paneli) · [Yayın bilgileri](#yayın-bilgileri) · [Diğer araçlar](#diğer-araçlar)
 
@@ -124,7 +144,7 @@ Videonun başına 15-25 saniyelik bir fragman koyar. Bilgisayarındaki yapay zek
 
 Fragmanla aynı seçimi kullanır: yapay zekânın bulduğu en iyi anlara 100 üzerinden puan verir ve her birini dikey, altyazılı MP4 olarak çıkarır.
 
-**Puan kartı:** her anın altında kanca, anlaşılırlık, doruk, paylaşılma, enerji ve tempo ayrı ayrı görünür. Yapay zekâ o anı neden seçtiğini ve klibi nasıl güçlendireceğini de yazar. İstemediğin anın işaretini kaldırırsın.
+**Puan kartı:** her anın altında kanca, anlaşılırlık, doruk, paylaşılma, enerji ve tempo ayrı ayrı görünür. Yapay zekâ o anı neden seçtiğini ve klibi nasıl güçlendireceğini de yazar. Farenle üstüne gelince an kendiliğinden oynar, tıklayınca büyür. İstemediğin anın işaretini kaldırırsın.
 
 **Nasıl kullanılır**
 1. Hazır ayarı seç: **Viral**, **Enerjik**, **Sade** ya da **Özel**.
@@ -160,6 +180,7 @@ Kapağı çizen yapay zekâ, 4 GB ya da daha fazla bellekli ayrı bir ekran kart
 
 Beğendiğine tıkla ve düzenle:
 - **Yazı:** metin, yazı tipi, boyut, eğim ve yazı tarzı (altın, çelik, ateş, buz, neon ve diğerleri) ya da kendi rengin.
+- **Kendi karakterin:** oyundaki karakterinin kıyafeti ve silahı korunur. Yüzünün göründüğü anlar öne alınır; karakter hiç görünmüyorsa oyundan bir sahne kullanılır.
 - **Kare:** önceki ya da sonraki kareye geç, parlaklık, kontrast ve yakınlaştırmayı ayarla.
 - **Düzen:** yazıyı, logoyu ve bölüm numarasını kapağın üstünde sürükle ya da tek tuşla yazının yerini değiştir.
 - **İşaret ve çerçeve:** daire, ok ve renkli çerçeve.
@@ -183,7 +204,7 @@ Videoda "abone olun", "beğenin" ya da "yorumlara yazın" dediğin yerleri bulur
 
 YouTube'a yüklerken yazman gerekenleri hazırlar.
 
-- **Başlık:** kanalının son videolarına bakar, başlık düzenini ve bölüm numarasını öğrenir, aynı düzende öneriler verir.
+- **Başlık:** Chat Coliez'e "bu videoya başlık öner" yaz ya da düğmesine bas. Öneriler kanalının düzeninde gelir, dosyaya da kaydedilir.
 - **Açıklama:** kendi şablonunu bir kez yapıştırırsın, yalnızca değişen yerler doldurulur. Videoda olanları sırasıyla anlatır, sonunda videoyla ilgili bir soru sorar, beğeni ve abone ister. **Sistem bilgilerimi ekle** bilgisayarının özelliklerini kendisi yazar.
 - **Bölümler:** yaklaşık dakikada bir, zaman damgalı.
 - **Etiketler:** oyunun aranan adları ve yalnızca videoda gerçekten geçen olaylar.
@@ -252,7 +273,7 @@ macOS, Premiere Elements ve Premiere Rush desteklenmiyor.
 ## Gizlilik ve güvenlik
 
 - **Videon, sesin, yazıların ve kapakların hiçbir yere gönderilmez.** Konuşma tanıma ve yapay zekâ bilgisayarında çalışır. Kullanım takibi yoktur.
-- **İnternet yalnızca** kurulum, güncelleme kontrolü, herkese açık kanal bilgisi ve oyunun logosu için kullanılır. Kurulumdan sonra internetsiz de çalışır.
+- **İnternet yalnızca** kurulum, güncelleme kontrolü, herkese açık kanal bilgisi ve oyunun logosu için kullanılır. Chat Coliez'e güncel bir şey sorarsan yalnızca kısa bir arama sözü Vikipedi, Steam, YouTube ya da GDELT haber arşivine gider; sohbetin kendisi bilgisayarında kalır. Kurulumdan sonra internetsiz de çalışır.
 - **Güncellemeler imzalıdır.** İmzası tutmayan ya da eski bir sürüm kurulmaz.
 - **İndirilen dosyalar SHA256 ile doğrulanır** ve sürümleri sabittir. Her şey bu deponun kendi yedeğinden iner; yedeğe ulaşılamazsa resmi kaynak denenir.
 - **Kod açıktır.** Gizlenmiş ya da şifrelenmiş bölüm yoktur.

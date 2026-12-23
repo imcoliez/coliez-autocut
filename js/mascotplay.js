@@ -36,6 +36,17 @@
   const BURN = '<g class="mk-yanik"><path d="M32 15c13 0 19 8 19 20s-6 20-19 20-19-8-19-20 6-20 19-20z" fill="#ff4b3e" opacity=".5"/><g fill="none" stroke="#eef3ff" stroke-width="2.4" stroke-linecap="round"><path class="mk-buhar" d="M24 7q-4-4 0-8"/><path class="mk-buhar b2" d="M32 5q-4-4 0-8"/><path class="mk-buhar" d="M40 7q-4-4 0-8"/></g></g>';
   const PUDDLE = '<svg width="150" height="70" viewBox="0 0 150 70"><g fill="none" stroke="#eef3ff" stroke-width="3" stroke-linecap="round" opacity=".8"><path class="mk-buhar" d="M48 44q-7-8 0-16"/><path class="mk-buhar b2" d="M66 40q-7-8 0-16"/><path class="mk-buhar" d="M84 44q-7-8 0-16"/></g><g fill="#b23a26"><ellipse cx="66" cy="60" rx="60" ry="9"/><circle cx="8" cy="50" r="3"/><circle cx="128" cy="47" r="4"/><circle cx="118" cy="36" r="2.5"/><circle cx="20" cy="39" r="2.5"/></g><ellipse cx="54" cy="57" rx="22" ry="2.5" fill="#e07a5f" opacity=".7"/><g transform="rotate(74 112 50)"><path d="M118 44h5a6 6 0 0 1 0 12h-5" fill="none" stroke="#dfe9ff" stroke-width="4"/><path d="M96 38h24v16q0 8-8 8h-8q-8 0-8-8z" fill="#f4f7fd"/></g></svg>';
   const SMOKE = '<g class="mk-sigara"><path d="M28 46L15 43" stroke="#f4f7fd" stroke-width="2.8" stroke-linecap="round"/><path d="M28 46l-4-.9" stroke="#e0a25a" stroke-width="2.8" stroke-linecap="round"/><circle class="mk-kor" cx="14.5" cy="42.9" r="1.9" fill="#ff7a3c"/><g fill="none" stroke="#dfe9ff" stroke-width="1.5" stroke-linecap="round"><path class="mk-buhar" d="M13 38q-3-4 0-8t0-8"/><path class="mk-buhar b2" d="M11 38q3-4 0-8t0-8"/></g></g>';
+  // Halleri gosteren esyalar; body'deki hal_<ad> sinifiyla gorunur. Ayni cizim ustteki logoya da konur (js/mascotlife.js)
+  const PROPS = {
+    is: '<g class="mk-pc"><path d="M20 49h24l2 10H18z" fill="#14213f" stroke="#dfe9ff" stroke-width="1.5" stroke-linejoin="round"/><circle cx="32" cy="54" r="1.8" fill="#5fe0c0"/><path d="M14 60h36" stroke="#dfe9ff" stroke-width="2.6" stroke-linecap="round"/><circle class="mk-el" cx="20" cy="58.5" r="3.2" fill="#5c8bf0"/><circle class="mk-el b2" cx="44" cy="58.5" r="3.2" fill="#5c8bf0"/></g><path class="mk-ter" d="M47 20q3 4 0 5.5-3-1.5 0-5.500z" fill="#8fd3ff"/>',
+    oyun: '<g class="mk-kolu"><path d="M23 47h18c5 0 8 4 9 9 .5 4-4 6-7 3l-2.5-3h-17l-2.5 3c-3 3-7.5 1-7-3 1-5 4-9 9-9z" fill="#f4f7fd" stroke="#14213f" stroke-width="1.6" stroke-linejoin="round"/><path d="M25 49.500v5M22.5 52h5" stroke="#24407f" stroke-width="2" stroke-linecap="round"/><circle class="mk-tus" cx="38" cy="53.5" r="1.7" fill="#ff5a66"/><circle class="mk-tus b2" cx="42" cy="50.5" r="1.7" fill="#3d6fdf"/><circle cx="16.5" cy="53" r="3.6" fill="#5c8bf0"/><circle cx="47.5" cy="53" r="3.6" fill="#5c8bf0"/></g>',
+    muzik: '<g fill="#ffd23f" stroke="#ffd23f" stroke-width="1.8" stroke-linecap="round"><g class="mk-nota"><circle cx="6" cy="24" r="2.3"/><path d="M8.2 24v-9l5-1.5" fill="none"/></g><g class="mk-nota b2"><circle cx="54" cy="20" r="2.3"/><path d="M56.2 20v-9" fill="none"/></g><g class="mk-nota b3"><circle cx="58" cy="34" r="2"/><path d="M60 34v-8l3 2" fill="none"/></g></g>',
+    doner: '<g class="mk-isir"><g transform="translate(6.5 9.5) rotate(-30 46 46) scale(.92)"><path d="M41 35q1-4 3-2.5 1-2.5 3-.5 2.5-1 3 1.500l1 3H41z" fill="#8a4b2a"/><circle cx="43.5" cy="34.5" r="1.5" fill="#e5483c"/><path d="M47 34q1.5-2.5 3 0" fill="none" stroke="#5fc36b" stroke-width="1.8" stroke-linecap="round"/><path d="M40.5 36.500q5.5-2 11 0V52h-11z" fill="#f0d3a0"/><path d="M42 40l2 1M47 39l2 1.500M44 44l2 .5" stroke="#c99a5b" stroke-width="1.2" stroke-linecap="round"/><path d="M39.8 46l12.4-2V57q0 3-3 3h-6.400q-3 0-3-3z" fill="#f4f7fd"/><path d="M40 50l12-2M40 54.500l12-2" stroke="#e5483c" stroke-width="1.4"/></g><circle cx="51.5" cy="57" r="3.6" fill="#5c8bf0"/></g><g fill="#c99a5b"><circle class="mk-kirinti" cx="38" cy="50" r="1"/><circle class="mk-kirinti b2" cx="35" cy="50" r=".8"/></g>',
+    telefon: '<g class="mk-tel"><g transform="rotate(12 9 36)"><rect x="4.5" y="24" width="10" height="21" rx="2.4" fill="#14213f" stroke="#dfe9ff" stroke-width="1.4"/><rect x="6.2" y="27" width="6.6" height="13.5" rx=".8" fill="#5fe0c0"/><circle cx="9.5" cy="42.7" r=".9" fill="#dfe9ff"/></g><circle cx="10" cy="44" r="3.8" fill="#5c8bf0"/></g><g fill="none" stroke="#5fe0c0" stroke-width="1.7" stroke-linecap="round"><path class="mk-dalga" d="M1 30q-2 4 0 8"/><path class="mk-dalga b2" d="M-2.5 28q-3 6 0 12"/></g>',
+    hapsir: '<g class="mk-hapsu" fill="#bfe3ff"><circle cx="30" cy="50" r="1.6"/><circle cx="24" cy="54" r="1.3"/><circle cx="37" cy="55" r="1.4"/><circle cx="31" cy="58" r="1"/><circle cx="41" cy="50" r="1.1"/></g>',
+  };
+  PROPS.dans = PROPS.muzik;
+  const props = (skip) => Object.keys(PROPS).filter((k) => !(skip || []).includes(k)).map((k) => `<g class="mk-p p-${k}">${PROPS[k]}</g>`).join('');
   const FACES = {   // gozlerin yerine gecen cizimler
     mutlu: '<path d="M21 35q4-7 8 0M35 35q4-7 8 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
     saskin: '<circle cx="25" cy="32" r="5" fill="#fff"/><circle cx="39" cy="32" r="5" fill="#fff"/><circle cx="25" cy="32" r="1.8" fill="#1b2f66"/><circle cx="39" cy="32" r="1.8" fill="#1b2f66"/>',
@@ -53,7 +64,7 @@
     g('mk-kizar', BURN, body);
     const look = g('mk-look', '', body);   // yuz (gozler + agiz) fareye doner; gozun kendisi kirpma hareketinde oldugu icin ayri grup
     [body.querySelector('.mk-eyes'), body.querySelector('path[d^="M27 44"]')].forEach((n) => look.appendChild(n));
-    g('mk-face', '', look); g('mk-shut', SHUT + SMOKE, look); g('mk-ust', EXTRA + QUILT, s);
+    g('mk-face', '', look); g('mk-shut', SHUT + SMOKE, look); look.querySelector('path[d^="M27 44"]').classList.add('mk-mouth'); g('mk-ust', EXTRA + QUILT + props(), s);
     return s;
   }
   function mood(s, name) {
@@ -193,5 +204,5 @@
       clearTimeout(rest); rest = setTimeout(() => { logo.classList.remove('bakiyor'); face.removeAttribute('transform'); }, LOGO_REST);
     });
   }, { passive: true });
-  root.ACMASCOT = { cheer, say, pick, poked: () => pick(POKE), make(px) { const s = live(px); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Chat Coliez'); attach(s, px); return s; } };
+  root.ACMASCOT = { props, cheer, say, pick, poked: () => pick(POKE), make(px) { const s = live(px); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Chat Coliez'); attach(s, px); return s; } };
 })(typeof window !== 'undefined' ? window : globalThis);
