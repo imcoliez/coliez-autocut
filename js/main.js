@@ -1266,7 +1266,7 @@
   function renderModal() {
     if (!M.open) return;
     const now = Date.now(), f = M.final;
-    $('mtitle').textContent = M.title;
+    $('mtitle').textContent = M.title; $('mtitle').classList.toggle('surer', !f);
     $('mbarwrap').classList.toggle('ind', !!M.ind && !f);
     $('mbar').style.width = f ? (f.type === 'ok' ? '100%' : `${Math.round(100 * (M.total ? M.done / M.total : 0))}%`) : (M.ind ? '' : `${Math.round(100 * (M.total ? M.done / M.total : 0))}%`);
     const chips = '<div class="steps">' + M.steps.map((s, i) => {
@@ -1328,7 +1328,7 @@
   function modalOpen(job, fast) {
     $('mlock').style.display = '';
     M.open = true; M.final = null; M.warn = []; M.note = ''; M.rate = 0; M.liveRemain = -1; M.liveAt = 0;
-    M.title = job.doneCount ? 'Kesim sürdürülüyor' : 'Kesim yapılıyor';
+    M.title = T('Chat Coliez kesiyor');
     M.method = fast ? 'Yeni sequence (hızlı, XML)' : 'Premiere\'de yerinde kesme';
     M.steps = ['Hazırlık', fast ? 'Yeni sequence' : 'Kesim'];
     if (job.ripple && $('fade').checked) M.steps.push('Ses geçişleri');
@@ -2324,13 +2324,15 @@
     if ($('modal').classList.contains('show') || ms < BUSY_SHOW_AFTER_MS) { box.classList.remove('show'); return; }
     const p = parseFloat($('prog').style.width) || 0;
     // yalnizca degisen degerler yazilir (250 ms'de bir 5 ogeyi yeniden yazmak gereksiz yerlesim yapiyordu)
-    setIf('btitle', 'textContent', busyTitle || T('İşlem sürüyor'));
-    setIf('bstep', 'textContent', $('info').textContent.trim() || T('Hazırlanıyor...'));
+    const now = $('info').textContent.trim();
+    setIf('btitle', 'textContent', window.ACWORK ? T(window.ACWORK.head(now, busyTitle)) : busyTitle || T('İşlem sürüyor'));
+    setIf('bjob', 'textContent', busyTitle || '');
+    setIf('bstep', 'textContent', now || T('Hazırlanıyor...'));
     const ind = p <= 0 || p >= 100;
     if (busyLast.ind !== ind) { busyLast.ind = ind; $('bwrap').classList.toggle('ind', ind); }
     const bw = p > 0 && p < 100 ? p + '%' : '';
     if (busyLast.bw !== bw) { busyLast.bw = bw; $('bbar').style.width = bw; }
-    setIf('btime', 'textContent', `${T('Geçen süre')}: ${fmt(ms / 1000)}`);
+    setIf('btime', 'textContent', `${T('Geçen süre')}: ${fmt(ms / 1000)}${ind ? '' : ' · %' + Math.round(p)}`);
     const sd = $('stop').style.display === 'block' ? 'block' : 'none';
     if (busyLast.sd !== sd) { busyLast.sd = sd; $('bstop').style.display = sd; }
     if (!box.classList.contains('show')) box.classList.add('show');

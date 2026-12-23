@@ -5,7 +5,7 @@
   'use strict';
   const SLEEP_MS = 360000, WARN_MS = 320000, BREAK_EVERY = 11000, TEA_MS = 10000, STRETCH_MS = 2400, JOY_MS = 15000, TICK_MS = 1000;
   // Haller sirayla gelir (keyif: cay + sigara); aralarinda hep bir telefon ve bir olay (js/mascotevents.js) vardir
-  const BREAKS = [].concat(...['molada', 'oyun', 'gerinme', 'doner', 'muzik', 'keyif', 'hapsir', 'dans'].map((b) => [b, 'telefon', 'olay']));
+  const BREAKS = [].concat(...['molada', 'oyun', 'keyif', 'gerinme', 'molada', 'doner', 'keyif', 'muzik', 'molada', 'hapsir', 'keyif', 'dans'].map((b) => [b, 'telefon', 'olay']));
   const LASTS = { molada: TEA_MS, gerinme: STRETCH_MS, keyif: JOY_MS, oyun: 14000, doner: 13000, muzik: 12000, telefon: 90000, olay: 90000, hapsir: 3200, dans: 8000 };
   const kind = (count) => BREAKS[count % BREAKS.length];
   // idle: son dokunustan beri; since: son moladan beri (ms)
@@ -65,7 +65,7 @@
   }, OFFERS = [
     ['Bu videoya başlık düşündün mü? Bana sor!', 'Bu videoya başlık öner'], ['Kapak yapalım mı? Tıkla, hazırlayayım.', '10 kapak yap'], ['Buradan güzel Shorts çıkar bence, bakalım mı?', '5 Shorts çıkar'],
     ['Kanalına bir göz atayım mı?', 'Kanalıma bakıp fikir ver'], ['Yeni video fikri lazımsa bana tıkla!', 'Yeni video fikri araştır'],
-  ], TALK_EVERY = 8000, TIRED_MS = 90000, NEARLY = 0.8, STIR_MS = 2500, FIRST_CHAT = 6000, CHAT_MIN = 4000, CHAT_MORE = 4000, OFFER_ODDS = 0.15, HOUR_ODDS = 0.12, TAB_ODDS = 0.25, QUIET_KEY = 'coliez_figur_sus', CALLS_KEY = 'coliez_figur_aramalar', EVENTS_KEY = 'coliez_figur_olaylar', MUTE_MS = 2500, STEP_MS = 3600, AWAY_MS = 900000, TABS = 5, TABS_MS = 6000, TABS_REST = 60000;
+  ], TALK_EVERY = 8000, WORK_TALK = 5500, WORK_ODDS = 0.6, TIRED_MS = 90000, NEARLY = 0.8, STIR_MS = 2500, FIRST_CHAT = 6000, CHAT_MIN = 4000, CHAT_MORE = 4000, OFFER_ODDS = 0.15, HOUR_ODDS = 0.12, TAB_ODDS = 0.25, QUIET_KEY = 'coliez_figur_sus', CALLS_KEY = 'coliez_figur_aramalar', EVENTS_KEY = 'coliez_figur_olaylar', MUTE_MS = 2500, STEP_MS = 3600, AWAY_MS = 900000, TABS = 5, TABS_MS = 6000, TABS_REST = 60000;
   // Telefon gorusmeleri: yalnizca onun soyledikleri duyulur, aradaki bosluklarda karsi taraf konusur
   const CALLS = [
     ['Alo, bilgisayarcı mı? Kasa inliyor.', 'Ne sesi mi? Kalkışa geçen uçak sesi!', 'Toz mu almışım? Ömrümde bir kere!', 'İçinden tüy mü çıkar? Kedinindir o!', 'Ne demek yenisini al? Kurgu yarın bitecek!', 'Tamam, bağırmıyorum. Sesim böyle benim!'],
@@ -191,8 +191,7 @@
     live.addEventListener('click', () => root.ACMASCOT.say(live, root.ACMASCOT.poked(live)));
   }
   try { liveLogo(); } catch (e) { root.ACF.log('ℹ logo: ' + e.message); }   // olmazsa resim olarak kalir
-  const seat = document.getElementById('mmaskot');
-  if (seat && root.ACMASCOT) seat.appendChild(root.ACMASCOT.make(84));   // is penceresinde de calisirken gorunur
+  if (root.ACMASCOT) ['mmaskot', 'bmaskot'].forEach((id) => { const seat = document.getElementById(id); if (seat) seat.appendChild(root.ACMASCOT.make(112)); });   // is pencerelerinde calisirken gorunur
   const quiet = () => localStorage.getItem(QUIET_KEY) === '1';
   const hourly = (h) => (h >= 5 && h < 11 ? 'sabah' : h >= 18 && h < 23 ? 'aksam' : h >= 23 || h < 5 ? 'gece' : 'sohbet');
   // Tiklanmadan da arada laf atar; tekliflerin balonuna tiklaninca istek sohbet kutusuna yazilir, gondermek kisiye kalir
@@ -208,7 +207,7 @@
   // Ekranda buyuk figur varsa hep o konusur, yoksa ustteki kucuk figur
   // Donus: balonun ekranda kalacagi sure (ms; sessizse 0).
   function talk(kind, line, go) {
-    const M = root.ACMASCOT, big = Array.from(document.querySelectorAll('svg.mk.play')).filter((x) => { const r = x.getBoundingClientRect(); return r.width > 40 && r.bottom > 0 && r.top < root.innerHeight && x.style.visibility !== 'hidden'; })[0] || null, open = document.getElementById('bot').style.display !== 'none', s = big || document.querySelector(open ? '.bothead svg.mk' : 'h1 .logo');   // sohbet logoyu orter: laf onun basligindaki figurden gelir
+    const M = root.ACMASCOT, open = document.getElementById('bot').style.display !== 'none', all = Array.from(document.querySelectorAll('svg.mk.play')).filter((x) => { const r = x.getBoundingClientRect(); return r.width > 40 && !x.closest('#bot') === !open && r.bottom > 0 && r.top < root.innerHeight && x.style.visibility !== 'hidden'; }), big = all.find((x) => x.closest('#busy,#modal')) || all[0] || null, s = big || (open ? document.querySelector('.bothead svg.mk') : root.ACF.isBusy() ? null : document.querySelector('h1 .logo'));   // is surerken ustteki logo susar, is penceresindeki konusur;   // sohbet logoyu orter: laf onun basligindaki figurden gelir
     if (!M || !s || quiet()) return 0;
     spoke = now();
     return kind === 'woke' && big ? M.cheer(big, line || M.pick(SAY.woke)) : M.say(s, line || M.pick(SAY[kind]), go);
@@ -223,6 +222,24 @@
     was = next; root.ACMASCOT.dress(next);
     if (next === 'telefon' && root.ACMASCOT) dial(first); else if (cut) talk('kapat'); else if (left) talk('birak'); else if (next && !EV.EVENTS[next]) talk(next);
   }
+  // Is masasi: calisirken arada cayini icer, sigarasi agzindadir; bosalan bardaklar ve izmaritler masada birikir
+  const SIP_EVERY = 20000, SIP_MS = 6000, SMOKE_EVERY = 45000, $id = (id) => document.getElementById(id);
+  let drawn = '';
+  function smoker(t) {
+    const past = t - began, teas = Math.floor(past / SIP_EVERY), butts = Math.floor(past / SMOKE_EVERY), key = teas + '/' + butts, T = root.ACF.T;
+    document.body.classList.toggle('yudum', past > SIP_EVERY - SIP_MS && (past + SIP_MS) % SIP_EVERY < SIP_MS);
+    if (root.ACWORK) root.ACMASCOT.dress('is', root.ACWORK.kind($id('info').textContent, $id('bjob').textContent));
+    if (key === drawn || !root.ACMASCOTTEA) return;
+    drawn = key;
+    document.querySelectorAll('.bmasa').forEach((x) => { x.innerHTML = root.ACMASCOTTEA.desk(teas, butts); });   // yalnizca sabit cizimler
+    $id('btiryaki').textContent = teas ? `${T('Bu işte')}: ${teas} ${T('bardak çay')}, ${butts} ${T('sigara')}` : '';
+  }
+  // Is penceresinde susmaz: cogu laf o an yaptigi isle ilgilidir
+  function workTalk(t) {
+    const own = root.ACWORK ? root.ACWORK.lines(document.getElementById('info').textContent, document.getElementById('bjob').textContent) : [];
+    if (own.length && Math.random() < WORK_ODDS) return talk('', root.ACMASCOT.pick(own));
+    talk(done() > NEARLY ? 'azkaldi' : t - began > TIRED_MS && Math.random() < 0.6 ? 'yorgun' : 'is');
+  }
   // Suren isin ne kadari bitti (0-1); ilerleme cubugu yoksa 0
   const done = () => { const b = document.getElementById('mbar'); return b && b.offsetParent ? (parseFloat(b.style.width) || 0) / 100 : 0; };
   function tick() {
@@ -230,10 +247,11 @@
     const job = isBusy();
     if (busy) touched = rested = t;
     if (job && !began) { began = t; errors = shownErrors(); }
-    if (job && was === 'is' && t - spoke > TALK_EVERY) talk(done() > NEARLY ? 'azkaldi' : t - began > TIRED_MS && Math.random() < 0.6 ? 'yorgun' : 'is');
+    if (job && was === 'is') smoker(t);
+    if (job && was === 'is' && t - spoke > WORK_TALK) workTalk(t);
     if (!job && began) {   // is bitti: basariysa kutlar, hata verdiyse teselli eder, durdurulduysa karismaz
       const long = t - began > TALK_EVERY, stopped = root.ACF.isCancelled && root.ACF.isCancelled(), bad = !stopped && shownErrors().some((x) => !errors.includes(x));
-      began = 0;
+      began = 0; drawn = ''; document.body.classList.remove('yudum');
       if (was === 'is') show('');
       if (!quiet() && !busy && (bad || (long && !stopped))) { begin([bad ? 'teselli' : 'kutlama']); return; }
     }

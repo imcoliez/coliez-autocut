@@ -149,11 +149,13 @@
   }
   // Sinirli kurgu dertleri ayri dosyada: js/mascotrage.js
   const RAGE = root.ACMASCOTRAGE || (typeof require === 'function' && typeof module !== 'undefined' && module.exports ? require('./mascotrage.js') : null);
-  if (RAGE) {
-    Object.assign(PROPS, RAGE.PROPS); Object.assign(EVENTS, RAGE.EVENTS); Object.assign(CHAINS, RAGE.CHAINS);
-    Object.keys(RAGE.SAY).forEach((k) => { SAY[k] = (SAY[k] || []).concat(RAGE.SAY[k]); });
-    if (root.ACI18N) Object.assign(root.ACI18N.EN, RAGE.EN);
-  }
+  // Cay ve sigara tiryakiligi: js/mascottea.js
+  const TEA = root.ACMASCOTTEA || (typeof require === 'function' && typeof module !== 'undefined' && module.exports ? require('./mascottea.js') : null);
+  [RAGE, TEA].filter(Boolean).forEach((X) => {
+    Object.assign(PROPS, X.PROPS); Object.assign(EVENTS, X.EVENTS); Object.assign(CHAINS, X.CHAINS);
+    Object.keys(X.SAY).forEach((k) => { SAY[k] = (SAY[k] || []).concat(X.SAY[k]); });
+    if (root.ACI18N) Object.assign(root.ACI18N.EN, X.EN);
+  });
   // Art arda yapilan hareket mi (sekme degistirme, figure tiklama)? times: anlar (ms)
   const burst = (times, now, count, ms) => times.filter((t) => now - t < ms).length >= count;
 

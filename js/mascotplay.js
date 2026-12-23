@@ -46,11 +46,16 @@
     hapsir: '<g class="mk-hapsu" fill="#bfe3ff"><circle cx="30" cy="50" r="1.6"/><circle cx="24" cy="54" r="1.3"/><circle cx="37" cy="55" r="1.4"/><circle cx="31" cy="58" r="1"/><circle cx="41" cy="50" r="1.1"/></g>',
   };
   PROPS.dans = PROPS.muzik;
+  // Is penceresinde yapilan ise gore elindeki alet; yoksa dizustu (is)
+  PROPS.is_ciz = '<rect x="38" y="40" width="22" height="17" rx="1.500" fill="#f4f7fd" stroke="#b98a4e" stroke-width="2"/><path d="M42 58l-2 5M56 58l2 5" stroke="#b98a4e" stroke-width="2" stroke-linecap="round"/><circle cx="45" cy="47" r="2.500" fill="#ffd23f"/><path d="M41 54l6-5 4 3 4-5 3 7z" fill="#3fbf83"/><g class="mk-el"><path d="M28 57l11-6" stroke="#b98a4e" stroke-width="2.200" stroke-linecap="round"/><path d="M39 51l3-1.500" stroke="#e5483c" stroke-width="3.400" stroke-linecap="round"/><circle cx="28" cy="57" r="3.200" fill="#5c8bf0"/></g>';
+  PROPS.is_kes = '<rect x="10" y="54" width="44" height="8" rx="2" fill="#3d6fdf" stroke="#14213f" stroke-width="1.200"/><path d="M17 54v8M24 54v8M31 54v8M38 54v8M45 54v8" stroke="#14213f" stroke-width="1"/><g class="mk-el"><path d="M36 58l10-11M46 58L36 47" stroke="#dfe9ff" stroke-width="2.200" stroke-linecap="round"/><circle cx="35" cy="45" r="2.600" fill="none" stroke="#e5483c" stroke-width="2"/><circle cx="47" cy="45" r="2.600" fill="none" stroke="#e5483c" stroke-width="2"/></g>';
+  PROPS.is_dinle = '<path d="M18 52h28v10H18z" fill="#f4f7fd" stroke="#14213f" stroke-width="1.200"/><path d="M22 55.500h20M22 58.800h13" stroke="#8fa3cd" stroke-width="1.300" stroke-linecap="round"/><g class="mk-el"><path d="M40 60l7-8" stroke="#ffd23f" stroke-width="2.200" stroke-linecap="round"/><circle cx="47" cy="53" r="3.200" fill="#5c8bf0"/></g><g fill="none" stroke="#5fe0c0" stroke-width="1.800" stroke-linecap="round"><path class="mk-tus" d="M3 27q-4 6 0 12M61 27q4 6 0 12"/></g>';
+  PROPS.is_ara = '<g class="mk-el"><circle cx="43" cy="50" r="7.500" fill="#bfe3ff" fill-opacity=".45" stroke="#dfe9ff" stroke-width="2.200"/><path d="M48.500 55.500l6 6" stroke="#b98a4e" stroke-width="3.200" stroke-linecap="round"/><circle cx="54" cy="61" r="3.200" fill="#5c8bf0"/></g>';
   const EV = root.ACMASCOTEVENTS;   // kedi, modem, kurye... (js/mascotevents.js)
   if (EV) Object.assign(PROPS, EV.PROPS);
   // Yalnizca o anki halin esyasi cizilir: gizli duran yuzlerce hareket de islemciyi yoruyordu (olcum: bir cekirdegin yarisi)
   let worn = '';
-  const props = (skip) => Object.keys(PROPS).filter((k) => !(skip || []).includes(k)).map((k) => `<g class="mk-p p-${k}">${k === worn ? PROPS[k] : ''}</g>`).join('');
+  const props = (skip) => Object.keys(PROPS).filter((k) => !/^is_/.test(k) && !(skip || []).includes(k)).map((k) => `<g class="mk-p p-${k}">${k === worn ? PROPS[k] : ''}</g>`).join('');
   const FACES = {   // gozlerin yerine gecen cizimler
     kizgin: '<ellipse cx="25" cy="34" rx="3.4" ry="3.8" fill="#fff"/><ellipse cx="39" cy="34" rx="3.4" ry="3.8" fill="#fff"/><circle cx="26" cy="34.500" r="1.700" fill="#7a1420"/><circle cx="38" cy="34.500" r="1.700" fill="#7a1420"/><path d="M19 26.500l10 4.500M45 26.500l-10 4.500" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
     mutlu: '<path d="M21 35q4-7 8 0M35 35q4-7 8 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
@@ -72,11 +77,13 @@
     g('mk-face', '', look); g('mk-shut', SHUT + SMOKE, look); look.querySelector('path[d^="M27 44"]').classList.add('mk-mouth'); g('mk-ust', EXTRA + QUILT + props(), s);
     return s;
   }
-  function dress(name) {
+  function dress(name, tool) {
     worn = PROPS[name] ? name : '';
+    const own = PROPS[name + '_' + tool] ? name + '_' + tool : worn;
     document.querySelectorAll('.mk-p').forEach((x) => {
       const on = !!worn && x.classList.contains('p-' + worn);
-      if (on !== !!x.firstChild) x.innerHTML = on ? PROPS[worn] : '';   // yalnizca yukaridaki sabit cizimler
+      if ((on ? own : '') === (x.dataset.giyen || '') && on === !!x.firstChild) return;
+      x.dataset.giyen = on ? own : ''; x.innerHTML = on ? PROPS[own] : '';   // yalnizca yukaridaki sabit cizimler
     });
   }
   function mood(s, name) {

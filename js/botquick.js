@@ -31,6 +31,12 @@
       ['Beş dakika oynayıp yatacağım demişti. O beş dakika şu an ilkokula gidiyor.', 'He said five more minutes and then bed. Those five minutes are in primary school now.'],
       ['Klavyeye çay döküldü. Şimdi C tuşuna basınca "çay" yazıyor, gayet memnunum.', 'Tea spilled on the keyboard. Now the T key types "tea" and I am quite happy with it.'],
     ] });
+  SETS.push({ tr: /^(?:(?:aga|kanka|reis|hadi|haydi|gel|bana|bi|bir|sana)\s+)*(?:çay (?:iç(?:er|ek|elim|iyor)\S*(?: m[iuı]s[iuı]n| mi)?|var mı|koy(?:dum|ayım mı|alım mı)?|molası)|sigara (?:iç(?:er|iyor)\S*(?: m[iuı]s[iuı]n)?|var mı|molası)|sigara yak(?:alım mı|sana)?)(?: (?:aga|kanka|reis))?$/, en: /^(?:want (?:some )?tea|tea break|do you smoke|smoke break)$/,
+    say: [
+      ['Sorulur mu? Ben çayla çalışıyorum, elektrik bahane! Demli olsun.', 'Do you even ask? I run on tea, electricity is an excuse! Make it strong.'],
+      ['Bardak zaten elimde, sigara ağzımda. Sen kendine koy, bana dokunma!', 'Glass in my hand, smoke in my mouth. Pour one for yourself and leave mine alone!'],
+      ['Bugün on dört bardak içtim, on beşincisi geliyor. Sigarayı sen içme, ben çizgiyim, bana bir şey olmaz!', 'Fourteen glasses today, the fifteenth is coming. Do not smoke though, I am a drawing, nothing happens to me!'],
+    ] });
   let last = '';
   // Donus: cevap ya da '' (yapay zeka cevaplar). rnd: 0..1
   function reply(q, lang, rnd) {

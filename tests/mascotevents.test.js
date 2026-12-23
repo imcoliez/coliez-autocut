@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const E = require('../js/mascotevents.js'), L = require('../js/mascotlife.js');
-const R = require('../js/mascotrage.js');
+const R = { EN: Object.assign({}, require('../js/mascotrage.js').EN, require('../js/mascottea.js').EN) };
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), dict = read('js/i18n.js'), html = read('index.html'), life = read('js/mascotlife.js');
 const lines = [].concat(...Object.values(E.EVENTS).map((ev) => [].concat(...ev.map((s) => s.say))), ...Object.values(E.SAY));
 const day = new Date(2026, 11, 23, 14), night = new Date(2026, 11, 23, 2), weekend = new Date(2026, 11, 26, 14);

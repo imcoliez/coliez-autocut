@@ -601,9 +601,12 @@
   .mk-z{animation:mkz 3s ease-out infinite}.mk-z.b2{animation-delay:1s}.mk-z.b3{animation-delay:2s}@keyframes mkz{0%{opacity:0;transform:none}20%{opacity:1}100%{opacity:0;transform:translate(10px,-18px)}}
   .mk-yanik{display:none}.sinirli .mk-yanik,.yanik .mk-yanik,.mk.fly.cayli .mk-cay{display:inline}.mk.fly:not(.cayli) .mk-cay,.yanik .mk-cay{display:none!important}.mk.fly.cayli .mk-bardak{animation:none}
   .mk-dokuldu{position:fixed;z-index:499;pointer-events:none;transform-origin:50% 100%;animation:mkdok 5s ease-out both}@keyframes mkdok{0%{transform:scale(.2,.6);opacity:.6}6%{transform:scale(1.06,1.1);opacity:1}10%,75%{transform:none;opacity:1}100%{opacity:0}}
-  .mk-sigara{display:none}body.keyifte .mk.play .mk-sigara{display:inline}.mk-kor{animation:mkkor 2s ease-in-out infinite}@keyframes mkkor{50%{fill:#ffd08a}}
+  .mk-sigara{display:none}body.keyifte .mk.play .mk-sigara,body.hal_is .mk.play .mk-sigara,body.yudum .mk.play .mk-cay{display:inline}body.yudum .p-is{display:none!important}.bmasa{display:block;width:280px;max-width:100%;height:40px;margin:-46px auto 10px}body:not(.hal_is) .bmasa,.allrun .bmasa{display:none}#btiryaki{min-height:17px;margin:-8px 0 12px;font-size:var(--t-s);color:var(--fg-2)}#btiryaki:empty{display:none}
+  .mk-kor{animation:mkkor 2s ease-in-out infinite}@keyframes mkkor{50%{fill:#ffd08a}}
   .mk-say.teklif{pointer-events:auto;cursor:pointer;box-shadow:0 0 0 2px var(--accent)}.mk-say.teklif:hover{background:var(--surface-3,#24407f)}
-  #mmaskot{height:84px;text-align:center;margin:0 0 8px}body:not(.hal_is) #mmaskot{display:none}
+  #mmaskot,#bmaskot{height:112px;text-align:center;margin:40px 0 10px}#busy .card{position:relative}#busy .mt{text-align:center;font-size:var(--t-xl,20px);margin-bottom:2px}#busy .mt::after,body.hal_is #mtitle.surer::after{content:'';display:inline-block;width:1.2em;text-align:left;animation:nokta 1.4s steps(1) infinite}@keyframes nokta{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}#bjob{text-align:center;margin-bottom:12px;color:var(--fg-2);font-size:var(--t-s)}
+  .allrun #busy .mt,.allrun #bjob{text-align:left}.allrun #bjob{margin-bottom:8px}.allrun #bmaskot{position:absolute;right:16px;top:-74px;height:74px;margin:0}.allrun #bmaskot svg{width:74px;height:74px}
+  body:not(.hal_is) #mmaskot{display:none}
   .mk-pc{transform-box:fill-box;transform-origin:center}.mk-el{animation:mkyaz .28s ease-in-out infinite}.mk-el.b2{animation-delay:-.14s}@keyframes mkyaz{50%{transform:translateY(-2.5px)}}.mk-ter{animation:mkter 2.2s ease-in infinite}@keyframes mkter{0%{opacity:0;transform:none}25%{opacity:1}100%{opacity:0;transform:translateY(16px)}}
   body.hal_is .mk.play:not(.fly) .mk-body{animation:mkheyecan .56s ease-in-out infinite}
   .mk-p{display:none}body.hal_is .p-is,body.hal_oyun .p-oyun,body.hal_doner .p-doner,body.hal_muzik .p-muzik,body.hal_telefon .p-telefon,body.hal_hapsir .p-hapsir,body.hal_dans .p-dans{display:inline}
@@ -624,7 +627,7 @@
   body.hal_muzik .lg-bas,body.hal_dans .lg-bas{animation:mkritim .9s ease-in-out infinite}body.hal_oyun .lg-kol{animation-duration:.4s}body.hal_hapsir h1 .logo{animation:mkhapsir 3.2s ease-in-out}
   .mk-a{opacity:0;transition:opacity .2s}body.adim_1 .a1,body.adim_2 .a2,body.adim_3 .a3{opacity:1}.mk-o,.o-konfeti,.o-damla{transform-box:fill-box;transform-origin:center}
   body.hal_kedi .p-kedi,body.hal_modem .p-modem,body.hal_kurye .p-kurye,body.hal_sinek .p-sinek,body.hal_mikrofon .p-mikrofon,body.hal_sandalye .p-sandalye,body.hal_ayna .p-ayna,body.hal_cicek .p-cicek,body.hal_kahve .p-kahve,body.hal_fal .p-fal,body.hal_balon .p-balon,body.hal_yagmur .p-yagmur,body.hal_kar .p-kar,body.hal_pijama .p-pijama,body.hal_tatil .p-tatil,body.hal_kutlama .p-kutlama,body.hal_teselli .p-teselli{display:inline}
-  body.hal_render .p-render,body.hal_cokme .p-cokme,body.hal_kayit .p-kayit,body.hal_senkron .p-senkron,body.hal_surum .p-surum,body.hal_medya .p-medya,body.hal_dolu .p-dolu,body.hal_klavye .p-klavye,body.hal_ates .p-ates,body.hal_revize .p-revize,body.hal_telif .p-telif,body.hal_delirme .p-delirme,body.hal_bukare .p-bukare{display:inline}
+  body.hal_render .p-render,body.hal_cokme .p-cokme,body.hal_kayit .p-kayit,body.hal_senkron .p-senkron,body.hal_surum .p-surum,body.hal_medya .p-medya,body.hal_dolu .p-dolu,body.hal_klavye .p-klavye,body.hal_ates .p-ates,body.hal_revize .p-revize,body.hal_telif .p-telif,body.hal_delirme .p-delirme,body.hal_bukare .p-bukare,body.hal_caykrizi .p-caykrizi,body.hal_cakmak .p-cakmak{display:inline}
   body.hal_delirme.adim_2 .mk.play:not(.fly){animation:odelir .7s linear infinite}@keyframes odelir{0%{transform:none}20%{transform:translate(-7px,-5px) rotate(-22deg)}45%{transform:translate(6px,-9px) rotate(18deg)}70%{transform:translate(-4px,2px) rotate(-14deg) scale(1.08,.92)}100%{transform:none}}
   .mk.play.sinirli:not(.fly) .mk-body{animation:okizgin .22s linear infinite;transform-box:fill-box;transform-origin:50% 100%}@keyframes okizgin{0%,100%{transform:translateX(-1px) rotate(-1.5deg)}50%{transform:translateX(1px) rotate(1.5deg)}}body.adim_2 .z2{animation:ozip .5s ease-in-out infinite}body.adim_3 .g3{animation:ogel .7s ease-out both}
   body.adim_1 .g1,body.adim_2 .g2{animation:ogel .7s ease-out both}@keyframes ogel{from{transform:translateX(26px);opacity:0}}
@@ -808,7 +811,9 @@
 <script defer src="js/bot-core.js"></script>
 <script defer src="js/botpremiere.js"></script>
 <script defer src="js/bot-acts.js"></script>
+<script defer src="js/workface.js"></script>
 <script defer src="js/mascotrage.js"></script>
+<script defer src="js/mascottea.js"></script>
 <script defer src="js/mascotevents.js"></script>
 <script defer src="js/mascotplay.js"></script>
 <script defer src="js/bottype.js"></script>
@@ -1471,7 +1476,7 @@
 
   <div id="modal" class="modal">
     <div class="card">
-      <div id="mmaskot"></div>
+      <div id="mmaskot"></div><svg class="bmasa" viewBox="0 0 280 40" aria-hidden="true"></svg>
       <div id="mtitle" class="mt"></div>
       <div id="mbarwrap" class="mbarwrap"><div id="mbar"></div></div>
       <div id="mlock" class="lockwarn">Bitene kadar Premiere'de timeline'a ve sequence'e dokunma. Araya giren düzenleme kesimleri kaydırabilir.</div>
@@ -1504,10 +1509,13 @@
   </div>
   <div id="busy">
     <div class="card">
+      <div id="bmaskot"></div><svg class="bmasa" viewBox="0 0 280 40" aria-hidden="true"></svg>
       <div id="btitle" class="mt"></div>
+      <div id="bjob"></div>
       <div id="bwrap" class="mbarwrap"><div id="bbar"></div></div>
       <div id="bstep"></div>
       <div id="btime"></div>
+      <div id="btiryaki"></div>
       <div class="lockwarn">Bitene kadar Premiere'de timeline'a ve sequence'e dokunma. Araya giren düzenleme sonucu bozabilir.</div>
       <div class="mbtns"><button id="bstop" class="stop" style="display:block">Durdur</button><button class="sec chatopen">Chat Coliez</button></div>
     </div>

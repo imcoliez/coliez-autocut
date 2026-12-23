@@ -33,6 +33,7 @@ MIN_CHAPTERS, MAX_CHAPTERS = 3, 60
 CHAPTER_MAX_CHARS = 40
 TITLE_MAX = 100
 DESC_MAX = 900
+DESC_SENTENCES = 5
 QUESTION_MAX = 120
 TITLE_OPTIONS = 5
 TAGS_MAX_CHARS = 480        # YouTube etiket kutusu siniri 500
@@ -519,8 +520,8 @@ Kanalın son video başlıkları (anlatım tarzını buradan öğren: ünlem, pa
 
 {COVER}Şunları yaz:
 1) "basliklar": {N} farklı başlık. Yalnızca OLAYI yaz: oyunun adını, seri adını ve bölüm numarasını YAZMA (onları biz ekleriz). Kanalın tarzına uy (parantez, ünlem) ama NORMAL yazımla yaz, tamamı büyük harf YAZMA (büyütmeyi biz yapacağız). Gerçek, doğru yazılmış Türkçe kelimeler kullan; çekimli bir fiille biten net bir olay anlat ("köyü yağmaladık", "polisten kaçtık"). "karakter", "oyuncu" deme (biz ya da kişinin adı), "gördük", "izledik" ile bitirme. Videonun EN ilginç olayından yola çık, olmayan şey vaat etme. En fazla 55 karakter.
-2) "aciklama": 4-5 cümle. "{FIRST}" diye başla; videoda olanları baştan sona sırasıyla, süssüz ve düz anlat, yalnızca yukarıdaki olaylarda YAZANI söyle: neden, amaç, alet ve ayrıntı ekleme, emin olmadığın olayı atla (abartı, "efsane", "inanılmaz", "bu videoda bulabilirsiniz" yok; beğeni/abone isteme, onu biz ekleriz).
-3) "bolumler": aşağıdaki HER zaman için (zamanı aynen yaz) kısa bölüm adı: 2-4 kelime, en fazla 30 harf, isim gibi düz başlık (ör. "Araba Patlıyor", "Son Çatışma"), cümle değil, "analizi", "işlemi", "kontrolü", "planı" gibi rapor sözü ve oyun adı OLMASIN, yazıldığı satırdaki olayı anlatsın, ilk bölüm "Giriş":
+2) "aciklama": 4-5 KISA cümle (her biri en fazla 14 kelime). Her şeyi sıralama, videonun en önemli 5 olayını seç; her cümlede tek olay olsun, tuş adı yazma. "{FIRST}" diye başla; videoda olanları baştan sona sırasıyla, süssüz ve düz anlat, yalnızca yukarıdaki olaylarda YAZANI söyle: neden, amaç, alet ve ayrıntı ekleme, emin olmadığın olayı atla (abartı, "efsane", "inanılmaz", "bu videoda bulabilirsiniz" yok; beğeni/abone isteme, onu biz ekleriz).
+3) "bolumler": aşağıdaki HER zaman için (zamanı aynen yaz) kısa bölüm adı: 2-4 kelime, en fazla 30 harf, bir arkadaşına söyler gibi, tek başına okununca anlaşılan düz başlık (iyi: "Araba Patlıyor", "Son Çatışma", "Taşları Satıyoruz"; kötü: "Görünüm", "Dizilim", "Satış Alışım", "Açı Fırlatma"), tuş adı yok, "analizi", "işlemi", "kontrolü", "planı" gibi rapor sözü ve oyun adı OLMASIN, yazıldığı satırdaki olayı anlatsın, ilk bölüm "Giriş":
 {CHAPTERS}
 4) "etiketler": 18 arama etiketi. Bu videoyu arayan birinin YouTube'a yazacağı 1-3 kelimelik aramalar; yalnızca yukarıdaki olaylarda GEÇEN kişi, yer, eşya ve olaylardan ("haydut kampı", "kale kuşatması"). Videoda olmayan şey, genel tür adı ("rpg", "pvp") ve oyun adı YAZMA (oyun adını biz ekleriz).
 5) "soru": izleyiciye yorumlarda cevaplaması için videodaki en dikkat çekici olayla ilgili TEK kısa soru; "sen" diye seslen, soru işaretiyle bitir (ör. "Sen olsan o kaleye tek başına girer miydin?").
@@ -711,8 +712,8 @@ def describe(text, start, game, chosen, guard):
     keep = keep or [s.rstrip('.!? ') + '.' for s in (c['olay'] for c in chosen[1:]) if guard.clean(s) and not guard.invented(s)][:4]
     keep = keep or ['yaşadıklarımız.']
     out = start + ' ' + clean_line(lower_start(keep[0], guard.speech), DESC_MAX - len(start) - 1)
-    for s in keep[1:]:      # sinira sigmayan son cumle yarim yazilmaz
-        if len(out) + len(s) + 1 > DESC_MAX:
+    for n, s in enumerate(keep[1:], 1):      # sinira sigmayan son cumle yarim yazilmaz
+        if len(out) + len(s) + 1 > DESC_MAX or n >= DESC_SENTENCES:
             break
         out += ' ' + s
     return out
