@@ -100,3 +100,11 @@ test('the player showing the old Short lets go of it before the new one takes it
   await p.U.exportList(items.slice(0, 1));
   assert.ok(free);
 });
+test('no logo for this game: the logo of the previous video does not stay on the Shorts covers', async (t) => {
+  let now = 'eski logo';
+  const C = { reset() {}, make: async () => {}, paintAll: async () => {}, setLogo: (img, g) => { now = [img, g]; } };
+  const p = panel(t, { clips: [clip(0, 200, 0)], words: [word(2, 'bir')], moments: [{ s: 0, e: 20, score: 90 }], set: ($) => { $('vr_cover').checked = true; },
+    win: { ACSHCOVER: C, ACTHUMB: { gameOf: () => 'Rust', logoFor: async () => { throw new Error('internet yok'); } } } });
+  await p.U.exportList(await p.find());
+  assert.deepStrictEqual(now, [null, 'Rust']);
+});

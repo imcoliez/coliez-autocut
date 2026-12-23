@@ -527,26 +527,29 @@
   function matchRefined(cands, wins, rules) {
     const out = [];
     const used = new Set();
-    const key = (w) => w.s.toFixed(2) + '|' + w.w;
-    cands.forEach((c, i) => {
-      const ws = (wins[i] && wins[i].words) || [];
-      const words = ws.map((w) => ({ s: w.s, e: w.e, text: w.w, p: w.p }));
+    const heard = cands.map((c, i) => {
+      const words = ((wins[i] && wins[i].words) || []).map((w) => ({ s: w.s, e: w.e, text: w.w, p: w.p, id: `${c.key}|${w.s.toFixed(2)}|${w.w}` }));
       const flags = findProfane(words, rules);
-      const mid = (c.s + c.e) / 2;
-      let best = -1, bd = Infinity;
-      words.forEach((w, j) => {
-        if (!flags[j] || used.has(key(ws[j]))) return;
-        const d = Math.abs((w.s + w.e) / 2 - mid);
-        if (d < bd) { bd = d; best = j; }
-      });
-      if (best >= 0) {
-        used.add(key(ws[best]));
-        out.push(Object.assign({}, c, { s: words[best].s, e: words[best].e, text: words[best].text, p: Math.max(c.p, words[best].p), confirmed: true }));
-      } else out.push(Object.assign({}, c, { confirmed: false }));
-      words.forEach((w, j) => { // pencerede ilk geciste kacan kufur
-        if (!flags[j] || used.has(key(ws[j]))) return;
-        if (out.some((o) => Math.min(o.e, w.e) - Math.max(o.s, w.s) > 0)) return;
-        used.add(key(ws[j]));
+      return words.filter((_, j) => flags[j]);
+    });
+    // Yakin kufurler ayni pencereyi paylasir: once BUTUN adaylar, en yakin ciftten baslayarak eslesir. Sirayla eslenince
+    // duyulmayan aday komsusunun kelimesini aliyor, kendi yeri sansursuz kaliyordu.
+    const pairs = [], match = new Map();
+    cands.forEach((c, i) => heard[i].forEach((w) => pairs.push({ i, w, d: Math.abs((w.s + w.e) / 2 - (c.s + c.e) / 2) })));
+    pairs.sort((a, b) => a.d - b.d);
+    for (const { i, w } of pairs) {
+      if (match.has(i) || used.has(w.id)) continue;
+      match.set(i, w); used.add(w.id);
+    }
+    cands.forEach((c, i) => {
+      const w = match.get(i);
+      out.push(w ? Object.assign({}, c, { s: w.s, e: w.e, text: w.text, p: Math.max(c.p, w.p), confirmed: true }) : Object.assign({}, c, { confirmed: false }));
+    });
+    cands.forEach((c, i) => {
+      heard[i].forEach((w) => { // pencerede ilk geciste kacan kufur
+        if (used.has(w.id)) return;
+        if (out.some((o) => o.key === c.key && Math.min(o.e, w.e) - Math.max(o.s, w.s) > 0)) return;
+        used.add(w.id);
         out.push(Object.assign({}, c, { s: w.s, e: w.e, ms: w.s, me: w.e, text: w.text, p: w.p, confirmed: true, extra: true }));
       });
     });

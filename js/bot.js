@@ -328,12 +328,15 @@
       add(c, m); bubble(m); atEnd(true);
       return;
     }   // acik komut: model beklenmez
+    const hi = idea ? '' : window.ACQUICK.reply(q, window.ACI18N ? window.ACI18N.lang : 'tr');
+    if (hi) { const m = { role: 'assistant', content: hi }; add(c, m); bubble(m); atEnd(true); return; }   // selam, tesekkur: hemen
     const live = idea ? null : await window.ACPRE.state(), said = live && window.ACPRE.answer(q, live);
     if (said) { const m = { role: 'assistant', content: said }; add(c, m); bubble(m); atEnd(true); return; }   // proje sorusu: Premiere'den okunan bilgi yeter
     if (!st.hasModel()) { const m = { role: 'assistant', content: T('Yazı modeli kurulu değil. Kurulumu çalıştır.') }; add(c, m); bubble(m); atEnd(true); return; }
     const { row, box, p } = bubble({ role: 'assistant', content: '' }), id = Date.now().toString(36), inp = path.join(dirOf(), `soru_${id}.json`), stop = path.join(dirOf(), `dur_${id}`);
     let part = '', done = false, fact = '', jobs = null;
-    const say = (t) => { p.textContent = t; row.classList.add('wait'); atEnd(); };
+    const pen = window.ACTYPE.make((t) => { paintText(p, t); atEnd(); });
+    const say = (t) => { pen.stop(); p.textContent = t; row.classList.add('wait'); atEnd(); };
     say(T('Düşünüyorum')); state('Düşünüyor');
     setRunning({ stop: () => { try { fs.writeFileSync(stop, ''); } catch (e) { /* cevap kendi biter */ } if (!done) finish({ cut: true }); } });
     const finish = (end) => {   // cevap bitince hemen gosterilir; kisi notu arkadan gelir
@@ -341,7 +344,8 @@
       const m = { role: 'assistant', content: B.clean((end && end.metin) || part) || T('Durduruldu.'), src: (end && end.kaynak) || [] };
       if (idea) m.idea = idea;
       if (end && end.cut && part) m.cut = true;
-      row.classList.remove('wait'); row.dataset.text = B.plain(m.content); paintText(p, m.content); extras(box, m); atEnd();
+      row.classList.remove('wait'); row.dataset.text = B.plain(m.content);
+      if (part) pen.end(m.content, () => { extras(box, m); atEnd(); }); else { pen.stop(); paintText(p, m.content); extras(box, m); atEnd(); }
       add(c, m); setRunning(null);
       if (hidden()) peek(m.content, c);
     };
@@ -363,13 +367,13 @@
         if (ev.asama === 'bot_ariyor') { say(`${T('İnternette araştırıyorum')}: ${ev.metin}`); state('Araştırıyor'); }
         else if (ev.asama === 'bot_komut') { jobs = ev.isler || []; done = true; row.remove(); setRunning(null); }
         else if (ev.asama === 'tamam') finish(ev);
-        else if (ev.asama === 'bot') { part = B.clean(ev.metin); paintText(p, part); row.classList.remove('wait'); state('Yazıyor'); atEnd(); }
+        else if (ev.asama === 'bot') { part = B.clean(ev.metin); if (!part) return; if (row.classList.contains('wait')) { row.classList.remove('wait'); p.textContent = ''; } pen.to(part); state('Yazıyor'); }
       });
       if (jobs) return act(c, jobs, q);
       if (!done) finish(end);
       if (fact && !me.some((x) => x.toLowerCase() === fact.toLowerCase())) { me = me.concat(fact).slice(-ME_MAX); save(ME, me); drawMe(); }
     } catch (e) {
-      if (!done) { row.classList.remove('wait'); p.textContent = part || (e.cancelled ? T('Durduruldu.') : `${T('Olmadı')}: ${e.message}`); setRunning(null); if (!e.cancelled) log('⚠ Chat Coliez: ' + e.message); }
+      if (!done) { pen.stop(); row.classList.remove('wait'); p.textContent = part || (e.cancelled ? T('Durduruldu.') : `${T('Olmadı')}: ${e.message}`); setRunning(null); if (!e.cancelled) log('⚠ Chat Coliez: ' + e.message); }
     } finally {
       for (const f of [inp, stop]) { try { fs.unlinkSync(f); } catch (e) { /* yok */ } }
       atEnd();

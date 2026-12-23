@@ -541,6 +541,18 @@
     'counter strike 2': 'Counter-Strike 2', 'grand theft auto v': 'Grand Theft Auto V', 'league of legends': 'League of Legends', 'schedule i': 'Schedule I',
     'gas station simulator': 'Gas Station Simulator', 'hearts of iron iv': 'Hearts of Iron IV', 'crusader kings iii': 'Crusader Kings III', peak: 'PEAK'
   }, ALIAS);
+  // Adi bilinen bir oyunun adini iceren BASKA oyunlar ("Subnautica: Below Zero", "PUBG MOBILE"): en uzun ad kazanir
+  Object.assign(KNOWN, {
+    'gta 6': 'Grand Theft Auto VI', 'gta 3': 'Grand Theft Auto III', 'cs 1.6': 'Counter-Strike', 'mount and blade 2': 'Mount & Blade II: Bannerlord',
+    'minecraft dungeons': 'Minecraft Dungeons', 'minecraft legends': 'Minecraft Legends'
+  });
+  {
+    const has = (n) => { const s = ' ' + norm(n) + ' '; return Object.keys(KNOWN).some((k) => norm(k) !== norm(n) && s.includes(' ' + norm(k) + ' ')); };
+    const more = CATALOG.map((n) => [n, n]).concat(Object.entries(TYPED)).filter(([k]) => !KNOWN[k] && has(k));
+    for (const [k, name] of more) KNOWN[k] = name;
+  }
+  // "GTA 3. bölüm": sayi oyunun degil bolumun numarasidir
+  const EPISODE = /(^|\s)\d{1,4}\s*\.\s*b[öo]l[üu]m(?![\p{L}])/giu;
   // Turkce ek: GTA 5'TE, MINECRAFT'TA, CS2'DE, LOL'DE ...
   const SUFFIX = /['’`´]\s*(?:t[aeı]|d[aeı]|n[dt][ae]|[iıuü]n|[iıuü]|y[ae]|[ae]|l[ae]r[iı]?)(?![\p{L}])/iu;
   const SKIP_NAME = /^(desktop|masaustu|videos?|videolar|captures?|recordings?|kayitlar|replays?|clips?|obs|radeon relive|nvidia|shadowplay|downloads?|indirilenler|edit|test|yeni|new|sequence|sekans|dizi|kayit|video|untitled|basliksiz|autocut test|ekran kaydi|screen ?recordings?|bandicam|fraps|dxtory|streamlabs|medal|outplayed|xbox game bar|discord|(google )?chrome|(mozilla )?firefox|(microsoft |ms)edge|opera( gx)?|(file |windows )?explorer|dosya gezgini)( \d+)?$/i;
@@ -548,12 +560,16 @@
   function gameFromName(raw, knownOnly) {
     const s = String(raw || '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ').trim();
     if (!s) return '';
-    const n = ' ' + norm(s.replace(SUFFIX, ' ')) + ' ';
-    let best = '';
-    for (const k of Object.keys(KNOWN)) {
-      const nk = norm(k);
-      if (nk.length >= 2 && n.includes(' ' + nk + ' ') && nk.length > best.length) best = nk;
-    }
+    const longest = (text) => {
+      const n = ' ' + norm(text.replace(SUFFIX, ' ')) + ' ';
+      let hit = '';
+      for (const k of Object.keys(KNOWN)) {
+        const nk = norm(k);
+        if (nk.length >= 2 && n.includes(' ' + nk + ' ') && nk.length > hit.length) hit = nk;
+      }
+      return hit;
+    };
+    const best = longest(s.replace(EPISODE, ' ')) || longest(s);
     if (best) {
       const key = Object.keys(KNOWN).find((k) => norm(k) === best);
       return KNOWN[key];

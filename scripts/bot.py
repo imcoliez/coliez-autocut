@@ -337,9 +337,35 @@ def looping(text):
     return next((n for n in range(4, 61) if len(text) >= 5 * n and n * 5 >= 40 and text[-n:].strip(' -_.=\n') and text[-5 * n:] == text[-n:] * 5), 0)
 
 
-def answer(llm, msgs, send, stopped, opener, temp=0.7):
+# Model arada bir sozcugu yarida birakip baska dilden parca yazabiliyor ("sinirim t NPM"): tek basina kalan sessiz harf ya da yabanci alfabe
+STRAY = re.compile(r"(?<![\w'’.&/+=%°-])[bcçdfgğhjklmnprsştvyzqw](?=\s+[^\W\d_])(?!\s*[=:+/-])")
+ALIEN = re.compile('[\u0400-\u052f\u0590-\u06ff\u0900-\u0e7f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af\ufffd]')
+
+
+def garbled(text, asked):
+    """Cevapta bozuk parca var mi? asked: soru ve verilen bilgiler (orada gecen harf / alfabe bozuk sayilmaz)"""
+    if ALIEN.search(text) and not ALIEN.search(asked):
+        return True
+    return any(not re.search(r'(?<!\w)%s(?!\w)' % re.escape(m.group(0)), asked) for m in STRAY.finditer(text) if not re.search(r'\d\s*$', text[:m.start()]))
+
+
+CALM_TEMP = 0.1
+
+
+def answer(llm, msgs, send, stopped, opener, temp=0.5):
+    """Cevabi yazdirir; bozuk parca cikarsa cevap bir kez, daha temkinli ayarla bastan yazilir; yine cikarsa bozuk cumle atilir"""
+    asked = msgs[-1]['content']
+    text = write(llm, msgs, send, stopped, opener, temp, asked)
+    if garbled(text, asked) and not stopped():
+        text = write(llm, msgs, send, stopped, opener, CALM_TEMP, asked)
+        if garbled(text, asked):
+            text = ' '.join(s for s in re.split(r'(?<=[.!?])[ ]+', text) if not garbled(s, asked)) or text
+    return text
+
+
+def write(llm, msgs, send, stopped, opener, temp, asked):
     """Cevabi yazdirir; send(o ana kadarki metin) araliklarla cagrilir. Donus: tamami"""
-    body = {'messages': msgs, 'temperature': temp, 'top_p': 0.9, 'repeat_penalty': 1.08 if temp > IDEA_TEMP else 1.04, 'max_tokens': ANSWER_MAX, 'stream': True,
+    body = {'messages': msgs, 'temperature': temp, 'top_p': 0.9, 'min_p': 0.1, 'repeat_penalty': 1.04, 'max_tokens': ANSWER_MAX, 'stream': True,
             'chat_template_kwargs': {'enable_thinking': False}}
     req = urllib.request.Request('http://127.0.0.1:%d/v1/chat/completions' % llm.port, json.dumps(body).encode('utf-8'), {'Content-Type': 'application/json'})
     text, last = '', 0.0
@@ -347,6 +373,8 @@ def answer(llm, msgs, send, stopped, opener, temp=0.7):
         for p in pieces(r):
             text += p
             if stopped():
+                break
+            if temp > CALM_TEMP and garbled(text, asked):
                 break
             if looping(text):
                 text = text.rsplit('\n', 1)[0] if '\n' in text else text[:-4 * looping(text)]     # bozuk satir atilir
@@ -403,7 +431,7 @@ def main():
         if not work_talk(chat) and not PREMIERE.search(question):
             text += '\n\n(Bu bir sohbet. Panelden, sekmelerden, video kurgusundan söz etme; işe bağlama, yalnızca söylenene içten bir karşılık ver.)'
         msgs = messages(dict(job, messages=chat[:-1] + [{'role': 'user', 'content': text}]), ctx)
-        temp = IDEA_TEMP if guide else 0.7
+        temp = IDEA_TEMP if guide else 0.5
         def send(t):
             t = fix(t, False)
             if t:

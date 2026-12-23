@@ -202,6 +202,25 @@ class Live(unittest.TestCase):
         self.assertEqual(bot.name_game('bu oyunun olayı ne', 'Moon Sweepers'), 'Moon Sweepers oyunun olayı ne')
         self.assertEqual(bot.name_game('bu oyunun olayı ne', ''), 'bu oyunun olayı ne')
 
+    def test_garbled_words_are_caught(self):
+        for x in ('Uğraşmaktan sinirim t NPM. Sen neler yapıyorsun?', 'Bugün iyiyim ş sonra konuşuruz', 'Merhaba, это güzel'):
+            self.assertTrue(bot.garbled(x, 'selam'), x)
+        for x in ('O zaman 5 dakika bekle, 3 m uzakta.', 'C tuşuna bas.', "Premiere'de Ctrl+S yap.", 'x = 5 olur', 'I am fine, a bit tired.', 'o gün geldi'):
+            self.assertFalse(bot.garbled(x, 'selam'), x)
+        self.assertFalse(bot.garbled('Привет demek selam demektir.', 'привет ne demek'))
+
+    def test_garbled_answer_is_written_again(self):
+        old, temps = bot.write, []
+        out = ['Sinirim t NPM. Nasılsın?', 'Sinirim tepemde. Nasılsın?']
+        bot.write = lambda llm, msgs, send, stopped, opener, temp, asked: (temps.append(temp), out[len(temps) - 1])[1]
+        try:
+            self.assertEqual(bot.answer(None, [{'content': 'selam'}], None, lambda: False, None), out[1])
+            self.assertEqual(temps[1], bot.CALM_TEMP)
+            temps.clear(); out[1] = out[0]
+            self.assertEqual(bot.answer(None, [{'content': 'selam'}], None, lambda: False, None), 'Nasılsın?')
+        finally:
+            bot.write = old
+
     def test_small_talk_starts_at_once(self):
         for x in ('canım sıkıldı biraz', 'bugün yoruldum aga', 'çok güldüm ya'):
             self.assertFalse(bot.worth_planning(x), x)

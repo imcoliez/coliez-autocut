@@ -3,7 +3,7 @@
 /* global window, document, module */
 (function (root) {
   'use strict';
-  const SLEEP_MS = 360000, WARN_MS = 320000, BREAK_EVERY = 20000, TEA_MS = 10000, STRETCH_MS = 2400, JOY_MS = 15000, TICK_MS = 1000;
+  const SLEEP_MS = 360000, WARN_MS = 320000, BREAK_EVERY = 11000, TEA_MS = 10000, STRETCH_MS = 2400, JOY_MS = 15000, TICK_MS = 1000;
   // Haller sirayla gelir (keyif: cay + sigara); aralarinda hep bir telefon ve bir olay (js/mascotevents.js) vardir
   const BREAKS = [].concat(...['molada', 'oyun', 'gerinme', 'doner', 'muzik', 'keyif', 'hapsir', 'dans'].map((b) => [b, 'telefon', 'olay']));
   const LASTS = { molada: TEA_MS, gerinme: STRETCH_MS, keyif: JOY_MS, oyun: 14000, doner: 13000, muzik: 12000, telefon: 90000, olay: 90000, hapsir: 3200, dans: 8000 };
@@ -65,7 +65,7 @@
   }, OFFERS = [
     ['Bu videoya başlık düşündün mü? Bana sor!', 'Bu videoya başlık öner'], ['Kapak yapalım mı? Tıkla, hazırlayayım.', '10 kapak yap'], ['Buradan güzel Shorts çıkar bence, bakalım mı?', '5 Shorts çıkar'],
     ['Kanalına bir göz atayım mı?', 'Kanalıma bakıp fikir ver'], ['Yeni video fikri lazımsa bana tıkla!', 'Yeni video fikri araştır'],
-  ], TALK_EVERY = 12000, TIRED_MS = 90000, NEARLY = 0.8, STIR_MS = 2500, FIRST_CHAT = 6000, CHAT_MIN = 8000, CHAT_MORE = 7000, OFFER_ODDS = 0.15, BIG_ODDS = 0.65, HOUR_ODDS = 0.12, TAB_ODDS = 0.25, QUIET_KEY = 'coliez_figur_sus', CALLS_KEY = 'coliez_figur_aramalar', EVENTS_KEY = 'coliez_figur_olaylar', MUTE_MS = 2500, STEP_MS = 3600, AWAY_MS = 900000, TABS = 5, TABS_MS = 6000, TABS_REST = 60000;
+  ], TALK_EVERY = 8000, TIRED_MS = 90000, NEARLY = 0.8, STIR_MS = 2500, FIRST_CHAT = 6000, CHAT_MIN = 4000, CHAT_MORE = 4000, OFFER_ODDS = 0.15, BIG_ODDS = 0.65, HOUR_ODDS = 0.12, TAB_ODDS = 0.25, QUIET_KEY = 'coliez_figur_sus', CALLS_KEY = 'coliez_figur_aramalar', EVENTS_KEY = 'coliez_figur_olaylar', MUTE_MS = 2500, STEP_MS = 3600, AWAY_MS = 900000, TABS = 5, TABS_MS = 6000, TABS_REST = 60000;
   // Telefon gorusmeleri: yalnizca onun soyledikleri duyulur, aradaki bosluklarda karsi taraf konusur
   const CALLS = [
     ['Alo, bilgisayarcı mı? Kasa inliyor.', 'Ne sesi mi? Kalkışa geçen uçak sesi!', 'Toz mu almışım? Ömrümde bir kere!', 'İçinden tüy mü çıkar? Kedinindir o!', 'Ne demek yenisini al? Kurgu yarın bitecek!', 'Tamam, bağırmıyorum. Sesim böyle benim!'],

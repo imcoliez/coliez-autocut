@@ -1123,6 +1123,7 @@
     'Senin net cümlelerin ayıklanıyor': 'Picking your clear sentences', 
     
     'Yazı modeli yükleniyor': 'Loading the writing model',
+    'Windows ekran kartının belleğini şişirmiş, o yüzden yavaşım. Projeni kaydedip bilgisayarı yeniden başlatırsan eski hızıma dönerim.': 'Windows has filled up your graphics card memory, that is why I am slow. Save your project and restart the computer, and I will be fast again.',
     'Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Oyun ya da tarayıcı gibi açık programları kapatırsan hızlanır.': 'Your graphics card memory is full, so the writing model will run slowly. Closing open programs such as games or your browser speeds it up.',
     // hata duzeltmeleri (2026-12-22)
     'Süren işin bitmesi bekleniyor': 'Waiting for the running job to finish',

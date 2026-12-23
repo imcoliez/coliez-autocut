@@ -31,7 +31,7 @@ function Get-Uv {
   $exe = Join-Path $dir 'uv.exe'
   $pin = (Get-Core).uv
   $vf = Join-Path $dir 'version.txt'
-  if ((Test-Path $exe) -and (Test-Path $vf) -and ((Get-Content $vf -Raw).Trim() -eq $pin.version)) {
+  if ((Test-Path $exe) -and (Test-Path $vf) -and ("$(Get-Content $vf -Raw)".Trim() -eq $pin.version)) {
     if ($Mode -ne 'ensure') { Say "  uv güncel ($($pin.version))" "  uv is up to date ($($pin.version))" }
     return $exe
   }

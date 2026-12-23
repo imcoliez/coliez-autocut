@@ -323,7 +323,8 @@ function Expand-ZipSafe([string]$Zip, [string]$Dest) {
 
 function Read-Ptr([string]$Name) {
   $f = Join-Path $RT $Name
-  if (Test-Path $f) { return (Get-Content $f -Raw -Encoding UTF8).Trim() }
+  # tırnak içinde: elektrik kesilince boş (0 bayt) kalan dosyada Get-Content -Raw $null verir, .Trim() kurulumu durdururdu
+  if (Test-Path $f) { return "$(Get-Content $f -Raw -Encoding UTF8)".Trim() }
   return ''
 }
 function Write-Ptr([string]$Name, [string]$Value) {
@@ -457,7 +458,7 @@ function Test-WhisperPinned([string]$Hub) {
     if (-not $it -or [int64]$it.Length -ne [int64]$m.size) { return $false }
     $stamp = "$($m.sha256)|$($it.Length)|$($it.LastWriteTimeUtc.Ticks)"
     $sf = Join-Path $RT ("model-ok-" + $p.Name + '.txt')
-    if ((Test-Path $sf) -and (Get-Content $sf -Raw).Trim() -eq $stamp) { continue }
+    if ((Test-Path $sf) -and "$(Get-Content $sf -Raw)".Trim() -eq $stamp) { continue }
     if ((Get-FileHash -LiteralPath $it.FullName -Algorithm SHA256).Hash.ToLower() -ne $m.sha256) {
       Say "  ⚠ $($p.Name) modeli doğrulanamadı (SHA256), yeniden indirilecek" "  ⚠ the $($p.Name) model failed verification (SHA256), it will be downloaded again"
       return $false
@@ -535,13 +536,19 @@ function Install-Vc {
   $fs = $null
   try {
     # Microsoft'un kalıcı adresi zamanla yeni sürüm verir: sabit SHA256 yerine Microsoft imzası doğrulanır
-    if (-not (Get-Url @('https://aka.ms/vs/17/release/vc_redist.x64.exe', ($MirrorBase + 'vc_redist.x64.exe')) $exe 1000000 -VerifiedByCaller)) { return $false }
-    # imza kontrolünden çalıştırmaya kadar dosya yalnızca okunabilir açık tutulur: arada değiştirilemez/yerine konamaz
-    $fs = [IO.File]::Open($exe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-    $sig = Get-AuthenticodeSignature -LiteralPath $exe
-    if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate -or $sig.SignerCertificate.Subject -ne $VcSigner) {
-      Say '  ⚠ imza doğrulanamadı' '  ⚠ signature check failed'; return $false
+    # (yıllar sonra Microsoft imzası değişir ya da adres başka dosya verirse kendi arşivimizdeki kopya denenir)
+    $signed = $false
+    foreach ($u in @(Sort-Urls @('https://aka.ms/vs/17/release/vc_redist.x64.exe', ($MirrorBase + 'vc_redist.x64.exe')))) {
+      if (-not (Get-Url @($u) $exe 1000000 -VerifiedByCaller)) { continue }
+      # imza kontrolünden çalıştırmaya kadar dosya yalnızca okunabilir açık tutulur: arada değiştirilemez/yerine konamaz
+      $fs = [IO.File]::Open($exe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+      $sig = Get-AuthenticodeSignature -LiteralPath $exe
+      if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate -and $sig.SignerCertificate.Subject -eq $VcSigner) { $signed = $true; break }
+      Say '  ⚠ imza doğrulanamadı' '  ⚠ signature check failed'
+      $fs.Dispose(); $fs = $null
+      Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
     }
+    if (-not $signed) { return $false }
     Say '  Windows izin isteyebilir (Evet de).' '  Windows may ask for permission (choose Yes).'
     # onay penceresi reddedilirse ya da yönetici hesabı yoksa Start-Process hata verir
     try { $p = Start-Process -FilePath $exe -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait -PassThru }
@@ -567,7 +574,7 @@ function Install-Vc {
 }
 
 # Sürücü harfi ('C:') ya da ağ klasörüyse ''
-function Get-DriveKey([string]$Path) { if ($Path -match '^[A-Za-z]:') { return $Path.Substring(0, 2).ToUpper() } return '' }
+function Get-DriveKey([string]$Path) { if ($Path -match '^[A-Za-z]:') { return $Path.Substring(0, 2).ToUpperInvariant() } return '' }
 # Boş bayt; ölçülemiyorsa (ağ klasörü) -1
 function Get-FreeBytes([string]$Path) {
   $k = Get-DriveKey $Path

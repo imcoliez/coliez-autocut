@@ -35,7 +35,7 @@
       try { me.p = o.spawn(); } catch (e) { return Promise.resolve(''); }
       cur = me;
       const gone = () => { me.done(''); if (cur === me) { cur = null; clearTimeout(timer); } };
-      me.p.stdout.on('data', lineReader(o.StringDecoder, (l) => { const m = /^PORT (\d+(?::cpu|:dar)?)$/.exec(l.trim()); if (m) me.done(m[1]); }));
+      me.p.stdout.on('data', lineReader(o.StringDecoder, (l) => { const m = /^PORT (\d+(?::cpu|:dar|:pencere)?)$/.exec(l.trim()); if (m) me.done(m[1]); }));
       me.p.stderr.on('data', () => {});
       if (me.p.stdin) me.p.stdin.on('error', () => {});
       me.p.on('error', gone);

@@ -35,27 +35,43 @@
   // yazilmaz. Konusmada gecen oyun adi kanit degildir (baska oyundan soz edilmis olabilir): yalnizca soruda onerilir.
   const OWN_KEY = 'coliezautocut_gameown', OWN_MAX = 40;
   const ownGames = () => { try { const a = JSON.parse(localStorage.getItem(OWN_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
-  let typedGame = null;   // elle yazildi, hangi videoya ait oldugu ilk kullanimda belli olur
+  const videoKey = (media, seqName) => String(media || seqName || '').toLowerCase();
+  let typedGame = null;   // kutu henuz hicbir videoyu gostermiyorken yazildi: ilk kullanilan videonun olur
+  let shown = null;       // kutunun gosterdigi video {key, name, media}: elle yazilan ad ona aittir, sonra acilan baska videoya gecmez
+  let typing = false;     // kisi su an kutuya yaziyor: yazdigi silinmez
+  function keepGame(key, name) {
+    const rest = ownGames().filter((x) => x[0] !== key);
+    localStorage.setItem(OWN_KEY, JSON.stringify([[key, name]].concat(rest).slice(0, OWN_MAX)));
+  }
   function gameOf(media, seqName, words) {
     if (!media && !seqName) return '';
-    const box = $('th_game'), key = String(media || seqName || '').toLowerCase();
-    if (typedGame !== null && key) {
-      const rest = ownGames().filter((x) => x[0] !== key);
-      localStorage.setItem(OWN_KEY, JSON.stringify([[key, typedGame]].concat(rest).slice(0, OWN_MAX)));
-      typedGame = null;
-    }
+    if (!media && shown && shown.name === seqName) media = shown.media;   // yalnizca adi verilen, az once dosyasiyla sorulan video
+    const box = $('th_game'), key = videoKey(media, seqName);
+    if (typedGame !== null) { keepGame(key, typedGame); typedGame = null; }
     const own = ownGames().find((x) => x[0] === key);
     if (words && words.length) spoken.set(key, spokenGame(words) || '');
     const known = (n) => (L && n ? L.gameFromName(n, true) : '');
     const game = own ? own[1] : known(media && path.basename(media, path.extname(media))) || (window.ACGAMEFIND ? window.ACGAMEFIND.find(media).sure : '') || guessGame(media) || known(seqName) || known(media && path.basename(path.dirname(media))) || '';
-    if (box.value.trim() !== game) { box.value = game; logoState = null; }
+    shown = { key, name: String(seqName || ''), media: media || '' };
+    if (!typing && box.value.trim() !== game) { box.value = game; logoState = null; $('th_logos').textContent = ''; }   // eski oyunun logo dugmeleri kalmasin
+    if (coversShown()) curVideo.game = game;
     return game;
   }
   // Kisinin bu video icin soyledigi ad ('' = ad yazilmasin): bir daha sorulmaz
   function setGame(media, seqName, name) {
-    typedGame = String(name || '').trim();
-    return gameOf(media, seqName);
+    if (!media && !seqName) return '';
+    typedGame = null;
+    const before = gameKey(curVideo.game);
+    keepGame(videoKey(media, seqName), String(name || '').trim());
+    const game = gameOf(media, seqName);
+    // ekrandaki kapaklar bu videonun: logolari da yeni ada gore degisir (kutuya yazilinca oldugu gibi)
+    if (thumbs.length && coversShown() && gameKey(game) !== before && !A.isBusy()) { if (game) searchNow(false); else dropLogo(); }
+    return game;
   }
+  // Kutudaki ad ekrandaki kapaklarin videosuna mi ait? Baska video acilinca kutu degisir, kapaklar eski videonun kalir.
+  // Ad tek basina yetmez (iki projede de "Sequence 01" olabilir): dosya da bu videonun dosyalarindan biri olmali.
+  const coversShown = () => !shown || !curVideo.key || shown.key === curVideo.key || (A.baseVideoName(shown.name) === A.baseVideoName(curVideo.name) && (!shown.media || curVideo.files.includes(shown.key)));
+  const coverGame = () => (coversShown() ? $('th_game').value.trim() : curVideo.game || '');
   // Sorudaki oneri (kendiliginden yazilmaz)
   const spoken = new Map();
   const hintGame = (media, seqName) => spoken.get(String(media || seqName || '').toLowerCase()) || (window.ACGAMEFIND ? window.ACGAMEFIND.find(media).maybe : '');
@@ -155,6 +171,7 @@
   async function grabFrame(vr, t, file, later) {
     const p = U.piecesOf(vr.pic || vr.f.clips, t, t + 0.1)[0];
     if (!p) throw new Error(T('Bu aralıkta klip yok.'));
+    try { fs.unlinkSync(file); } catch (e) { /* yok */ }   // ffmpeg bos donerse onceki karenin dosyasi bu kare sanilmasin
     const r = await A.runProc(A.ffmpegPath(), ['-y', '-v', 'error', '-ss', Math.max(0, p.m0 + (later || 0)).toFixed(3), '-i', p.media,
       '-filter_complex', await frameFilter(p.media, '0:v', 'o'), '-map', '[o]', '-frames:v', '1', '-q:v', '2', file]);
     if (r.code !== 0 || !fs.existsSync(file)) throw new Error(T('Kare alınamadı: ') + String(r.text).slice(-200));
@@ -567,7 +584,7 @@
     ev.preventDefault();
     select(k);
     thumbs[k].exp = true; pickUi();
-    P.learn(curVideo.media || curVideo.name, thumbs[k], $('th_game').value);   // tiklanan kapagin tarzi ogrenilir
+    P.learn(curVideo.media || curVideo.name, thumbs[k], coverGame());   // tiklanan kapagin tarzi ogrenilir
     const d = thumbs[k], cv = d.cv, r = cv.getBoundingClientRect(), sc = TW / r.width;
     const px = (ev.clientX - r.left) * sc, py = (ev.clientY - r.top) * sc;
     const b = d.lBox;
@@ -650,14 +667,16 @@
   async function setLogo(game, step, fresh, pick) {
     if (!logoState || logoState.game !== gameKey(game) || fresh) {
       $('th_logo').textContent = T('aranıyor...');
-      logoState = Object.assign({ game: gameKey(game) }, await logoCands(game, fresh));
+      const found = await logoCands(game, fresh);
+      logoState = Object.assign({ game: gameKey(game) }, found);
     }
-    const n = logoState.files.length + 1; // + yazi logosu
-    if (step) logoState.idx = (logoState.idx + step) % n;
-    if (pick != null) logoState.idx = Math.min(pick, n - 1);
-    try { return await currentLogo(game, n, !step && pick == null); } finally { renderLogos(game); }
+    const st = logoState, n = st.files.length + 1; // + yazi logosu
+    if (step) st.idx = (st.idx + step) % n;
+    if (pick != null) st.idx = Math.min(pick, n - 1);
+    try { return await currentLogo(game, st, n, !step && pick == null); } finally { renderLogos(game); }
   }
-  async function currentLogo(game, n, auto) {
+  // logoState: bu arada baska oyuna gecilirse degisir, o yuzden kendi kopyasiyla calisir
+  async function currentLogo(game, logoState, n, auto) {
     for (let tries = 0; tries < n; tries++) {
       const i = logoState.idx;
       if (i >= logoState.files.length) {
@@ -680,6 +699,7 @@
   // Bulunan logolar resimli liste: tiklanan butun kapaklara (Shorts dahil) gecer. En sonda oyun adindan yazi logosu.
   function renderLogos(game) {
     const box = $('th_logos');
+    if (gameKey($('th_game').value) !== gameKey(game)) return;   // kutuda baska oyun yaziyor
     box.textContent = '';
     if (!logoState || logoState.game !== gameKey(game)) return;
     const add = (el, i, title) => {
@@ -732,7 +752,7 @@
     const game = $('th_game').value.trim();
     if (!game) { log('⚠ ' + T('Önce oyunun adını yaz.')); return; }
     const logo = await setLogo(game, step, fresh, pick);
-    thumbs.forEach((d) => { d.logo = logo; render(d.cv, d); });
+    if (gameKey(coverGame()) === gameKey(game)) thumbs.forEach((d) => { d.logo = logo; render(d.cv, d); });   // baska videonun kapaklarina dokunulmaz
     if (window.ACSHCOVER) await window.ACSHCOVER.setLogo(logo, game);
     if (thumbs.length) saveSoon();
   }
@@ -740,56 +760,70 @@
   const checkCancel = () => { if (A.isCancelled()) throw new Error(T('İptal edildi.')); };
   const TH_LEN = 30; // kapak anlari 30 sn'lik pencerelerle aranir
   let coverVr = null; // kapak anlari kendi durumunda: Shorts sekmesindeki an listesi degistirilmez
-  const dropFrames = () => { if (thDir && fs.existsSync(thDir)) for (const n of fs.readdirSync(thDir)) if (/^_kare_/.test(n)) { try { fs.unlinkSync(path.join(thDir, n)); } catch (e) { /* kalabilir */ } } };
+  let workDir = null;
+  const dropFrames = () => { if (workDir && fs.existsSync(workDir)) for (const n of fs.readdirSync(workDir)) if (/^_kare_/.test(n)) { try { fs.unlinkSync(path.join(workDir, n)); } catch (e) { /* kalabilir */ } } };
   $('th_go').onclick = () => sourceJob(async (f) => { try { return await makeCovers(f); } finally { dropFrames(); } }, 'th_stat', null, T('Kapaklar hazırlanıyor'));
   async function makeCovers(f) {
     const count = +$('th_n').value || N_DEF, N = count;   // her kapak ayri bir andan: ayni gorsel iki kapakta kullanilmaz
     // eski an listesi yalnizca ayni sequence, ayni klip uzunlugu (fragman 6 sn'lik anlarla arar), yeterli sayi ve
     // degismemis timeline icin kullanilir; yoksa yeniden hesaplanir
     const end = parseFloat(String(await A.evalJSX('getSeqEnd()'))) || 0;
+    const media = (f.clips[0] && f.clips[0].media) || '';
+    // anlar yanlis oyun adiyla secildiyse yazilari da o oyundan soz eder
+    const sameGame = (v) => !v.game || gameKey(v.game) === gameKey(gameOf(media, v.name, v.words));
     const fresh = (v) => !!v && v.seqId === f.info.seqId && v.items.length >= N && v.len === TH_LEN && (v.n || 0) >= N &&
-      (!U.clipSig || v.sig === U.clipSig(f.clips)) && Math.abs((v.end || 0) - end) <= 0.05;
+      (!U.clipSig || v.sig === U.clipSig(f.clips)) && Math.abs((v.end || 0) - end) <= 0.05 && sameGame(v);
     let vr = fresh(coverVr) ? coverVr : (fresh(U.getVr()) ? U.getVr() : null);
     if (!vr) vr = await U.findVr(f, { n: N, len: TH_LEN, detached: true, covers: N });
     if (!vr) return false;
     coverVr = vr;
-    lastVr = vr;
-    curVideo = { name: vr.name, media: (f.clips[0] && f.clips[0].media) || '' };
     readSettings();
-    const game = gameOf(f.clips[0] && f.clips[0].media, vr.name, vr.words);
+    const game = gameOf(media, vr.name, vr.words);
     $('info').textContent = T('Oyun logosu aranıyor...');
     const logo = game ? await setLogo(game, 0) : null;
-    thDir = A.videoDir(vr.name, 'Kapak', (f.clips || []).map((c) => c.media).find(Boolean));
+    // yeni kapaklar hazir olana kadar ekrandakilerin videosu, klasoru ve oyunu degismez (iptalde yarim durum kalmaz)
+    const dir = workDir = A.videoDir(vr.name, 'Kapak', (f.clips || []).map((c) => c.media).find(Boolean));
     const next = [];   // hazir olana kadar ekrandaki eski kapaklar calismaya devam eder
     const items = vr.items.slice(0, N);
     // yazilar: her anin konusmasindan yerel model (olaya dayali); olmazsa eski yontem
     const opts = window.ACCOVERTEXT ? await window.ACCOVERTEXT.write(vr, items.map((it, k) => ({ id: k, s: it.s, e: it.e, it })), game) : null;
     const zero = () => ({ x: 0, y: 0 }), plan = CS.plan(count, P.picks(), game), shots = [];
+    let failed = null;
     for (let k = 0; k < items.length; k++) {
       $('info').textContent = `${T('Kare alınıyor')} ${k + 1}/${items.length}`;
       checkCancel();
-      shots.push(await bestFrame(vr, loudestAt(items[k], vr), path.join(thDir, `_kare_${k + 1}`), items[k]));
+      try { shots.push(Object.assign(await bestFrame(vr, loudestAt(items[k], vr), path.join(dir, `_kare_${k + 1}`), items[k]), { item: k })); } catch (e) {
+        checkCancel();
+        failed = e; log('⚠ ' + e.message);   // bir anin karesi alinamazsa digerleri devam eder
+      }
     }
-    if (shots.some((s) => s.still || (count > shots.length && !s.second))) {
+    if (!shots.length && failed) throw failed;
+    let spare = [];
+    if (shots.some((s) => s.still || (count > shots.length && !s.second)) || count > shots.length * 2) {
       checkCancel();
-      const spare = await spareFrames(vr, path.join(thDir, '_kare_y'), shots.map((s) => s.t));
+      spare = await spareFrames(vr, path.join(dir, '_kare_y'), shots.flatMap((s) => [s, s.second]).filter(Boolean).map((s) => s.t));
       shots.filter((s) => s.still && spare.length).forEach((s) => { const x = spare.shift(); s.img = x.img; s.t = x.t; s.second = null; });
       if (count > shots.length) shots.filter((s) => !s.second && spare.length).forEach((s) => { s.second = spare.shift(); });
     }
     checkCancel();
     if ($('th_ai').checked && P.ready()) {
       $('info').textContent = T('Yüzün göründüğü anlar aranıyor');
-      await placeFaces(shots, await preferFaces(vr, shots, path.join(thDir, '_kare_f')));
+      await placeFaces(shots, await preferFaces(vr, shots, path.join(dir, '_kare_f')));
     }
     shots.forEach((s) => { delete s.cands; delete s.front; });
     checkCancel();
     // her an bir kez; video kisaysa ve an yetmediyse kalan kapaklar baska kare ve baska yaziyla
+    // baska kare kalmadiysa ayni gorsel ikinci kez kullanilmaz, kapak sayisi az kalir
+    const apart = (t) => shots.every((s) => [s, s.second].every((c) => !c || Math.abs(c.t - t) > SECOND_GAP));
+    spare = spare.filter((c) => apart(c.t));
     for (let k = 0; k < count && shots.length; k++) {
-      const m = k % shots.length, again = Math.floor(k / shots.length), s = (again % 2 && shots[m].second) || shots[m], alts = opts ? opts.get(String(m)) || [] : [];
-      next.push(Object.assign({ dir: thDir, t: s.t, frame: s.img, face: s.face, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));
+      const at = shots[k % shots.length], m = at.item, again = Math.floor(k / shots.length), s = !again ? at : (again === 1 && at.second) || spare.shift(), alts = opts ? opts.get(String(m)) || [] : [];
+      if (!s) continue;
+      next.push(Object.assign({ dir, t: s.t, frame: s.img, face: s.face, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));
     }
     if (!next.length) return false;
-    thumbs = next; selected = 0;
+    thumbs = next; selected = 0; thDir = dir; lastVr = vr;
+    curVideo = { name: vr.name, media, key: videoKey(media, vr.name), files: f.clips.map((c) => videoKey(c.media)), game };
     $('th_l1').value = thumbs[0].text[0]; $('th_l2').value = thumbs[0].text[1];
     renderList();
     select(0);
@@ -801,7 +835,7 @@
   }
 
   // Secili kapagin yapay zeka satirlari: resim tarzi, yazi malzemesi, istek kutusu, yeniden ciz, geri al
-  const ed = P.editor('th_', { cur: () => thumbs[selected], redraw: (d) => render(d.cv, d), save: saveThumb, game: () => $('th_game').value.trim(), tall: false,
+  const ed = P.editor('th_', { cur: () => thumbs[selected], redraw: (d) => render(d.cv, d), save: saveThumb, game: coverGame, tall: false,
     video: () => curVideo.media || curVideo.name, texts: (d) => { $('th_l1').value = d.text[0]; $('th_l2').value = d.text[1]; } });
   // Kapaklari sirayla cizdirir; biten kapak listede hemen degisir
   async function paintAll(game) {
@@ -832,7 +866,7 @@
   $('th_l2').oninput = applyEdit;
   $('th_layout').onclick = () => {
     const d = thumbs[selected];
-    if (d) { d.spot = ((d.at || 0) + 1) % N_SPOTS; CP.unmove(d); d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); P.learn(curVideo.media || curVideo.name, d, $('th_game').value); }
+    if (d) { d.spot = ((d.at || 0) + 1) % N_SPOTS; CP.unmove(d); d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); P.learn(curVideo.media || curVideo.name, d, coverGame()); }
   };
   $('th_posreset').onclick = () => {
     const d = thumbs[selected];
@@ -914,17 +948,35 @@
   $('th_logonext').onclick = () => applyLogo(1);
   $('th_logoretry').onclick = () => applyLogo(0, true);
   const searchNow = (names) => autoSearch(names).catch((e) => log('⚠ ' + T('Logo indirilemedi') + ': ' + e.message));
+  // Yazilan ad kutunun gosterdigi videoya kaydedilir (yarim yazilan degil, yazma bitince)
+  function commitGame() {
+    const name = $('th_game').value.trim();
+    typing = false;
+    if (!shown) { typedGame = name; return; }
+    keepGame(shown.key, name);
+    if (coversShown()) curVideo.game = name;
+  }
+  function dropLogo() {   // ad silindi: eski oyunun logosu kapaklarda kalmaz
+    logoState = null; $('th_logos').textContent = ''; $('th_logo').textContent = '';
+    if (!coversShown()) return;
+    thumbs.forEach((d) => { d.logo = null; render(d.cv, d); });
+    if (window.ACSHCOVER) window.ACSHCOVER.setLogo(null, '');
+    if (thumbs.length) saveSoon();
+  }
   $('th_game').addEventListener('input', () => {
-    typedGame = $('th_game').value.trim();
+    if (document.activeElement === $('th_game')) typing = true; else commitGame();
     clearTimeout(typeTimer); typeNo++;
     typeTimer = setTimeout(() => searchNow(true), TYPE_WAIT);
   });
   $('th_game').addEventListener('change', () => {
-    typedGame = $('th_game').value.trim(); clearTimeout(typeTimer);
-    if (!logoState || logoState.game !== gameKey(typedGame)) { logoState = null; searchNow(false); }
+    commitGame(); clearTimeout(typeTimer);
+    const key = gameKey($('th_game').value);
+    if (!key) { typeNo++; dropLogo(); return; }
+    if (!logoState || logoState.game !== key) { logoState = null; searchNow(false); }
   });
+  $('th_game').addEventListener('blur', () => { typing = false; });
   localStorage.removeItem(GAME_KEY);   // eski surumun 'son oyun' kaydi: yanlis videoya yaziliyordu
   // Coliez Bot icin: kapaklarin yazisi, tarzi, ani
-  const brief = () => (thumbs.length ? { video: { name: curVideo.name, words: lastVr && lastVr.words, end: lastVr && lastVr.end }, covers: thumbs.map((d, k) => ({ text: d.text.filter(Boolean).join(' '), look: T((CS.LOOKS.find((x) => x[0] === d.look) || ['', ''])[1]), t: d.t, face: !!d.face, picked: !!d.exp, current: k === selected, img: d.pic || d.frame })) } : null);
+  const brief = () => (thumbs.length ? { video: { name: curVideo.name, media: curVideo.media, words: lastVr && lastVr.words, end: lastVr && lastVr.end }, covers: thumbs.map((d, k) => ({ text: d.text.filter(Boolean).join(' '), look: T((CS.LOOKS.find((x) => x[0] === d.look) || ['', ''])[1]), t: d.t, face: !!d.face, picked: !!d.exp, current: k === selected, img: d.pic || d.frame })) } : null);
   window.ACTHUMB = { brief, waiting: (name) => thumbs.length > 0 && !thumbs.some((d) => d.saved) && (!name || A.baseVideoName(name) === A.baseVideoName(curVideo.name)), gameOf, setGame, hintGame, askedGame, setEpisode, logoFor: (game) => (game ? setLogo(game, 0) : Promise.resolve(null)) };
 })();

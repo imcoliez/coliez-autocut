@@ -143,3 +143,10 @@ test('suggestGames keeps partial suggestions for a series name and hides edition
 test('a redirect to a broken address does not crash', () => withNet(
   () => ({ status: 302, headers: { location: 'http://[bozuk' } }),
   async () => assert.strictEqual((await L.suggestGames('mincraft'))[0], 'Minecraft')));
+test('gameFromName: a different game that contains a known name is not mistaken for it', () => {
+  const cases = { 'GTA 6 2026.12.09 - 21.04.33.mp4': 'Grand Theft Auto VI', 'CS 1.6 dust2': 'Counter-Strike', 'PUBG Mobile': 'PUBG MOBILE', 'COD Mobile ranked': 'Call of Duty: Mobile',
+    'Subnautica Below Zero 2026.12.09 - 21.04.33': 'Subnautica: Below Zero', "ELDEN RING NIGHTREIGN'DE": 'ELDEN RING NIGHTREIGN', 'Minecraft Dungeons': 'Minecraft Dungeons', 'Mount and Blade 2': 'Mount & Blade II: Bannerlord',
+    'GTA 4': 'Grand Theft Auto IV', 'GTA 6. bölüm': 'Grand Theft Auto V', 'Age of History 3. bölüm': 'Age of History 3', 'Warband 3. BÖLÜM': 'Mount & Blade: Warband', PUBG: 'PUBG: BATTLEGROUNDS', Subnautica: 'Subnautica' };
+  for (const [t, g] of Object.entries(cases)) assert.strictEqual(L.gameFromName(t, true), g, t);
+  assert.strictEqual(L.gameFromName('rust gibi paslı bir gün', true), '');
+});

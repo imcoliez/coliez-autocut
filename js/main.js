@@ -110,7 +110,7 @@
   function fileUrlOf(p) { p = String(p).replace(/\\/g, '/'); return (p.startsWith('/') ? 'file://' : 'file:///') + encodeURI(p).replace(/#/g, '%23').replace(/\?/g, '%3F'); } // '#1' gibi klasor adlari adresi bolmesin
 
   function extDir() {
-    let p = decodeURI(cep.getSystemPath('extension')).replace(/^file:\/\//, '');
+    let p = decodeURIComponent(cep.getSystemPath('extension')).replace(/^file:\/\//, '');
     if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
     return p;
   }
@@ -2182,7 +2182,7 @@
     if (!fs.existsSync(one)) {
       const trim = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,afade=t=in:d=0.004';
       const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-i', src, '-vn', '-af', trim, '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', one]);
-      if (r.code !== 0 || !fs.existsSync(one)) { log('⚠ Ördek sesi hazırlanamadı: ' + r.text.slice(-200)); return null; }
+      if (r.code !== 0 || !fs.existsSync(one)) { try { fs.unlinkSync(one); } catch (e) { /* olusmamis */ } log('⚠ Ördek sesi hazırlanamadı: ' + r.text.slice(-200)); return null; }
     }
     const d1 = (await probeMedia(one)).duration || 0.2;
     const out = [{ path: one, dur: d1 }];
@@ -2190,7 +2190,10 @@
     if (need > 1) {
       for (let n = 2; n <= need; n++) {
         const f = path.join(dir, `ordek_${h}_${n}.wav`);
-        if (!fs.existsSync(f)) await runProc(ffmpegPath(), ['-y', '-v', 'error', '-stream_loop', String(n - 1), '-i', one, '-c:a', 'pcm_s16le', f]);
+        if (!fs.existsSync(f)) {
+          const r = await runProc(ffmpegPath(), ['-y', '-v', 'error', '-stream_loop', String(n - 1), '-i', one, '-c:a', 'pcm_s16le', f]);
+          if (r.code !== 0) { try { fs.unlinkSync(f); } catch (e) { /* olusmamis */ } } // yarida durdurulan dosya sonraki islerde kullanilmasin
+        }
         if (fs.existsSync(f)) out.push({ path: f, dur: d1 * n });
       }
     }
@@ -2711,7 +2714,7 @@
     let last = {};
     try { last = JSON.parse(localStorage.getItem(UPD_KEY) || '{}'); } catch (e) {}
     const stTime = Date.parse(st.date || '') || 0;
-    if (!force && last.t && Date.now() - last.t < UPD_EVERY && last.t > stTime) { showUpdates(last.items); showUpdStat(last); return last; }
+    if (!force && last.t && Math.abs(Date.now() - last.t) < UPD_EVERY && last.t > stTime) { showUpdates(last.items); showUpdStat(last); return last; }
     const { items, reached } = await findUpdates();
     last = { t: Date.now(), items, reached };
     try { localStorage.setItem(UPD_KEY, JSON.stringify(last)); } catch (e) {}

@@ -624,7 +624,8 @@
   body.hal_muzik .lg-bas,body.hal_dans .lg-bas{animation:mkritim .9s ease-in-out infinite}body.hal_oyun .lg-kol{animation-duration:.4s}body.hal_hapsir h1 .logo{animation:mkhapsir 3.2s ease-in-out}
   .mk-a{opacity:0;transition:opacity .2s}body.adim_1 .a1,body.adim_2 .a2,body.adim_3 .a3{opacity:1}.mk-o,.o-konfeti,.o-damla{transform-box:fill-box;transform-origin:center}
   body.hal_kedi .p-kedi,body.hal_modem .p-modem,body.hal_kurye .p-kurye,body.hal_sinek .p-sinek,body.hal_mikrofon .p-mikrofon,body.hal_sandalye .p-sandalye,body.hal_ayna .p-ayna,body.hal_cicek .p-cicek,body.hal_kahve .p-kahve,body.hal_fal .p-fal,body.hal_balon .p-balon,body.hal_yagmur .p-yagmur,body.hal_kar .p-kar,body.hal_pijama .p-pijama,body.hal_tatil .p-tatil,body.hal_kutlama .p-kutlama,body.hal_teselli .p-teselli{display:inline}
-  body.hal_render .p-render,body.hal_cokme .p-cokme,body.hal_kayit .p-kayit,body.hal_senkron .p-senkron,body.hal_surum .p-surum,body.hal_medya .p-medya,body.hal_dolu .p-dolu,body.hal_klavye .p-klavye,body.hal_ates .p-ates,body.hal_revize .p-revize,body.hal_telif .p-telif{display:inline}
+  body.hal_render .p-render,body.hal_cokme .p-cokme,body.hal_kayit .p-kayit,body.hal_senkron .p-senkron,body.hal_surum .p-surum,body.hal_medya .p-medya,body.hal_dolu .p-dolu,body.hal_klavye .p-klavye,body.hal_ates .p-ates,body.hal_revize .p-revize,body.hal_telif .p-telif,body.hal_delirme .p-delirme,body.hal_bukare .p-bukare{display:inline}
+  body.hal_delirme.adim_2 .mk.play:not(.fly){animation:odelir .7s linear infinite}@keyframes odelir{0%{transform:none}20%{transform:translate(-7px,-5px) rotate(-22deg)}45%{transform:translate(6px,-9px) rotate(18deg)}70%{transform:translate(-4px,2px) rotate(-14deg) scale(1.08,.92)}100%{transform:none}}
   .mk.play.sinirli:not(.fly) .mk-body{animation:okizgin .22s linear infinite;transform-box:fill-box;transform-origin:50% 100%}@keyframes okizgin{0%,100%{transform:translateX(-1px) rotate(-1.5deg)}50%{transform:translateX(1px) rotate(1.5deg)}}body.adim_2 .z2{animation:ozip .5s ease-in-out infinite}body.adim_3 .g3{animation:ogel .7s ease-out both}
   body.adim_1 .g1,body.adim_2 .g2{animation:ogel .7s ease-out both}@keyframes ogel{from{transform:translateX(26px);opacity:0}}
   body.adim_3 .c3{animation:ogit .9s ease-in .3s both}@keyframes ogit{to{transform:translateX(30px);opacity:0}}
@@ -810,6 +811,8 @@
 <script defer src="js/mascotrage.js"></script>
 <script defer src="js/mascotevents.js"></script>
 <script defer src="js/mascotplay.js"></script>
+<script defer src="js/bottype.js"></script>
+<script defer src="js/botquick.js"></script>
 <script defer src="js/bot.js"></script>
 <script defer src="js/mascotlife.js"></script>
 <script defer src="js/botnudge.js"></script>

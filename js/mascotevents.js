@@ -134,15 +134,16 @@
     kahvalti: ['kahve', 'fal', 'balon'],
     dusus: ['sinek', 'sandalye', 'telefon:Doktor Bey, müsait misiniz?'],
   };
-  const CHAIN_ODDS = 0.4;
+  const CHAIN_ODDS = 0.4, RAGE_ODDS = 0.55;   // olaylarin yaridan cogu sinirli kurgu derdi
   // Yalnizca zamani gelince: takke gece, gunes gozlugu hafta sonu. Kutlama ve teselli isin sonucuna baglidir, kendiliginden gelmez
   const REPLY = ['kutlama', 'teselli'];
   const fits = (name, date) => (name === 'pijama' ? date.getHours() < 5 : name === 'tatil' ? [0, 6].includes(date.getDay()) : !REPLY.includes(name));
   // Siradaki olay ya da zincir. recent: son oynananlar (en yenisi sonda); listenin yarisi donmeden ayni olay gelmez
   function choose(recent, date, rnd, rnd2) {
     const pool = rnd < CHAIN_ODDS ? Object.keys(CHAINS) : Object.keys(EVENTS).filter((n) => fits(n, date));
-    const old = recent.slice(-Math.floor(Object.keys(EVENTS).length / 2)), fresh = pool.filter((n) => !old.includes(n));
-    const list = fresh.length ? fresh : pool, name = list[Math.min(list.length - 1, Math.floor(rnd2 * list.length))];
+    const rage = pool.filter((n) => RAGE && (RAGE.EVENTS[n] || RAGE.CHAINS[n])), calm = pool.filter((n) => !rage.includes(n)), turn = (rnd * 1e4) % 1 < RAGE_ODDS && rage.length ? rage : calm;
+    const old = recent.slice(-Math.floor(Object.keys(EVENTS).length / 2)), fresh = turn.filter((n) => !old.includes(n)), other = pool.filter((n) => !old.includes(n));
+    const list = fresh.length ? fresh : other.length ? other : pool, name = list[Math.min(list.length - 1, Math.floor(rnd2 * list.length))];
     const queue = CHAINS[name] || [name];
     return { queue, recent: recent.concat(name, queue.filter((q) => EVENTS[q] && q !== name)).slice(-Object.keys(EVENTS).length) };
   }

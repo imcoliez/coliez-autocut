@@ -141,6 +141,17 @@ test('matchRefined: kaymis ilk gecisi pencere sonucuyla duzeltir, dogrulanamayan
   assert.equal(r[1].s, 50);
 });
 
+test('matchRefined: ayni penceredeki yakin kufurler karismaz, duyulmayan aday kendi yerinde kalir', () => {
+  const cands = [{ key: 'm', s: 10, e: 10.4, text: 'siktir', p: 0.7 }, { key: 'm', s: 13, e: 13.4, text: 'amk', p: 0.7 }];
+  const first = { s: 10.1, e: 10.5, w: 'siktir', p: 0.9 }, second = { s: 13.6, e: 13.9, w: 'amk', p: 0.9 };
+  const both = { words: [first, second] }, one = { words: [second] };
+  const show = (r) => r.map((x) => [x.s, x.confirmed]);
+  assert.deepEqual(show(S.matchRefined(cands, [both, both], rules)), [[10.1, true], [13.6, true]]);
+  assert.deepEqual(show(S.matchRefined(cands, [one, one], rules)), [[10, false], [13.6, true]]);
+  // pencerede ilk geciste kacan kufur yine eklenir
+  assert.deepEqual(show(S.matchRefined([cands[0]], [both], rules)), [[10.1, true], [13.6, true]]);
+});
+
 test('flattenWords kesme isaretli parcalari yapistirir, buildLines cumle basini buyutur', () => {
   const segs = [{ s: 0, e: 3, t: 'x', words: [
     { s: 0, e: 0.3, w: 'polisler', p: 0.9 }, { s: 0.3, e: 0.5, w: 'NPC', p: 0.9 }, { s: 0.5, e: 0.7, w: "'ler", p: 0.8 },

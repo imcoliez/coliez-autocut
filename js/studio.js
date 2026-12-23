@@ -96,9 +96,15 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     if (held) host.begin(); else host.end();
   }
   let noted = false;
-  function tightNote() {
+  function tightNote(windowsHog) {
     if (noted) return;
     noted = true; // panel acikken bir kez
+    if (windowsHog) {   // dwm.exe sizintisi: program kapatmak yetmez
+      const t = T('Windows ekran kartının belleğini şişirmiş, o yüzden yavaşım. Projeni kaydedip bilgisayarı yeniden başlatırsan eski hızıma dönerim.');
+      A.log('ℹ ' + t);
+      if (window.ACBOT && window.ACBOT.note) window.ACBOT.note(t);
+      return;
+    }
     A.log('ℹ ' + T('Ekran kartının belleği dolu, yazı modeli yavaş çalışacak. Oyun ya da tarayıcı gibi açık programları kapatırsan hızlanır.'));
   }
   async function withModel(py, args, statId, barId, at, onEvent, isTalk) {
@@ -107,7 +113,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     try {
       if (statId) { $(statId).className = 'jobstat'; $(statId).textContent = T('Yazı modeli yükleniyor'); }
       const port = await host.ready();
-      if (/:dar$/.test(port)) tightNote();
+      if (/:(dar|pencere)$/.test(port)) tightNote(/:pencere$/.test(port));
       if (at !== stops) throw cancelled();
       return await start(py, args, statId, barId, true, port, onEvent, false, isTalk);
     } finally { host.end(); }

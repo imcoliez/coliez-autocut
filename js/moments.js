@@ -44,7 +44,9 @@
   async function find(o) {
     const st = window.ACSTUDIO, sig = sigOf(o.words);
     const need = Math.max(whys, o.whys || 0);
-    if (cache && cache.sig === sig && cache.whys >= need) {   // aciklamasi yazilmamis liste, aciklama istenince yeniden cikarilir
+    // baska (yanlis) oyun adiyla cikarilan liste, ad duzeltilince kullanilmaz: olay ve yazilar o oyunu anlatir
+    const same = cache && (!cache.game || o.game === undefined || cache.game === o.game);
+    if (cache && same && cache.sig === sig && cache.whys >= need) {   // aciklamasi yazilmamis liste, aciklama istenince yeniden cikarilir
       const got = place(o.clips, cache.items);
       if (got.length && got.length >= cache.items.length * KEEP) return got;
     }
@@ -68,7 +70,7 @@
         notes: m.notlar ? Object.assign({}, m.notlar, { paylas: m.paylas }) : null, why: String(m.neden || ''), tip: String(m.oneri || '')
       }));
       if (!items.length) return null;
-      cache = { sig, whys: need, items: store(o.clips, items) };
+      cache = { sig, game: o.game || '', whys: need, items: store(o.clips, items) };
       return items;
     } catch (e) {
       if (A.isCancelled && A.isCancelled()) throw e;

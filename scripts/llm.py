@@ -115,7 +115,7 @@ class Llm:
                     return False
         except Exception:  # noqa: BLE001 - kapanmis: kendi sunucusunu acar
             return False
-        self.port, self.shared, self.cpu, self.tight = int(port), True, kind == 'cpu', kind == 'dar'
+        self.port, self.shared, self.cpu, self.tight = int(port), True, kind == 'cpu', kind in ('dar', 'pencere')
         return True
 
     def _shared_gone(self):
@@ -327,7 +327,7 @@ def serve(argv):
     os.environ.pop('COLIEZ_LLM_PORT', None)
     llm = Llm(argv[0], argv[1])
     try:
-        print('PORT %d%s' % (llm.port, ':cpu' if llm.cpu else ':dar' if llm.tight else ''), flush=True)
+        print('PORT %d%s' % (llm.port, ':cpu' if llm.cpu else (':pencere' if vram.windows_hog() else ':dar') if llm.tight else ''), flush=True)
         sys.stdin.read()
     finally:
         llm.close()

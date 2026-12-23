@@ -12,6 +12,8 @@ import sys
 
 MARGIN = 720         # MiB; olcum (RX 7600, 8 GB): bu kadar yer bos kalmazsa Windows bellegi tasimaya basliyor
 COUNTER = r'\GPU Adapter Memory(*)\Dedicated Usage'
+PROCESS = r'\GPU Process Memory(pid_%d_*)\Dedicated Usage'
+WINDOWS_HOG = 1800   # MiB; Windows'un pencere yoneticisi (dwm.exe) normalde 100-900 tutar, gunlerce acik kalan bilgisayarda sizip 3 GB'i gecebiliyor
 PDH_FMT_LARGE = 0x00000400
 PDH_MORE_DATA = 0x800007D2
 DEVICE = re.compile(r'^\s*\w+\d+:.*\((\d+) MiB, (\d+) MiB free\)', re.M)
@@ -25,7 +27,19 @@ class _Item(ctypes.Structure):
     _fields_ = [('name', ctypes.c_wchar_p), ('value', _Value)]
 
 
-def used_mib():
+def windows_hog():
+    """Pencere yoneticisi ekran karti bellegini sisirmis mi? Yalnizca bilgisayar yeniden baslayinca geri verir."""
+    if sys.platform != 'win32':
+        return False
+    try:
+        r = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq dwm.exe', '/FO', 'CSV', '/NH'], capture_output=True, timeout=15, creationflags=0x08000000)
+        pids = [int(x) for x in re.findall(r'"dwm\.exe","(\d+)"', r.stdout.decode('latin-1'), re.I)]
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any((used_mib(PROCESS % p) or 0) > WINDOWS_HOG for p in pids)
+
+
+def used_mib(counter_path=COUNTER):
     """En dolu ekran kartinda butun programlarin kullandigi bellek (MiB); olculemezse None. Sayac adi Ingilizce verilir: her Windows dilinde calisir."""
     if sys.platform != 'win32':
         return None
@@ -35,7 +49,7 @@ def used_mib():
         if pdh.PdhOpenQueryW(None, None, ctypes.byref(query)):
             return None
         try:
-            if pdh.PdhAddEnglishCounterW(query, COUNTER, None, ctypes.byref(counter)) or pdh.PdhCollectQueryData(query):
+            if pdh.PdhAddEnglishCounterW(query, counter_path, None, ctypes.byref(counter)) or pdh.PdhCollectQueryData(query):
                 return None
             size, count = ctypes.c_uint32(0), ctypes.c_uint32(0)
             args = (counter, PDH_FMT_LARGE, ctypes.byref(size), ctypes.byref(count))

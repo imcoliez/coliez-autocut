@@ -261,7 +261,7 @@
     }
     items.sort((a, b) => b.vs.score - a.vs.score);
     if (!items.some((x) => x.on)) items[0].on = true;
-    const st = { seqId: f.info.seqId, name: info.name, end: info.end, f, lv, loudThr, words: tw.words, flags: new Set(tw.words.filter((w, i) => flags[i])), items,
+    const st = { seqId: f.info.seqId, name: info.name, game, end: info.end, f, lv, loudThr, words: tw.words, flags: new Set(tw.words.filter((w, i) => flags[i])), items,
       lang: tw.lang || (A.detectedLang ? A.detectedLang() : ''), len, n, sig: clipSig(f.clips), pic: await pictureClips(f.clips) };
     // detached: kapak gibi baska araclar kendi anlarini ister; Shorts listesi (vrState) degistirilmez, durum dondurulur
     if (opts && opts.detached) return st;
@@ -794,6 +794,7 @@
     const src = vrState.f.clips[0], game = (window.ACTHUMB ? window.ACTHUMB.gameOf(src && src.media, vrState.name, vrState.words) : '');
     if (window.ACSHCOVER) window.ACSHCOVER.reset(items.length, game);
     if ($('vr_cover').checked && window.ACSHCOVER && window.ACTHUMB) {
+      window.ACSHCOVER.setLogo(null, game);   // logo bulunamazsa onceki videonun logosu kalmasin
       try { window.ACSHCOVER.setLogo(await window.ACTHUMB.logoFor(game), game); } catch (e) { log('⚠ ' + T('Logo indirilemedi') + ': ' + e.message); }
     }
     // kapak yazilari: butun anlar icin tek seferde yerel model (olaya dayali, kalip degil)

@@ -124,7 +124,7 @@ function Test-Downloaded($f) {
   $dest = Join-Path $RT $f.dest
   if ((Get-Len $dest) -ne [int64]$f.size) { return $false }
   $okf = "$dest.ok"
-  if (-not (Test-Executable $f) -and (Test-Path $okf) -and ((Get-Content $okf -Raw).Trim() -eq (Get-OkStamp $dest $f.sha256))) { return $true }
+  if (-not (Test-Executable $f) -and (Test-Path $okf) -and ("$(Get-Content $okf -Raw)".Trim() -eq (Get-OkStamp $dest $f.sha256))) { return $true }
   # program/arşiv ya da işareti eski/uyuşmayan dosya: doğrula, işaretle
   if ((Get-Sha @($dest)) -eq $f.sha256.ToUpper()) { Set-OkMarker $dest $f.sha256; return $true }
   # daha önce doğrulanmış dosya sonradan değişmiş: çoğunlukla antivirüs dosyayı değiştirdi/temizledi
@@ -171,7 +171,8 @@ function Get-Sources($f) {
       }
     } else {
       $n = 1
-      if ($size -ge $SplitMin) { $n = [int][math]::Min($MaxPieces, [math]::Ceiling($size / [double]$SplitMin)) }
+      # yedek klasöründe bütün hâliyle duruyorsa parçalanmaz: New-Pieces onu olduğu gibi kopyalar (internetsiz kurulum)
+      if ($size -ge $SplitMin -and -not (Get-KitFile $u)) { $n = [int][math]::Min($MaxPieces, [math]::Ceiling($size / [double]$SplitMin)) }
       $per = [int64][math]::Floor(($size + $n - 1) / $n)
       for ($i = 1; $i -le $n; $i++) {
         $off = $per * ($i - 1)
@@ -352,7 +353,7 @@ function Get-Files($Files) {
         # HTTP hatası (404 vb., curl 22) kalıcıdır: bir kez daha dene, sonra hemen sıradaki adrese geç
         # hiç veri gelmeyen kaynakta oyalanma: sırada başka kaynak varsa iki denemeden sonra ona geç
         $dead = ($pc.Tries -ge 2 -and ($j.Si + 1) -lt $j.Srcs.Count -and -not @($j.Pieces | Where-Object { (Get-Len $_.Path) -gt 0 }).Count)
-        if ($dead -or $pc.Tries -gt $Backoff.Count -or ($r -eq '22' -and $pc.Tries -ge 2)) { Switch-Source $j "curl $r" $net; break }
+        if ($dead -or $pc.Tries -gt $Backoff.Count -or ($r -eq '22' -and $pc.Tries -ge 2)) { Switch-Source $j "curl $r" ($net -or $r -eq '23'); break }   # 23: diske yazılamadı (disk dolu), inen kısım saklanır
         $pc.Next = (Get-Date).AddSeconds($Backoff[$pc.Tries - 1])
       }
     }
