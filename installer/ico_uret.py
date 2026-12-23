@@ -35,10 +35,10 @@ def png_entry(im):
 
 
 def main():
-    logo = Image.open(os.path.join(HERE, 'logo.png')).convert('RGBA')
+    logo, face = (Image.open(os.path.join(HERE, f)).convert('RGBA') for f in ('logo.png', 'logo_kucuk.png'))   # kucuk boyda yalnizca yuz
     data = []
     for n in SIZES:
-        im = logo.resize((n, n), Image.LANCZOS)
+        im = (logo if n > 32 else face).resize((n, n), Image.LANCZOS)
         data.append(png_entry(im) if n >= 256 else bmp_entry(im))
     off = 6 + 16 * len(SIZES)
     head = struct.pack('<HHH', 0, 1, len(SIZES))

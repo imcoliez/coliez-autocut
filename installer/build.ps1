@@ -14,7 +14,7 @@ $out = Join-Path $root 'dist\ColiezStudioKurulum.exe'
 $fw = Split-Path $csc
 & $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$out" "/win32icon:$PSScriptRoot\logo.ico" `
   "/win32manifest:$PSScriptRoot\app.manifest" `
-  "/resource:$PSScriptRoot\res\logo.png,logo.png" "/resource:$PSScriptRoot\res\bynogame.png,bynogame.png" "/resource:$PSScriptRoot\res\youtube.png,youtube.png" "/resource:$PSScriptRoot\res\discord.png,discord.png" "/resource:$PSScriptRoot\res\instagram.png,instagram.png" "/resource:$zip,ColiezAutoCut.zip" "/resource:$vj,version.json" `
+  "/resource:$PSScriptRoot\res\logo.png,logo.png" "/resource:$PSScriptRoot\res\logo_anim.png,logo_anim.png" "/resource:$PSScriptRoot\res\bynogame.png,bynogame.png" "/resource:$PSScriptRoot\res\youtube.png,youtube.png" "/resource:$PSScriptRoot\res\discord.png,discord.png" "/resource:$PSScriptRoot\res\instagram.png,instagram.png" "/resource:$zip,ColiezAutoCut.zip" "/resource:$vj,version.json" `
   /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll "/r:$fw\System.IO.Compression.FileSystem.dll" `
   "$PSScriptRoot\Kurulum.cs"
 if ($LASTEXITCODE -ne 0) { throw "csc $LASTEXITCODE" }

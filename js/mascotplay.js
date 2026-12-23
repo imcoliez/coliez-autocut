@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const GRAVITY = 2600, BOUNCE = 0.52, DRAG = 0.6, SWING = 95, SWING_DRAG = 7, TILT = 0.012, TILT_MAX = 75, REST = 70, FLY_MAX = 1.6;
-  const SHAKE_MS = 1100, SHAKE_TURNS = 5, TAP_PX = 5, HOME_MS = 420, DIZZY_MS = 1900, MOOD_MS = 1100, LOOK_PX = 2.2;
+  const SHAKE_MS = 1100, SHAKE_TURNS = 5, TAP_PX = 5, HOME_MS = 420, DIZZY_MS = 1900, MOOD_MS = 1100, THROW_MIN = 900, LOOK_X = 5.5, LOOK_Y = 4.5;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // Serbest ucus: yer cekimi, duvarlardan sekme. s: {x, y, vx, vy, a, va}; box: {w, h, size}
@@ -28,18 +28,27 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root.document || !root.ACF) return;
   const T = root.ACF.T, NS = 'http://www.w3.org/2000/svg', calm = root.matchMedia('(prefers-reduced-motion:reduce)');
+  // Mola ve uyku parcalari: gorunup gizlenmeleri body'deki molada / uykuda siniflariyla (js/mascotlife.js)
+  const EXTRA = '<g class="mk-cay"><g class="mk-bardak"><g fill="none" stroke="#dfe9ff" stroke-width="1.5" stroke-linecap="round"><path class="mk-buhar" d="M45 41q-2-2.5 0-5"/><path class="mk-buhar b2" d="M49 41q-2-2.5 0-5"/></g><path d="M52 47h2.500a3 3 0 0 1 0 6H52" fill="none" stroke="#f4f7fd" stroke-width="2"/><path d="M41 44h12v8q0 4-4 4h-4q-4 0-4-4z" fill="#f4f7fd"/><path d="M42.5 45.800h9" stroke="#c0592b" stroke-width="1.8"/><circle cx="41" cy="51" r="3.4" fill="#5c8bf0"/></g></g>';
+  const PILLOW = '<rect class="mk-uyku" x="-10" y="52" width="46" height="13" rx="6.5" fill="#dfe9ff"/>', QUILT = '<path class="mk-uyku" d="M30 59V36q0-5 6-5h20q12 0 12 14v14z" fill="#24407f"/><path class="mk-uyku" d="M30 40q0-9 6-9h3v28h-9z" fill="#9dbcff"/><g class="mk-uyku" fill="none" stroke="#dfe9ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path class="mk-z" d="M20 14h5l-5 6h5"/><path class="mk-z b2" d="M20 14h5l-5 6h5"/><path class="mk-z b3" d="M20 14h5l-5 6h5"/></g>';
+  const SHUT = '<path class="mk-uyku" d="M21 33q4 4 8 0M35 33q4 4 8 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>';
   const FACES = {   // gozlerin yerine gecen cizimler
     mutlu: '<path d="M21 35q4-7 8 0M35 35q4-7 8 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
     saskin: '<circle cx="25" cy="32" r="5" fill="#fff"/><circle cx="39" cy="32" r="5" fill="#fff"/><circle cx="25" cy="32" r="1.8" fill="#1b2f66"/><circle cx="39" cy="32" r="1.8" fill="#1b2f66"/>',
     donmus: '<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path class="mk-spin" d="M25 32a1.2 1.2 0 0 1 2.2.6 2.8 2.8 0 0 1-5 1.2 4.3 4.3 0 0 1 4-5.6 5 5 0 0 1 4 4"/><path class="mk-spin" d="M39 32a1.2 1.2 0 0 1 2.2.6 2.8 2.8 0 0 1-5 1.2 4.3 4.3 0 0 1 4-5.6 5 5 0 0 1 4 4"/></g>',
   };
-  const MOUTH = { saskin: 'M29.500 45a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0', donmus: 'M26 46q2-3 4 0t4 0t4 0', mutlu: 'M26 42q6 8 12 0' };
+  const MOUTH = { saskin: 'M29.5 45a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0', donmus: 'M26 46q2-3 4 0t4 0t4 0', mutlu: 'M26 42q6 8 12 0' };
   // <use> kopyasinin parcalari tek tek oynatilamaz: figur sayfaya acik cizim olarak konur
   function live(px) {
     const s = document.createElementNS(NS, 'svg');
     s.setAttribute('width', px); s.setAttribute('height', px); s.setAttribute('viewBox', '0 0 64 64'); s.setAttribute('class', 'mk play');
-    Array.from(document.getElementById('maskot').childNodes).forEach((n) => s.appendChild(n.cloneNode(true)));
-    const f = document.createElementNS(NS, 'g'); f.setAttribute('class', 'mk-face'); s.appendChild(f);
+    const g = (cls, html, to) => { const x = document.createElementNS(NS, 'g'); x.setAttribute('class', cls); x.innerHTML = html || ''; to.appendChild(x); return x; };   // yalnizca yukaridaki sabit cizimler
+    g('mk-alt', PILLOW, s);
+    const body = g('mk-body', '', s);
+    Array.from(document.getElementById('maskot').childNodes).forEach((n) => body.appendChild(n.cloneNode(true)));
+    const look = g('mk-look', '', body);   // yuz (gozler + agiz) fareye doner; gozun kendisi kirpma hareketinde oldugu icin ayri grup
+    [body.querySelector('.mk-eyes'), body.querySelector('path[d^="M27 44"]')].forEach((n) => look.appendChild(n));
+    g('mk-face', '', look); g('mk-shut', SHUT, look); g('mk-ust', EXTRA + QUILT, s);
     return s;
   }
   function mood(s, name) {
@@ -49,16 +58,24 @@
     s.querySelector('.mk-face').innerHTML = FACES[name] || '';   // yalnizca yukaridaki sabit cizimler
     if (mouth) mouth.setAttribute('d', MOUTH[name] || mouth.dataset.d);
   }
+  const SAY_MS = 1300, LETTER_MS = 55;   // uzun laf daha uzun durur
   function say(s, text) {
+    document.querySelectorAll('.mk-say').forEach((x) => x.remove());
     const r = s.getBoundingClientRect(), b = document.createElement('div');
     b.className = 'mk-say'; b.textContent = T(text);
     document.body.appendChild(b);
     b.style.left = clamp(r.left + r.width / 2 - b.offsetWidth / 2, 6, root.innerWidth - b.offsetWidth - 6) + 'px';
-    b.style.top = Math.max(6, r.top - b.offsetHeight - 6) + 'px';
-    setTimeout(() => b.remove(), MOOD_MS);
+    const above = r.top - b.offsetHeight - 6;
+    b.style.top = (above < 6 ? Math.max(6, r.top + r.height / 2 - b.offsetHeight / 2) : above) + 'px';
+    if (above < 6) b.style.left = clamp(r.right + 6, 6, root.innerWidth - b.offsetWidth - 6) + 'px';   // ustte yer yoksa yanina: sekmeleri kapatmaz
+    setTimeout(() => b.remove(), SAY_MS + b.textContent.length * LETTER_MS);
   }
-  const POKE = ['Gıdıklandım!', 'Buradayım!', 'Hop!'];
-  let pokes = 0, held = false;
+  const POKE = ['Gıdıklandım!', 'Buradayım!', 'Hop!', 'Efendim?', 'Dokunma, iş yapıyorum!', 'Tamam tamam, duydum!', 'Bir daha dürtsene!', 'Kulaklığım kaydı!'];
+  const DIZZY = ['Başım döndü!', 'Yavaş, midem bulandı!', 'Dünya mı dönüyor, ben mi?', 'Dur, çayım dökülecek!'], THROWN = ['Uçuyorum!', 'Tut beni!', 'Yere bakma, yere bakma!', 'Yumuşak iniş lütfen!'], LANDED = ['Bir daha yapalım!', 'Ayaklarım yere bastı!', 'Güzel atıştı!', 'Oh, evim evim!'];
+  const lastSaid = {};
+  // Ayni listeden art arda ayni laf cikmaz
+  function pick(list) { const key = list[0], rest = list.filter((x) => x !== lastSaid[key]); return (lastSaid[key] = rest[Math.floor(Math.random() * rest.length)] || list[0]); }
+  let held = false;
 
   function attach(s, size) {
     s.addEventListener('mousedown', (e) => {
@@ -80,7 +97,7 @@
         vx = vx * 0.6 + (nx - x) / dt * 0.4; vy = vy * 0.6 + (ny - y) / dt * 0.4;
         const w = swing(a, va, (vx - lastV) * 0.5 + vx * 0.35, dt); a = w.a; va = w.va; lastV = vx;
         x = nx; y = ny; paint();
-        if (!dizzy && shaken(turns, now)) { dizzy = true; mood(fly, 'donmus'); say(fly, 'Başım döndü!'); }
+        if (!dizzy && shaken(turns, now)) { dizzy = true; mood(fly, 'donmus'); say(fly, pick(DIZZY)); }
         raf = requestAnimationFrame(tick);
       }
       const move = (ev) => {
@@ -100,6 +117,7 @@
         const box = { w: root.innerWidth, h: root.innerHeight, size };
         let st = { x: clamp(x, 0, box.w - size), y, vx: clamp(vx, -2200, 2200), vy: clamp(vy, -2200, 1800), a, va: va + vx * 0.15 }, t0 = 0, squash = 0;
         last = 0; fly.style.transformOrigin = '50% 100%';
+        if (!dizzy && Math.hypot(st.vx, st.vy) > THROW_MIN) say(fly, pick(THROWN));
         const loop = (now) => {
           if (!t0) t0 = now;
           const dt = last ? Math.min(0.032, (now - last) / 1000) : 0.016; last = now;
@@ -111,7 +129,7 @@
         requestAnimationFrame(loop);
       }
       function home() {   // yerine zipla
-        const there = s.isConnected && s.getBoundingClientRect(), done = () => { fly.remove(); s.style.visibility = ''; held = false; if (s.isConnected) { mood(s, dizzy ? 'donmus' : 'mutlu'); s.classList.add('land'); setTimeout(() => { mood(s, ''); s.classList.remove('land'); }, dizzy ? DIZZY_MS : MOOD_MS); } };
+        const there = s.isConnected && s.getBoundingClientRect(), done = () => { fly.remove(); s.style.visibility = ''; held = false; if (s.isConnected) { mood(s, dizzy ? 'donmus' : 'mutlu'); s.classList.add('land'); if (!dizzy && Math.random() < 0.6) say(s, pick(LANDED)); setTimeout(() => { mood(s, ''); s.classList.remove('land'); }, dizzy ? DIZZY_MS : MOOD_MS); } };
         if (!there || !there.width) return done();
         if (!dizzy) mood(fly, 'mutlu');
         const x0 = x, y0 = y, a0 = ((a + 180) % 360 + 360) % 360 - 180, up2 = Math.min(140, 40 + Math.abs(there.left - x0) * 0.3);
@@ -127,22 +145,30 @@
       document.addEventListener('mousemove', move); document.addEventListener('mouseup', up); root.addEventListener('blur', up);
     });
   }
-  function poke(s) {
+  function poke(s) { cheer(s, pick(POKE)); }
+  function cheer(s, text) {
     mood(s, 'mutlu'); s.classList.remove('hop'); s.getBoundingClientRect(); s.classList.add('hop');
-    say(s, POKE[pokes++ % POKE.length]);
+    say(s, text);
     setTimeout(() => { mood(s, ''); s.classList.remove('hop'); }, MOOD_MS);
   }
-  // Gozler fareyi izler: hareket basina en cok bir cizim
-  let look = 0;
+  // Yuz fareyi izler: ekran karesi basina en cok bir hesap. far: tam donus icin gereken uzaklik (px)
+  const LOOK_FAR = 160, LOGO_X = 13, LOGO_Y = 8, LOGO_REST = 4000;
+  function gaze(r, x, y, mx, my) {
+    const dx = x - r.left - r.width / 2, dy = y - r.top - r.height / 2, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / LOOK_FAR);
+    return `translate(${(dx / d * k * mx).toFixed(2)} ${(dy / d * k * my).toFixed(2)})`;
+  }
+  let look = 0, at = null, rest = 0;
   document.addEventListener('mousemove', (e) => {
-    if (look || held || calm.matches) return;
+    at = e;
+    if (look || calm.matches) return;
     look = requestAnimationFrame(() => {
       look = 0;
-      document.querySelectorAll('svg.mk.play').forEach((s) => {
-        const r = s.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 120) * LOOK_PX;
-        if (r.width) s.querySelector('.mk-eyes').setAttribute('transform', `translate(${(dx / d * k).toFixed(2)} ${(dy / d * k).toFixed(2)})`);
-      });
+      document.querySelectorAll('svg.mk.play:not(.fly)').forEach((s) => { const r = s.getBoundingClientRect(); if (r.width) s.querySelector('.mk-look').setAttribute('transform', gaze(r, at.clientX, at.clientY, LOOK_X, LOOK_Y)); });
+      const logo = document.querySelector('h1 svg.logo'), face = logo && logo.querySelector('.lg-yuz');
+      if (!face) return;
+      logo.classList.add('bakiyor'); face.setAttribute('transform', gaze(logo.getBoundingClientRect(), at.clientX, at.clientY, LOGO_X, LOGO_Y));
+      clearTimeout(rest); rest = setTimeout(() => { logo.classList.remove('bakiyor'); face.removeAttribute('transform'); }, LOGO_REST);
     });
   }, { passive: true });
-  root.ACMASCOT = { make(px) { const s = live(px); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Chat Coliez'); attach(s, px); return s; } };
+  root.ACMASCOT = { cheer, say, pick, poked: () => pick(POKE), make(px) { const s = live(px); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Chat Coliez'); attach(s, px); return s; } };
 })(typeof window !== 'undefined' ? window : globalThis);

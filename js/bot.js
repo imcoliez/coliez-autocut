@@ -438,5 +438,5 @@
     log('✔ ' + T('Videonu okudum. Şimdi hakkında ne istersen sorabilirsin.'));
     return true;
   }, null, null, T('Videon okunuyor'));
-  window.ACBOT = { rightClick, show, ask, info, listen, read: readVideo };
+  window.ACBOT = { rightClick, running: () => !!running, show, ask, info, listen, read: readVideo };
 })();

@@ -283,6 +283,37 @@ namespace ColiezStudioSetup
     }
 
     // kucuk numara rozeti (bitis sayfasindaki adimlar)
+    // Calisan logo: kareler img/logo.svg'den uretilir (logo_uret.py: 8 sutun, 48 kare, 4 saniyelik dongu)
+    class LiveLogo : Control
+    {
+        const int Cols = 8, Count = 48, LoopMs = 4000, Still = 16;
+        static Image sheet;
+        readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = LoopMs / Count };
+        int last = -1;
+        public LiveLogo(int size)
+        {
+            Size = new Size(size, size); TabStop = false;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            if (sheet == null)
+            {
+                var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("logo_anim.png");
+                if (s != null) sheet = Image.FromStream(s);
+            }
+            timer.Tick += delegate { if (Frame() != last) Invalidate(); };
+            timer.Enabled = SystemInformation.UIEffectsEnabled;   // Windows'ta hareketler kapaliysa duran logo
+        }
+        int Frame() { return timer.Enabled ? (Environment.TickCount & int.MaxValue) % LoopMs * Count / LoopMs : Still; }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (sheet == null) return;
+            last = Frame();
+            int cell = sheet.Width / Cols;
+            Theme.Hq(e.Graphics);
+            e.Graphics.DrawImage(sheet, ClientRectangle, new Rectangle(last % Cols * cell, last / Cols * cell, cell, cell), GraphicsUnit.Pixel);
+        }
+        protected override void Dispose(bool on) { if (on) timer.Dispose(); base.Dispose(on); }
+    }
+
     class Badge : Control
     {
         public Badge(string text) { Text = text; SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
@@ -439,23 +470,11 @@ namespace ColiezStudioSetup
 
         void BuildHeader()
         {
-            var pic = new PictureBox { Image = Logo(S(32)), Size = new Size(S(32), S(32)), Location = new Point(S(M), S(20)), BackColor = Theme.Chrome };
-            var t = L("Coliez Studio", Theme.Semi(11), Theme.Fg); t.Location = new Point(S(M + 32 + 12), S(16)); t.Size = new Size(S(200), S(22));
-            var v = L(T("Kurulum · sürüm ", "Setup · version ") + Version, Theme.Text(8.5f), Theme.Muted); v.Location = new Point(S(M + 32 + 12), S(38)); v.Size = new Size(S(200), S(18));
+            var pic = new LiveLogo(S(52)) { Location = new Point(S(M - 4), S(11)), BackColor = Theme.Chrome };
+            var t = L("Coliez Studio", Theme.Semi(11), Theme.Fg); t.Location = new Point(S(M + 48 + 10), S(16)); t.Size = new Size(S(200), S(22));
+            var v = L(T("Kurulum · sürüm ", "Setup · version ") + Version, Theme.Text(8.5f), Theme.Muted); v.Location = new Point(S(M + 48 + 10), S(38)); v.Size = new Size(S(200), S(18));
             steps.Location = new Point(S(280), 0); steps.Size = new Size(S(W - M - 280), S(Band - 1)); steps.BackColor = Theme.Chrome;
             header.Controls.AddRange(new Control[] { pic, t, v, steps });
-        }
-
-        static Image Logo(int size)
-        {
-            var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png");
-            if (s == null) return null;
-            using (var src = Image.FromStream(s))
-            {
-                var bmp = new Bitmap(size, size);
-                using (var g = Graphics.FromImage(bmp)) { Theme.Hq(g); g.DrawImage(src, 0, 0, size, size); }
-                return bmp;
-            }
         }
 
         // markalarin kendi logolari (simple-icons, CC0; ByNoGame: sitesinin simgesi)
@@ -485,7 +504,7 @@ namespace ColiezStudioSetup
         // yapimci satiri: logo + "Yapimci: Coliez" + YouTube adi (her sayfanin sag sutununda)
         void AddCreator(int x, int y, int w)
         {
-            page.Controls.Add(new PictureBox { Image = Logo(S(40)), Size = new Size(S(40), S(40)), Location = new Point(S(x), S(y)), BackColor = Theme.Bg });
+            page.Controls.Add(new LiveLogo(S(46)) { Location = new Point(S(x - 2), S(y - 2)), BackColor = Theme.Bg });
             page.Controls.Add(At(L(T("Yapımcı: Coliez", "Made by Coliez"), Theme.Semi(11), Theme.Fg), x + 52, y + 1, w - 52, 22));
             page.Controls.Add(At(L(T("Hesaplarım", "My accounts"), Theme.Text(8.5f), Theme.Muted), x + 52, y + 22, w - 52, 18));
         }

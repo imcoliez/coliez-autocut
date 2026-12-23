@@ -1,81 +1,59 @@
-"""Uygulama logosu: Chat Coliez figurunun yuzu (mavi, kulaklikli; figurun kendisi index.html'deki #maskot). Kullanim: python logo_uret.py [KLASOR]
-logo.png uretir; ardindan ico_uret.py calistirilir, res\\ ve img\\ kopyalari kucultulur."""
+"""Uygulama logosunun butun kopyalarini tek kaynaktan (img/logo.svg) uretir. Kullanim: python installer/logo_uret.py  (Pillow + Edge ya da Chrome)
+
+logo.png (1024), logo.ico icin kucuk boy cizimi logo_kucuk.png (yalnizca yuz: 32 px altinda ekran ve kol secilmez),
+img/logo.png, res/logo.png ve kurulum ekraninda oynayan res/logo_anim.png (8 sutunda KARE adet kare, 4 saniyelik dongu)."""
 import os
-import sys
+import re
+import subprocess
+import tempfile
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 
-S, K = 1024, 4
-NAVY, NAVY_UP = (10, 18, 38), (24, 44, 92)
-BLUE, BLUE_UP, SHADE = (61, 111, 223), (92, 145, 255), (47, 91, 192)
-BAND, PAD, PAD_LOW, WHITE = (157, 188, 255), (223, 233, 255), (178, 200, 246), (255, 255, 255)
-
-
-def px(v):
-    return int(round(v * K))
-
-
-def curve(p, steps=80):
-    """Kubik egri parcalari -> nokta listesi. p: [bas, (c1, c2, son), ...]"""
-    out, a = [], p[0]
-    for b, c, d in p[1:]:
-        for i in range(steps):
-            t = i / steps
-            u = 1 - t
-            out.append(tuple(u**3 * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t**3 * d[k] for k in (0, 1)))
-        a = d
-    return out + [a]
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+KARE, BOY, SANIYE = 48, 144, 4.0
+POSE = 1.35   # duran logonun ani: gozler onde, oynatma cizgisi yuzun solunda
+FACE = '40 44 176 156'
+BROWSERS = [os.path.join(os.environ.get(k, ''), p) for k in ('ProgramFiles(x86)', 'ProgramFiles') for p in (r'Microsoft\Edge\Application\msedge.exe', r'Google\Chrome\Application\chrome.exe')]
 
 
-def fade(top, bottom, y0, y1):
-    """Yukaridan asagi renk gecisi (S*K kare)."""
-    col = Image.new('RGB', (1, S))
-    for y in range(S):
-        t = min(1, max(0, (y - y0) / (y1 - y0)))
-        col.putpixel((0, y), tuple(round(a + (b - a) * t) for a, b in zip(top, bottom)))
-    return col.resize((S * K, S * K), Image.BILINEAR)
+def at(svg, t, small=False):
+    """SVG'nin t. saniyedeki donmus hali."""
+    svg = re.sub(r'(\.[\w-]+)\{animation-delay:(-?[\d.]+)s\}', lambda m: '%s{animation-delay:%.3fs!important}' % (m.group(1), float(m.group(2)) - t), svg)
+    svg = re.sub(r'(steps\(1\)) (-[\d.]+)s', lambda m: '%s %.3fs' % (m.group(1), float(m.group(2)) - t), svg)
+    css = '*{animation-play-state:paused!important}.lg-cizgi,.lg-bas,.lg-goz,.lg-kapak,.lg-kol,.lg-t1,.lg-yayin,.lg-ses{animation-delay:%.3fs}' % -t
+    if small:
+        css += '.lg-ekran,.lg-kol,.lg-yayin,.lg-mik{display:none}'
+        svg = svg.replace('viewBox="0 0 256 256"', 'viewBox="%s"' % FACE)
+    return svg.replace('</style>', css + '</style>')
 
 
-def mask(draw):
-    m = Image.new('L', (S * K, S * K), 0)
-    draw(ImageDraw.Draw(m))
-    return m
+def shoot(cells, size, cols):
+    """SVG'leri tek sayfada yan yana cizdirir (saydam zemin)."""
+    exe = next(b for b in BROWSERS if os.path.isfile(b))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        for i, c in enumerate(cells):
+            with open(os.path.join(d, '%d.svg' % i), 'w', encoding='utf-8') as f:
+                f.write(c)
+        page, out = os.path.join(d, 'p.html'), os.path.join(d, 'o.png')
+        with open(page, 'w', encoding='utf-8') as f:
+            f.write('<body style="margin:0;display:grid;align-content:start;grid-auto-rows:%dpx;grid-template-columns:repeat(%d,%dpx)">' % (size, cols, size) + ''.join('<img src="%d.svg" width=%d height=%d>' % (i, size, size) for i in range(len(cells))))
+        rows = -(-len(cells) // cols)
+        subprocess.run([exe, '--headless=new', '--disable-gpu', '--hide-scrollbars', '--default-background-color=00000000', '--virtual-time-budget=500', '--user-data-dir=' + os.path.join(d, 'u'),
+                        '--screenshot=' + out, '--window-size=%d,%d' % (cols * size, rows * size + 200), 'file:///' + page.replace('\\', '/')], check=True, capture_output=True, timeout=60)
+        return Image.open(out).convert('RGBA').crop((0, 0, cols * size, rows * size))
 
 
-def head(cx, cy, r):
-    """Figurun govdesi: ustu yuvarlak, alti hafif koseli."""
-    q = lambda x, y: (cx + x * r, cy + y * r)
-    return curve([q(0, -1), (q(.68, -1), q(1, -.6), q(1, 0)), (q(1, .62), q(.68, 1), q(0, 1)), (q(-.68, 1), q(-1, .62), q(-1, 0)), (q(-1, -.6), q(-.68, -1), q(0, -1))])
-
-
-def logo():
-    im = Image.new('RGBA', (S * K, S * K), (0, 0, 0, 0))
-    box = [px(32), px(32), px(992), px(992)]
-    tile = mask(lambda d: d.rounded_rectangle(box, px(224), fill=255))
-    im.paste(fade(NAVY_UP, NAVY, 40, 900), (0, 0), tile)
-    ImageDraw.Draw(im).rounded_rectangle(box, px(224), outline=(52, 92, 186), width=px(12))
-    cx, cy, r = 512, 566, 306
-    poly = [(x * K, y * K) for x, y in head(cx, cy, r)]
-    # kulaklik bandi
-    band = mask(lambda d: d.arc([px(cx - 346), px(146), px(cx + 346), px(146 + 760)], 180, 360, fill=255, width=px(66)))
-    im.paste(Image.new('RGB', im.size, BAND), (0, 0), band)
-    # yumusak golge + yuz
-    m = mask(lambda d: d.polygon(poly, fill=255))
-    soft = m.resize((S, S)).filter(ImageFilter.GaussianBlur(20)).resize(m.size).point(lambda v: v * 90 // 255)
-    im.paste(Image.new('RGB', im.size, (4, 8, 20)), (0, px(20)), Image.composite(soft, Image.new('L', m.size, 0), tile))
-    im.paste(fade(BLUE_UP, BLUE, 270, 640), (0, 0), m)
-    d = ImageDraw.Draw(im)
-    # kulakliklar
-    for x in (cx - 334, cx + 334):
-        pad = mask(lambda q: q.rounded_rectangle([px(x - 68), px(436), px(x + 68), px(712)], px(66), fill=255))
-        im.paste(fade(PAD, PAD_LOW, 470, 700), (0, 0), pad)
-    # gozler
-    for x in (cx - 108, cx + 108):
-        d.rounded_rectangle([px(x - 45), px(436), px(x + 45), px(596)], px(43), fill=WHITE)
-    for x, y in curve([(420, 688), ((468, 752), (556, 752), (604, 688))]):
-        d.ellipse([px(x - 21), px(y - 21), px(x + 21), px(y + 21)], fill=WHITE)
-    return im.resize((S, S), Image.LANCZOS)
+def main():
+    with open(os.path.join(ROOT, 'img', 'logo.svg'), encoding='utf-8') as f:
+        svg = f.read()
+    big = shoot([at(svg, POSE)], 1024, 1)
+    big.save(os.path.join(HERE, 'logo.png'), optimize=True)
+    shoot([at(svg, POSE, True)], 512, 1).save(os.path.join(HERE, 'logo_kucuk.png'), optimize=True)
+    for folder in (os.path.join(ROOT, 'img'), os.path.join(HERE, 'res')):
+        big.resize((128, 128), Image.LANCZOS).save(os.path.join(folder, 'logo.png'), optimize=True)
+    shoot([at(svg, i * SANIYE / KARE) for i in range(KARE)], BOY, 8).save(os.path.join(HERE, 'res', 'logo_anim.png'), optimize=True)
 
 
 if __name__ == '__main__':
-    logo().save(os.path.join((sys.argv[1:] or [os.path.dirname(os.path.abspath(__file__))])[0], 'logo.png'))
+    main()
