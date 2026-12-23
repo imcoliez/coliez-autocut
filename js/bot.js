@@ -260,7 +260,7 @@
     me.forEach((x, i) => { const r = el('div', 'botme'); r.append(el('span', '', x), btn('iconbtn', '×', () => { me = me.filter((_, k) => k !== i); save(ME, me); drawMe(); }, T('Sil'))); box.appendChild(r); });
   }
   function show(on) {
-    $('bot').style.display = on ? 'flex' : 'none';
+    $('bot').style.display = on ? 'flex' : 'none'; document.documentElement.classList.toggle('sohbet', on);   // arkadaki sayfa kaymaz
     $('bot_open').classList.toggle('on', on);
     st.chatting(on);   // sohbet acikken model iki mesaj arasinda kapanmaz
     if (!on) { if (listening) listening.stop(); return; }

@@ -555,7 +555,8 @@
   /* Chat Coliez */
   .botbtn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 6px;margin:0 4px 0 0;width:auto;flex:none;font-size:var(--t-s);font-weight:600;color:#fff;background:var(--accent-tint);border:1px solid var(--accent);border-radius:13px}
   .botbtn:hover,.botbtn.on{background:var(--accent)}
-  #bot{position:fixed;left:0;right:0;top:0;bottom:0;z-index:60;flex-direction:column;background:var(--bg);--t-s:13px;--t-m:16px;--t-l:17px;font-size:15px}
+  html.sohbet,html.sohbet body{overflow:hidden}
+  #bot{overscroll-behavior:contain;position:fixed;left:0;right:0;top:0;bottom:0;z-index:60;flex-direction:column;background:var(--bg);--t-s:13px;--t-m:16px;--t-l:17px;font-size:15px}
   #bot button{font-size:14px}
   #bot .botpick,#bot .botasks button{font-size:15px}
   #bot_peek{position:fixed;right:14px;bottom:48px;z-index:55;display:flex;max-width:min(340px,calc(100% - 28px));background:var(--surface-2);border:1px solid var(--accent);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.45);visibility:hidden;opacity:0;transform:translateY(10px);transition:opacity .2s,transform .2s,visibility .2s}
