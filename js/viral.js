@@ -847,6 +847,7 @@
     vrState.dir = dir;
     if (fails.length) throw new Error(`${done}/${items.length} ${T('dikey Shorts çıkarıldı')}. ${T('Çıkarılamayan')}: ${fails.join(' · ')}`);
     log(`✔ ${items.length} ${T('dikey Shorts çıkarıldı')} (${fmt((Date.now() - t0) / 1000)}): ${dir}`);
+    if (window.ACNUDGE) window.ACNUDGE.done('shorts');
     return `${items.length} ${T('Shorts MP4 hazır')} · ${T('klasörü aç düğmesiyle bak')}`;
   }
   const exportVr = (items) => sourceJob(async () => {

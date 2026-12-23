@@ -109,6 +109,11 @@
       go.forEach((k) => r.appendChild(btn('sec', `${T(TAB_NAMES[k])} ${T('sekmesini aç')}`, () => { document.querySelector(`.tab[data-tab="${k}"]`).click(); show(false); })));
       box.appendChild(r);
     }
+    if (m.offers) {   // kendiliginden yazdigi mesajin onerileri
+      const r = el('div', 'mini');
+      m.offers.forEach((o) => r.appendChild(btn('sec', o, () => { if (!running) ask(o); })));
+      box.appendChild(r);
+    }
     if (!m.acts && m.content) {
       const c = btn('botcopy', '', () => { if (A.copyText(B.plain(m.content)) !== false) { c.classList.add('ok'); setTimeout(() => c.classList.remove('ok'), COPIED_MS); } }, T('Kopyala'));
       c.appendChild(icon('i-copy', 14)); box.appendChild(c);
@@ -278,6 +283,15 @@
     box.append(b, btn('iconbtn', '×', () => peek(null), T('Kapat')));
   }
 
+  // Sormadan yazilan mesaj (js/botnudge.js): acik sohbete eklenir, sohbet bossa yeni sohbet olur; pencere kapaliysa altta gorunur
+  function note(text, offers) {
+    const m = { role: 'assistant', content: text, offers };
+    if (!chat) newChat();
+    if (!chat.msgs.length) { chat.title = T('Chat Coliez yazdı'); list.textContent = ''; }
+    add(chat, m); bubble(m); atEnd();
+    if (hidden()) peek(text, chat);
+  }
+
   // ---------- soru - cevap ----------
   function setRunning(r) {
     running = r;
@@ -438,5 +452,5 @@
     log('✔ ' + T('Videonu okudum. Şimdi hakkında ne istersen sorabilirsin.'));
     return true;
   }, null, null, T('Videon okunuyor'));
-  window.ACBOT = { rightClick, running: () => !!running, show, ask, info, listen, read: readVideo };
+  window.ACBOT = { rightClick, note, running: () => !!running, show, ask, info, listen, read: readVideo };
 })();

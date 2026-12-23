@@ -1396,6 +1396,7 @@
     $('mreport').style.display = f.type === 'ok' && f.stats && f.stats.file ? 'block' : 'none';
     renderModal();
     playDone(f.type === 'ok');
+    if (f.type === 'ok' && f.stats && window.ACNUDGE) window.ACNUDGE.done('kesim');
     if (f.type === 'ok' && window.ACREMIND && !document.body.classList.contains('allrun')) window.ACREMIND.check();   // Shorts / kapak hatirlatmasi
   }
   $('mclose').onclick = () => { M.open = false; $('modal').className = 'modal'; };

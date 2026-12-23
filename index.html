@@ -589,6 +589,10 @@
   .mk-bardak{transform-box:fill-box;transform-origin:center;animation:mkic 5s ease-in-out infinite}@keyframes mkic{0%,30%,75%,100%{transform:none}42%,62%{transform:translate(-8px,-4px) rotate(-18deg)}}
   .mk-buhar,.mk-z{animation:mkbuhar 1.6s ease-out infinite}.mk-buhar.b2{animation-delay:-.8s}@keyframes mkbuhar{from{opacity:.9}to{opacity:0;transform:translateY(-5px)}}
   .mk-z{animation:mkz 3s ease-out infinite}.mk-z.b2{animation-delay:1s}.mk-z.b3{animation-delay:2s}@keyframes mkz{0%{opacity:0;transform:none}20%{opacity:1}100%{opacity:0;transform:translate(10px,-18px)}}
+  .mk-yanik{display:none}.yanik .mk-yanik,.mk.fly.cayli .mk-cay{display:inline}.mk.fly:not(.cayli) .mk-cay,.yanik .mk-cay{display:none!important}.mk.fly.cayli .mk-bardak{animation:none}
+  .mk-dokuldu{position:fixed;z-index:499;pointer-events:none;transform-origin:50% 100%;animation:mkdok 5s ease-out both}@keyframes mkdok{0%{transform:scale(.2,.6);opacity:.6}6%{transform:scale(1.06,1.1);opacity:1}10%,75%{transform:none;opacity:1}100%{opacity:0}}
+  .mk-sigara{display:none}body.keyifte .mk.play .mk-sigara{display:inline}.mk-kor{animation:mkkor 2s ease-in-out infinite}@keyframes mkkor{50%{fill:#ffd08a}}
+  .mk-say.teklif{pointer-events:auto;cursor:pointer;box-shadow:0 0 0 2px var(--accent)}.mk-say.teklif:hover{background:#fff}
   .mk-say{position:fixed;z-index:501;padding:6px 12px;background:#f4f7fd;color:#14213f;border-radius:12px;font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none;animation:rise .15s ease-out}
   .botbody{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
   .botside{position:absolute;z-index:3;left:0;top:0;bottom:0;width:min(250px,86%);display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line);transform:translateX(-101%);transition:transform .18s ease}
@@ -749,6 +753,7 @@
 <script defer src="js/mascotplay.js"></script>
 <script defer src="js/bot.js"></script>
 <script defer src="js/mascotlife.js"></script>
+<script defer src="js/botnudge.js"></script>
 <script defer src="js/ctxmenu.js"></script>
 <script defer src="js/cleanup.js"></script>
 <script defer src="js/diag.js"></script>
@@ -1373,6 +1378,7 @@
       <label style="margin-top:0">Dil / Language</label>
       <select id="uilang"><option value="auto">Otomatik (Premiere dili)</option><option value="tr">Türkçe</option><option value="en">English</option></select>
       <label class="chk"><input id="donesound" type="checkbox" checked> İşlem bitince ses çal</label>
+      <label class="chk"><input type="checkbox" id="mk_talk"> Chat Coliez arada kendiliğinden konuşsun</label>
       <div class="row"><label>Ses seviyesi: <b id="donevolv">100</b>%</label><input id="donevol" type="range" min="0" max="100" step="5" value="100" style="width:110px"><button id="testsound" class="sec tiny" title="Sesi dene">▶</button></div>
     </div>
     <details><summary>Gelişmiş analiz</summary>

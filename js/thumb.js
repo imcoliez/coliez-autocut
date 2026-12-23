@@ -796,6 +796,7 @@
     const painted = await paintAll(game);
     if (ST.ep && !episodeNo()) log('ℹ ' + T('Bölüm numarası bulunamadı: Kapak > Bölüm numarası bölümüne elle yaz.'));
     log(`✔ ${thumbs.length} ${T('kapak önerisi hazır')} (1280x720${painted ? `, ${painted} ${T('yapay zekâ çizimi')}` : ''}). ${T('Beğendiklerine tıkla, sonra Seçtiklerimi kaydet\'e bas.')}`);
+    if (window.ACNUDGE) window.ACNUDGE.done('kapak');
     return `${thumbs.length} ${T('kapak önerisi hazır')} · ${T('beğendiklerine tıkla ve kaydet')}`;
   }
 

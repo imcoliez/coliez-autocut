@@ -19,7 +19,7 @@
     @keyframes lg-tus{0%{opacity:1}50%{opacity:.35}}
     @keyframes lg-yayin{50%{opacity:.3}}
     @keyframes lg-ses{from{transform:scaleY(.45)}to{transform:scaleY(1)}}
-    .lg-cay,.lg-uyku{display:none}
+    .lg-cay,.lg-uyku,.lg-sigara{display:none}.keyifte .lg-sigara{display:inline}
     .molada .lg-cay,.uykuda .lg-uyku{display:inline}.molada .lg-kol,.uykuda .lg-kol,.uykuda .lg-kapak,.uykuda .lg-cizgi,.uykuda .lg-yayin{display:none}
     .lg-bardak{animation:lg-ic 5s ease-in-out infinite}.lg-buhar{animation:lg-buhar 1.6s ease-out infinite}.lg-z{animation:lg-z 3s ease-out infinite}.lg-z2{animation-delay:1s}.lg-z3{animation-delay:2s}
     .uykuda .lg-bas{animation:lg-nefes 4s ease-in-out infinite}.uykuda .lg-ses{animation:none;transform:scaleY(.2)}.uykuda .lg-ekran{opacity:.55}
@@ -48,7 +48,8 @@
       <rect x="50" y="104" width="28" height="56" rx="14" fill="#eaf1ff"/><rect x="178" y="104" width="28" height="56" rx="14" fill="#eaf1ff"/>
       <g class="lg-yuz"><g class="lg-goz"><g class="lg-kapak"><rect x="97" y="106" width="19" height="33" rx="9.5" fill="#fff"/><rect x="140" y="106" width="19" height="33" rx="9.5" fill="#fff"/></g></g>
       <path class="lg-uyku" d="M95 122q11 11 22 0M138 122q11 11 22 0" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
-      <path d="M114 152q14 13 28 0" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/></g>
+      <path d="M114 152q14 13 28 0" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+        <g class="lg-sigara"><path d="M116 156L82 148" stroke="#f4f7fd" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="147" r="6" fill="#ff7a3c"/><g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path class="lg-buhar" d="M76 134q-8-10 0-20"/><path class="lg-buhar lg-s2" d="M84 130q-8-10 0-20"/></g></g></g>
     </g>
     <g class="lg-mik">
     <path d="M246 232V190L212 168" fill="none" stroke="#0a1226" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>

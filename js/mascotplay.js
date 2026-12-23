@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const GRAVITY = 2600, BOUNCE = 0.52, DRAG = 0.6, SWING = 95, SWING_DRAG = 7, TILT = 0.012, TILT_MAX = 75, REST = 70, FLY_MAX = 1.6;
-  const SHAKE_MS = 1100, SHAKE_TURNS = 5, TAP_PX = 5, HOME_MS = 420, DIZZY_MS = 1900, MOOD_MS = 1100, THROW_MIN = 900, LOOK_X = 5.5, LOOK_Y = 4.5;
+  const SHAKE_MS = 1100, SHAKE_TURNS = 5, TAP_PX = 5, HOME_MS = 420, DIZZY_MS = 1900, MOOD_MS = 1100, THROW_MIN = 900, BURN_SHOW = 1100, BURN_MS = 5000, PUDDLE_MS = 5000, LOOK_X = 5.5, LOOK_Y = 4.5;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // Serbest ucus: yer cekimi, duvarlardan sekme. s: {x, y, vx, vy, a, va}; box: {w, h, size}
@@ -32,6 +32,10 @@
   const EXTRA = '<g class="mk-cay"><g class="mk-bardak"><g fill="none" stroke="#dfe9ff" stroke-width="1.5" stroke-linecap="round"><path class="mk-buhar" d="M45 41q-2-2.5 0-5"/><path class="mk-buhar b2" d="M49 41q-2-2.5 0-5"/></g><path d="M52 47h2.500a3 3 0 0 1 0 6H52" fill="none" stroke="#f4f7fd" stroke-width="2"/><path d="M41 44h12v8q0 4-4 4h-4q-4 0-4-4z" fill="#f4f7fd"/><path d="M42.5 45.800h9" stroke="#c0592b" stroke-width="1.8"/><circle cx="41" cy="51" r="3.4" fill="#5c8bf0"/></g></g>';
   const PILLOW = '<rect class="mk-uyku" x="-10" y="52" width="46" height="13" rx="6.5" fill="#dfe9ff"/>', QUILT = '<path class="mk-uyku" d="M30 59V36q0-5 6-5h20q12 0 12 14v14z" fill="#24407f"/><path class="mk-uyku" d="M30 40q0-9 6-9h3v28h-9z" fill="#9dbcff"/><g class="mk-uyku" fill="none" stroke="#dfe9ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path class="mk-z" d="M20 14h5l-5 6h5"/><path class="mk-z b2" d="M20 14h5l-5 6h5"/><path class="mk-z b3" d="M20 14h5l-5 6h5"/></g>';
   const SHUT = '<path class="mk-uyku" d="M21 33q4 4 8 0M35 33q4 4 8 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>';
+  // Cay dokulunce: govde kizarir, basindan duman cikar
+  const BURN = '<g class="mk-yanik"><path d="M32 15c13 0 19 8 19 20s-6 20-19 20-19-8-19-20 6-20 19-20z" fill="#ff4b3e" opacity=".5"/><g fill="none" stroke="#eef3ff" stroke-width="2.4" stroke-linecap="round"><path class="mk-buhar" d="M24 7q-4-4 0-8"/><path class="mk-buhar b2" d="M32 5q-4-4 0-8"/><path class="mk-buhar" d="M40 7q-4-4 0-8"/></g></g>';
+  const PUDDLE = '<svg width="150" height="70" viewBox="0 0 150 70"><g fill="none" stroke="#eef3ff" stroke-width="3" stroke-linecap="round" opacity=".8"><path class="mk-buhar" d="M48 44q-7-8 0-16"/><path class="mk-buhar b2" d="M66 40q-7-8 0-16"/><path class="mk-buhar" d="M84 44q-7-8 0-16"/></g><g fill="#b23a26"><ellipse cx="66" cy="60" rx="60" ry="9"/><circle cx="8" cy="50" r="3"/><circle cx="128" cy="47" r="4"/><circle cx="118" cy="36" r="2.5"/><circle cx="20" cy="39" r="2.5"/></g><ellipse cx="54" cy="57" rx="22" ry="2.5" fill="#e07a5f" opacity=".7"/><g transform="rotate(74 112 50)"><path d="M118 44h5a6 6 0 0 1 0 12h-5" fill="none" stroke="#dfe9ff" stroke-width="4"/><path d="M96 38h24v16q0 8-8 8h-8q-8 0-8-8z" fill="#f4f7fd"/></g></svg>';
+  const SMOKE = '<g class="mk-sigara"><path d="M28 46L15 43" stroke="#f4f7fd" stroke-width="2.8" stroke-linecap="round"/><path d="M28 46l-4-.9" stroke="#e0a25a" stroke-width="2.8" stroke-linecap="round"/><circle class="mk-kor" cx="14.5" cy="42.9" r="1.9" fill="#ff7a3c"/><g fill="none" stroke="#dfe9ff" stroke-width="1.5" stroke-linecap="round"><path class="mk-buhar" d="M13 38q-3-4 0-8t0-8"/><path class="mk-buhar b2" d="M11 38q3-4 0-8t0-8"/></g></g>';
   const FACES = {   // gozlerin yerine gecen cizimler
     mutlu: '<path d="M21 35q4-7 8 0M35 35q4-7 8 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
     saskin: '<circle cx="25" cy="32" r="5" fill="#fff"/><circle cx="39" cy="32" r="5" fill="#fff"/><circle cx="25" cy="32" r="1.8" fill="#1b2f66"/><circle cx="39" cy="32" r="1.8" fill="#1b2f66"/>',
@@ -46,9 +50,10 @@
     g('mk-alt', PILLOW, s);
     const body = g('mk-body', '', s);
     Array.from(document.getElementById('maskot').childNodes).forEach((n) => body.appendChild(n.cloneNode(true)));
+    g('mk-kizar', BURN, body);
     const look = g('mk-look', '', body);   // yuz (gozler + agiz) fareye doner; gozun kendisi kirpma hareketinde oldugu icin ayri grup
     [body.querySelector('.mk-eyes'), body.querySelector('path[d^="M27 44"]')].forEach((n) => look.appendChild(n));
-    g('mk-face', '', look); g('mk-shut', SHUT, look); g('mk-ust', EXTRA + QUILT, s);
+    g('mk-face', '', look); g('mk-shut', SHUT + SMOKE, look); g('mk-ust', EXTRA + QUILT, s);
     return s;
   }
   function mood(s, name) {
@@ -58,20 +63,24 @@
     s.querySelector('.mk-face').innerHTML = FACES[name] || '';   // yalnizca yukaridaki sabit cizimler
     if (mouth) mouth.setAttribute('d', MOUTH[name] || mouth.dataset.d);
   }
-  const SAY_MS = 1300, LETTER_MS = 55;   // uzun laf daha uzun durur
-  function say(s, text) {
+  const SAY_MS = 1300, OFFER_MS = 5000, LETTER_MS = 55;   // uzun laf daha uzun durur
+  // go: balona tiklaninca yapilacak is (teklifler)
+  function say(s, text, go) {
     document.querySelectorAll('.mk-say').forEach((x) => x.remove());
     const r = s.getBoundingClientRect(), b = document.createElement('div');
-    b.className = 'mk-say'; b.textContent = T(text);
+    b.className = 'mk-say' + (go ? ' teklif' : ''); b.textContent = T(text);
+    if (go) b.addEventListener('click', () => { b.remove(); go(); });
     document.body.appendChild(b);
     b.style.left = clamp(r.left + r.width / 2 - b.offsetWidth / 2, 6, root.innerWidth - b.offsetWidth - 6) + 'px';
     const above = r.top - b.offsetHeight - 6;
     b.style.top = (above < 6 ? Math.max(6, r.top + r.height / 2 - b.offsetHeight / 2) : above) + 'px';
     if (above < 6) b.style.left = clamp(r.right + 6, 6, root.innerWidth - b.offsetWidth - 6) + 'px';   // ustte yer yoksa yanina: sekmeleri kapatmaz
-    setTimeout(() => b.remove(), SAY_MS + b.textContent.length * LETTER_MS);
+    setTimeout(() => b.remove(), (go ? OFFER_MS : SAY_MS) + b.textContent.length * LETTER_MS);
   }
   const POKE = ['Gıdıklandım!', 'Buradayım!', 'Hop!', 'Efendim?', 'Dokunma, iş yapıyorum!', 'Tamam tamam, duydum!', 'Bir daha dürtsene!', 'Kulaklığım kaydı!'];
   const DIZZY = ['Başım döndü!', 'Yavaş, midem bulandı!', 'Dünya mı dönüyor, ben mi?', 'Dur, çayım dökülecek!'], THROWN = ['Uçuyorum!', 'Tut beni!', 'Yere bakma, yere bakma!', 'Yumuşak iniş lütfen!'], LANDED = ['Bir daha yapalım!', 'Ayaklarım yere bastı!', 'Güzel atıştı!', 'Oh, evim evim!'];
+  const SPILT = ['Ah, aman, yandım!', 'Çayım! Güzelim çayım!', 'Yandım, su getirin!', 'O daha yeni demlenmişti!', 'Haşlandım resmen!', 'Bunu kim temizleyecek şimdi?'], AFTER = ['Yeni çay senden artık.', 'Bir daha elimde çay varken yapma!', 'Oh, biraz serinledim.', 'Olan çaya oldu...'];
+  const ASLEEP = ['Ah, sonunda geldin!', 'Ama ne güzel uyuyordum!', 'Ne oluyor, deprem mi?', 'Beş dakika daha!', 'İnsan bir seslenir önce!', 'Tam rüyanın en güzel yeriydi!', 'Kalktım kalktım, sallama!'], TEA_HELD = ['Dikkat, elimde çay var!', 'Yavaş, dökülecek!', 'Çayımı bitirseydim bari!'];
   const lastSaid = {};
   // Ayni listeden art arda ayni laf cikmaz
   function pick(list) { const key = list[0], rest = list.filter((x) => x !== lastSaid[key]); return (lastSaid[key] = rest[Math.floor(Math.random() * rest.length)] || list[0]); }
@@ -82,12 +91,16 @@
       if (e.button || held) return;
       e.preventDefault(); root.getSelection().removeAllRanges();
       const r = s.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, turns = [];
-      let fly = null, x = r.left, y = r.top, a = 0, va = 0, px = e.clientX, py = e.clientY, vx = 0, vy = 0, lastV = 0, dir = 0, last = 0, on = true, dizzy = false, raf = 0;
+      const was = document.body.classList, asleep = was.contains('uykuda');
+      let tea = was.contains('molada'), fly = null, x = r.left, y = r.top, a = 0, va = 0, px = e.clientX, py = e.clientY, vx = 0, vy = 0, lastV = 0, dir = 0, last = 0, on = true, dizzy = false, burnt = false, raf = 0;
       held = true;
       const paint = (sx, sy) => { fly.style.transform = `translate(${x}px,${y}px) rotate(${a}deg) scale(${sx || 1},${sy || 1})`; };
       const lift = () => {
         fly = live(size); fly.classList.add('fly'); document.body.appendChild(fly);
         fly.style.transformOrigin = `${dx}px ${dy}px`; s.style.visibility = 'hidden';
+        if (tea) fly.classList.add('cayli');
+        wake();
+        if (asleep || tea) say(fly, pick(asleep ? ASLEEP : TEA_HELD));
         mood(fly, 'saskin'); paint(); last = 0; raf = requestAnimationFrame(tick);
       };
       function tick(now) {
@@ -110,28 +123,31 @@
       const up = () => {
         document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); root.removeEventListener('blur', up);
         on = false; cancelAnimationFrame(raf);
-        if (!fly) { held = false; poke(s); return; }
+        if (!fly) { held = false; if (asleep) { wake(); cheer(s, pick(ASLEEP)); } else poke(s); return; }
         toss();
       };
       function toss() {
         const box = { w: root.innerWidth, h: root.innerHeight, size };
-        let st = { x: clamp(x, 0, box.w - size), y, vx: clamp(vx, -2200, 2200), vy: clamp(vy, -2200, 1800), a, va: va + vx * 0.15 }, t0 = 0, squash = 0;
+        let st = { x: clamp(x, 0, box.w - size), y, vx: clamp(vx, -2200, 2200), vy: clamp(vy, -2200, 1800), a, va: va + vx * 0.15 }, t0 = 0, squash = 0, slow = 0;
         last = 0; fly.style.transformOrigin = '50% 100%';
-        if (!dizzy && Math.hypot(st.vx, st.vy) > THROW_MIN) say(fly, pick(THROWN));
+        if (!dizzy && !tea && Math.hypot(st.vx, st.vy) > THROW_MIN) say(fly, pick(THROWN));
         const loop = (now) => {
           if (!t0) t0 = now;
           const dt = last ? Math.min(0.032, (now - last) / 1000) : 0.016; last = now;
           st = step(st, dt, box); squash = Math.max(squash * 0.8, Math.min(0.32, st.hit / 4200));
+          if (tea && st.hit) { tea = false; burnt = true; spill(st.x + size / 2, box.h); fly.classList.remove('cayli'); fly.classList.add('yanik'); mood(fly, 'saskin'); say(fly, pick(SPILT)); }
           ({ x, y, a } = st); paint(1 + squash, 1 - squash);
+          if (burnt && !slow) slow = now + BURN_SHOW;   // dokuldugu gorulsun, hemen kalkmasin
+          if (now < slow) return requestAnimationFrame(loop);
           if ((now - t0) / 1000 < FLY_MAX && (Math.abs(st.vx) > 25 || Math.abs(st.vy) > 0 || y < box.h - size)) requestAnimationFrame(loop);
           else home();
         };
         requestAnimationFrame(loop);
       }
       function home() {   // yerine zipla
-        const there = s.isConnected && s.getBoundingClientRect(), done = () => { fly.remove(); s.style.visibility = ''; held = false; if (s.isConnected) { mood(s, dizzy ? 'donmus' : 'mutlu'); s.classList.add('land'); if (!dizzy && Math.random() < 0.6) say(s, pick(LANDED)); setTimeout(() => { mood(s, ''); s.classList.remove('land'); }, dizzy ? DIZZY_MS : MOOD_MS); } };
+        const there = s.isConnected && s.getBoundingClientRect(), done = () => { fly.remove(); s.style.visibility = ''; held = false; if (s.isConnected) { mood(s, dizzy ? 'donmus' : burnt ? 'saskin' : 'mutlu'); s.classList.add('land'); if (burnt) { s.classList.add('yanik'); say(s, pick(AFTER)); setTimeout(() => s.classList.remove('yanik'), BURN_MS); } else if (!dizzy && Math.random() < 0.6) say(s, pick(LANDED)); setTimeout(() => { mood(s, ''); s.classList.remove('land'); }, dizzy || burnt ? DIZZY_MS : MOOD_MS); } };
         if (!there || !there.width) return done();
-        if (!dizzy) mood(fly, 'mutlu');
+        if (!dizzy && !burnt) mood(fly, 'mutlu');
         const x0 = x, y0 = y, a0 = ((a + 180) % 360 + 360) % 360 - 180, up2 = Math.min(140, 40 + Math.abs(there.left - x0) * 0.3);
         let t0 = 0;
         const loop = (now) => {
@@ -144,6 +160,13 @@
       }
       document.addEventListener('mousemove', move); document.addEventListener('mouseup', up); root.addEventListener('blur', up);
     });
+  }
+  const wake = () => { if (root.ACLIFE) root.ACLIFE.wake(); };
+  function spill(x, floor) {
+    const p = document.createElement('div');
+    p.className = 'mk-dokuldu'; p.innerHTML = PUDDLE;   // sabit cizim
+    p.style.left = clamp(x - 75, 0, Math.max(0, root.innerWidth - 150)) + 'px'; p.style.top = floor - 70 + 'px';
+    document.body.appendChild(p); setTimeout(() => p.remove(), PUDDLE_MS);
   }
   function poke(s) { cheer(s, pick(POKE)); }
   function cheer(s, text) {

@@ -398,6 +398,7 @@
       if (window.ACCLEAN) window.ACCLEAN.run(); // edit bitti: eklentinin gecici dosyalari silinir
       if (window.ACREMIND && !stopped && rep.some((r) => r.ok)) window.ACREMIND.check();   // Shorts ya da kapak yapilmadiysa render oncesi hatirlat
       if (A.playDone) A.playDone(!bad);
+      if (window.ACNUDGE && !stopped && !bad) window.ACNUDGE.done('hepsi');
     }
   }
 
