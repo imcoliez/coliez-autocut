@@ -85,7 +85,8 @@
     b.style.left = clamp(r.left + r.width / 2 - b.offsetWidth / 2, 6, root.innerWidth - b.offsetWidth - 6) + 'px';
     const above = r.top - b.offsetHeight - 6;
     b.style.top = (above < 6 ? Math.max(6, r.top + r.height / 2 - b.offsetHeight / 2) : above) + 'px';
-    if (above < 6) b.style.left = clamp(r.right + 6, 6, root.innerWidth - b.offsetWidth - 6) + 'px';   // ustte yer yoksa yanina: sekmeleri kapatmaz
+    if (above < 6 && s.closest('.bothead')) b.style.top = r.bottom + 6 + 'px';   // sohbet basligindaki adi kapatmasin
+    else if (above < 6) b.style.left = clamp(r.right + 6, 6, root.innerWidth - b.offsetWidth - 6) + 'px';   // ustte yer yoksa yanina: sekmeleri kapatmaz
     setTimeout(() => b.remove(), (go ? OFFER_MS : SAY_MS) + b.textContent.length * LETTER_MS);
   }
   const POKE = ['Gıdıklandım!', 'Buradayım!', 'Hop!', 'Efendim?', 'Dokunma, iş yapıyorum!', 'Tamam tamam, duydum!', 'Bir daha dürtsene!', 'Kulaklığım kaydı!'];

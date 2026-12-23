@@ -93,7 +93,7 @@
   }
   // Laf bazen sohbetteki buyuk figurden, bazen ustteki logodan gelir (sohbet kapaliysa hep logodan)
   function talk(kind, line, go) {
-    const M = root.ACMASCOT, shown = Array.from(document.querySelectorAll('svg.mk.play')).filter((x) => x.getBoundingClientRect().width > 40)[0], big = kind === 'woke' || Math.random() < BIG_ODDS ? shown : null, s = big || document.querySelector('h1 .logo');
+    const M = root.ACMASCOT, shown = Array.from(document.querySelectorAll('svg.mk.play')).filter((x) => x.getBoundingClientRect().width > 40)[0], open = document.getElementById('bot').style.display !== 'none', big = kind === 'woke' || Math.random() < BIG_ODDS ? shown : null, s = big || document.querySelector(open ? '.bothead svg.mk' : 'h1 .logo');   // sohbet logoyu orter: laf onun basligindaki figurden gelir
     if (!M || !s || quiet()) return;
     spoke = now();
     if (kind === 'woke' && big) M.cheer(big, M.pick(SAY.woke)); else M.say(s, line || M.pick(SAY[kind]), go);
