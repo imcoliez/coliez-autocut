@@ -104,6 +104,7 @@
   }
 
   // Kaydedilen kapak bilgisi (sonradan duzenlemek icin) dogrulanir
+  const PARTS = typeof window !== 'undefined' && window.ACCOVERPARTS ? window.ACCOVERPARTS : require('./coverparts.js');
   function readMeta(obj) {
     if (!obj || typeof obj !== 'object' || typeof obj.frame !== 'string') return null;
     const text = Array.isArray(obj.text) ? [String(obj.text[0] || ''), String(obj.text[1] || '')] : ['', ''];
@@ -112,7 +113,7 @@
     const name = (v) => (typeof v === 'string' && v && !/[\\/]/.test(v) ? v : '');
     return { file: obj.frame, art: name(obj.art), cut: name(obj.mask), look: String(obj.look || 'kahraman'), fx: String(obj.fx || 'altin'), spot: Number.isInteger(obj.spot) ? obj.spot : -1, seed: n(obj.seed, 1), t: n(obj.t, 0), text, alts, size: Math.max(50, Math.min(160, n(obj.size, 100))),
       tOff: { x: n(obj.tOff && obj.tOff.x, 0), y: n(obj.tOff && obj.tOff.y, 0) }, lOff: { x: n(obj.lOff && obj.lOff.x, 0), y: n(obj.lOff && obj.lOff.y, 0) },
-      game: typeof obj.game === 'string' ? obj.game : '' };
+      parts: PARTS.read(obj.parts), game: typeof obj.game === 'string' ? obj.game : '' };
   }
 
   // Secilen klasorde kapak yoksa: videonun klasoru secilmistir (icindeki Shorts), ya da ust klasor (en yeni video)
@@ -130,7 +131,7 @@
   if (typeof window === 'undefined' || !window.ACF || !window.ACPAINT) return;
 
   // ---------- panel tarafi ----------
-  const fs = require('fs'), path = require('path'), SC = window.ACSCENETEXT, CS = window.ACCOVERSTYLE, P = window.ACPAINT;
+  const fs = require('fs'), path = require('path'), SC = window.ACSCENETEXT, CS = window.ACCOVERSTYLE, P = window.ACPAINT, CP = window.ACCOVERPARTS;
   const $ = (id) => document.getElementById(id);
   const T = (x) => (window.ACI18N && window.ACI18N.t ? window.ACI18N.t(x) : x);
   const val = (id, def) => { const e = $(id); return e && e.value ? e.value : def; };
@@ -166,9 +167,9 @@
     g.imageSmoothingQuality = 'high';
     g.drawImage(src, 0, 0, CW, CH);
     g.filter = 'none';
-    const r = SC.draw(g, { img: src, W: CW, H: CH, subject: P.subjectFor(d, CW, CH), lines: d.text.map((l) => String(l || '').trim().toLocaleUpperCase('tr')), style: d.fx, scale: (d.size || 100) / 100,
-      spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, logo: gameLogo && (!on || on.checked) ? { img: gameLogo, scale: (+val('vr_clogosize', 100) || 100) / 100, off: d.lOff } : null });
-    d.lBox = r.lBox; d.at = r.spot;
+    const r = SC.draw(g, { img: src, W: CW, H: CH, subject: P.subjectFor(d, CW, CH), lines: d.text.map((l) => String(l || '').trim().toLocaleUpperCase('tr')), parts: d.parts, style: d.fx, scale: (d.size || 100) / 100,
+      spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, logo: gameLogo && (!on || on.checked) ? { img: gameLogo, scale: ((+val('vr_clogosize', 100) || 100) / 100) * CP.get(d, 'logo').s, off: d.lOff } : null });
+    d.lBox = r.lBox; d.rBoxes = r.rows; d.at = r.spot;
     if (!$('th_frame') || $('th_frame').checked) {
       const B = Math.round((+val('th_fw', 14) || 0) * BORDER_SCALE);
       if (B > 0) {
@@ -195,7 +196,7 @@
       } catch (e) { /* kapagin kendisi kayitli */ }
     }
     try {
-      fs.writeFileSync(metaOf(d.out), JSON.stringify({ frame: path.basename(d.raw || ''), art: d.pic ? path.basename(artOf(d.out)) : '', mask: d.pic && d.mask ? path.basename(cutOf(d.out)) : '', look: d.look, fx: d.fx, spot: d.spot, seed: d.seed, t: d.t, text: d.text, alts: d.alts || [], size: d.size, tOff: d.tOff, lOff: d.lOff, game: gameName }), 'utf8');
+      fs.writeFileSync(metaOf(d.out), JSON.stringify({ frame: path.basename(d.raw || ''), art: d.pic ? path.basename(artOf(d.out)) : '', mask: d.pic && d.mask ? path.basename(cutOf(d.out)) : '', look: d.look, fx: d.fx, spot: d.spot, seed: d.seed, t: d.t, text: d.text, alts: d.alts || [], size: d.size, tOff: d.tOff, lOff: d.lOff, parts: d.parts, game: gameName }), 'utf8');
     } catch (e) { /* bilgi yazilamazsa kapak yine kayitli */ }
   }
   // ham kareyi (yazisiz) kapagin yanina kaydet: sonradan acilip yazisi degistirilebilsin
@@ -240,12 +241,15 @@
     const d = covers[k], r = d.cv.getBoundingClientRect(), sc = CW / r.width;
     const px = (ev.clientX - r.left) * sc, py = (ev.clientY - r.top) * sc, b = d.lBox;
     const onLogo = !!b && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
-    const o0 = Object.assign({ x: 0, y: 0 }, onLogo ? d.lOff : d.tOff), x0 = ev.clientX, y0 = ev.clientY;
+    const line = onLogo ? '' : ed.grab(d, px, py);
+    if (onLogo) ed.part('logo');
+    const o0 = Object.assign({ x: 0, y: 0 }, line ? CP.get(d, line) : onLogo ? d.lOff : d.tOff), x0 = ev.clientX, y0 = ev.clientY;
     let moved = false;
     const move = (e) => {
       const dx = (e.clientX - x0) * sc, dy = (e.clientY - y0) * sc;
       if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-      if (onLogo) d.lOff = { x: Math.max(-CW, Math.min(CW, o0.x + dx)), y: Math.max(-CH, Math.min(CH, o0.y + dy)) };
+      if (line) CP.set(d, line, { x: o0.x + dx, y: o0.y + dy });
+      else if (onLogo) d.lOff = { x: Math.max(-CW, Math.min(CW, o0.x + dx)), y: Math.max(-CH, Math.min(CH, o0.y + dy)) };
       else d.tOff = { x: Math.max(-CW / 2, Math.min(CW / 2, o0.x + dx)), y: Math.max(-CH / 2, Math.min(CH / 2, o0.y + dy)) };
       render(d.cv, d);
     };
@@ -365,8 +369,8 @@
   $('vr_cl2').oninput = edit;
   $('vr_cprev').onclick = () => shift(-1);
   $('vr_cnext').onclick = () => shift(1);
-  $('vr_cspot').onclick = () => { const d = covers[selected]; if (d) { d.spot = ((d.at || 0) + 1) % SC.spotsOf(true).length; d.tOff = { x: 0, y: 0 }; render(d.cv, d); save(d); } };
-  $('vr_creset').onclick = () => { const d = covers[selected]; if (d) { d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; d.size = 100; if ($('vr_csize')) $('vr_csize').value = 100; render(d.cv, d); save(d); } };
+  $('vr_cspot').onclick = () => { const d = covers[selected]; if (d) { d.spot = ((d.at || 0) + 1) % SC.spotsOf(true).length; CP.unmove(d); d.tOff = { x: 0, y: 0 }; render(d.cv, d); save(d); } };
+  $('vr_creset').onclick = () => { const d = covers[selected]; if (d) { d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; CP.unmove(d); d.size = 100; if ($('vr_csize')) $('vr_csize').value = 100; render(d.cv, d); save(d); } };
   if ($('vr_csize')) $('vr_csize').oninput = () => { const d = covers[selected]; if (!d) return; d.size = +$('vr_csize').value || 100; render(d.cv, d); saveSoon(d); };
   if ($('vr_cload')) {
     $('vr_cload').onclick = async () => {

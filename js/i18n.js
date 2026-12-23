@@ -16,6 +16,13 @@
 
   // ---- sabit metinler (tam eslesme, bosluklar kirpilarak) ----
   const EN = {
+    "Logo": "Logo",
+    "Numara yazısı": "Number text",
+    "boş = kendi numarası": "empty = its own number",
+    "Kapakla aynı": "Same as the cover",
+    "Bu parçayı sıfırla": "Reset this part",
+    "Hangi yazıyı düzenliyorsun?": "Which text are you editing?",
+    "Bir yazıyı seç: boyunu, rengini, eğimini ve yerini yalnızca onun için değiştir. Kapakta sürükleyince yalnızca o oynar.": "Pick a text to change the size, colour, tilt and place of that one only. Dragging on the cover then moves only that text.",
     "Yapay zekâ çiziyor": "The AI is drawing",
     "Fareyi üstünde tut: önizle · Tıkla: büyük ve sesli aç": "Hover to preview · Click to open large with sound",
     "Önizleme hazırlanamadı": "Could not prepare the preview",

@@ -106,6 +106,10 @@
   .thpick.sel .thtick{background:var(--accent)}
   .thpick.wait canvas{opacity:.35}
   .thpick.wait::after{content:attr(data-wait);position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:12px;font-weight:600;pointer-events:none}
+  .parts{margin:8px 0;padding:8px 9px;background:var(--surface-2);border-radius:4px}
+  .partttl{font-size:11px;font-weight:600;margin-bottom:5px}
+  .partseg button{flex:1;padding:5px 4px;font-size:11px}
+  .partbody{margin-top:6px}
   .whyhd{cursor:pointer}
   .whyhd .more{float:right;color:var(--muted);text-decoration:underline}
   .why.full{padding:9px 10px;opacity:1;background:var(--surface-2);border-left:3px solid #6b7280;font-size:11px;line-height:1.45}
@@ -551,6 +555,7 @@
 <script defer src="js/shortscore.js"></script>
 <script defer src="js/hoverplay.js"></script>
 <script defer src="js/remind.js"></script>
+<script defer src="js/coverparts.js"></script>
 <script defer src="js/titlefx.js"></script>
 <script defer src="js/scenetext.js"></script>
 <script defer src="js/coverstyle.js"></script>
@@ -845,6 +850,7 @@
         <div id="vr_calts" class="mini" style="display:none" title="Yerel modelin yazdığı diğer seçenekler"></div>
         <div class="row"><label>Yazı boyutu</label><input id="vr_csize" type="range" min="50" max="160" step="5" value="100"></div>
         <div class="row"><label class="chk" style="flex:1"><input id="vr_clogo" type="checkbox" checked> Oyun logosu</label><input id="vr_clogosize" type="range" min="40" max="200" step="5" value="100" title="Logo boyutu (%)"></div>
+        <div id="vr_cparts" class="parts"></div>
         <div class="row"><label>Resim tarzı</label><select id="vr_clook"></select></div>
         <div class="row"><label>Yazı tarzı</label><select id="vr_cfx"></select></div>
         <div class="row"><input id="vr_cwish" type="text" maxlength="300" style="flex:1" placeholder="Ne değişsin? ör. arkada patlama olsun, yazıyı kırmızı yap"><button id="vr_cwishgo" class="sec tiny">Uygula</button></div>
@@ -943,6 +949,7 @@
         <input id="th_l1" type="text" placeholder="1. satır">
         <input id="th_l2" type="text" placeholder="2. satır" style="margin-top:4px">
         <div id="th_alts" class="mini" style="display:none" title="Yerel modelin yazdığı diğer seçenekler"></div>
+        <div id="th_parts" class="parts"></div>
         <div class="row"><label>Resim tarzı</label><select id="th_look"></select></div>
         <div class="row"><label>Yazı tarzı</label><select id="th_fx"></select></div>
         <div class="row"><input id="th_wish" type="text" maxlength="300" style="flex:1" placeholder="Ne değişsin? ör. arkada patlama olsun, yazıyı kırmızı yap"><button id="th_wishgo" class="sec tiny">Uygula</button></div>

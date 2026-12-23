@@ -71,8 +71,9 @@
   }
 
   // Kucuk parcanin (logo, bolum numarasi) kosesi: yaziya ve karaktere en az degen. boxes ve sonuc piksel; sag alt en son (YouTube sure yazisi)
+  const TIME_H = 0.085;   // YouTube'un sure kutusu sag alt kosede durur: oraya konan parca onun ustunde kalir
   const EDGE = 0.032, CORNERS = ['lt', 'rt', 'lb', 'rb'], CORNER_COST = { lt: 0, rt: 0.02, lb: 0.05, rb: 0.3 };
-  function cornerAt(pos, w, h, W, H) { const e = EDGE * W; return { x: pos[0] === 'l' ? e : W - e - w, y: pos[1] === 't' ? e : H - e - h, w, h }; }
+  function cornerAt(pos, w, h, W, H) { const e = EDGE * W; return { x: pos[0] === 'l' ? e : W - e - w, y: pos[1] === 't' ? e : H - e - h - (pos === 'rb' && W > H ? TIME_H * H : 0), w, h }; }
   const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (a.w * a.h || 1);
   function bestCorner(w, h, W, H, boxes, sub) {
     let best = null, low = Infinity;
@@ -293,7 +294,7 @@
   }
   function tag(g, o, x, y) {
     const { W, H, img } = o, s = tagSize(g, o), mat = materialOf(o.style, o.color), sun = lightOf(img), box = { x, y, w: s.w, h: s.h }, vp = { x: W / 2, y: H * 0.78 };
-    const write = (name, fill) => { const c = layer(name, W, H); c.font = `${o.size}px ${o.font || FONT}`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = fill(c); c.fillText(o.text, x + s.m.left, y + s.m.asc); return c; };
+    const write = (name, fill) => { const c = layer(name, W, H); c.font = `${o.size}px ${o.font || FONT}`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = fill(c); c.save(); c.translate(x + s.w / 2, y + s.h / 2); c.rotate(o.tilt || 0); c.translate(-x - s.w / 2, -y - s.h / 2); c.fillText(o.text, x + s.m.left, y + s.m.asc); c.restore(); return c; };
     const sil = write('kalip', () => '#fff'), F = write('yuz', (c) => faceOf(c, mat, y, y + s.h));
     brushed(F, String(o.seed || 1) + 'no', box, o.size);
     light(F, sil.canvas, img, W, H, o.size, sun, mat.edge, 1);
@@ -320,7 +321,7 @@
     const x = spot.align === 'left' ? spot.x * W : spot.align === 'right' ? (spot.x + spot.w) * W - block.width : spot.x * W + (box.w - block.width) / 2;
     const y = spot.valign === 'top' ? spot.y * H : spot.valign === 'bottom' ? (spot.y + spot.h) * H - block.height : spot.y * H + (box.h - block.height) / 2;
     const off = o.off || { x: 0, y: 0 };
-    return { block, x: x + off.x, y: y + off.y, w: block.width, h: block.height, letters: block.rows.flatMap((r) => letterBoxes(g, r, o.font || FONT).map((b) => ({ x: x + off.x + r.x + b.x, y: y + off.y + r.base - r.asc, w: b.w, h: r.asc }))) };
+    return { block, x: x + off.x, y: y + off.y, w: block.width, h: block.height, letters: block.rows.flatMap((r) => letterBoxes(g, r, o.font || FONT).map((b) => ({ slot: r.slot, x: x + off.x + r.x + b.x, y: y + off.y + r.base - r.asc, w: b.w, h: r.asc }))) };
   }
   // Logonun yeri: yatayda en bos kose, dikeyde yazinin ustu (yer yoksa alti)
   const LOGO_HIDE_MAX = 0.1, LOGO_WIDE = [0.26, 0.21], LOGO_TALL = [0.43, 0.09], TALL_TOP = 0.112;
@@ -335,6 +336,22 @@
     } else c = bestCorner(w, h, W, H, [p], sub);
     return Object.assign(c, { x: c.x + off.x, y: c.y + off.y });
   }
+  // Satirlarin tek tek ayari (coverparts.js): blogun icindeki yeri + kendi boyu, egimi, kaymasi, malzemesi
+  function rowsOf(p, o, mat) {
+    const ca = Math.cos(o.tilt || 0), sa = Math.sin(o.tilt || 0), bx = p.x + p.w / 2, by = p.y + p.h / 2;
+    return p.block.rows.map((r) => {
+      const q = (o.parts && o.parts[r.slot]) || {}, s = q.s || 1, dx = q.x || 0, dy = q.y || 0, cx = r.x + r.width / 2 - p.w / 2, cy = r.base - r.asc / 2 - p.h / 2;
+      const X = bx + cx * ca - cy * sa + dx, Y = by + cx * sa + cy * ca + dy, w = r.width * s, h = (r.asc + r.desc) * s;
+      return { r, slot: r.slot, s, dx, dy, a: ((q.tilt || 0) * Math.PI) / 180, cx, cy, own: q.fx || q.col ? (q.col || q.fx) : '', mat: q.fx || q.col ? materialOf(q.fx || o.style, q.col) : mat,
+        box: { x: X - w / 2, y: Y - (r.asc * s) / 2, w, h },
+        map: (b) => ({ x: X + (b.x - bx - cx) * s, y: Y + (b.y - by - cy) * s, w: b.w * s, h: b.h * s }) };
+    });
+  }
+  const groupsOf = (rows) => { const m = new Map(); for (const q of rows) m.set(q.own, (m.get(q.own) || []).concat(q)); return [...m.values()]; };
+  function unionOf(rows) {
+    const x = Math.min(...rows.map((q) => q.box.x)), y = Math.min(...rows.map((q) => q.box.y));
+    return { x, y, w: Math.max(...rows.map((q) => q.box.x + q.box.w)) - x, h: Math.max(...rows.map((q) => q.box.y + q.box.h)) - y };
+  }
   const SHRINK = [1, 0.86, 0.74, 0.64], blocked = (h) => h.max > LETTER_HIDE_MAX || h.avg > HIDE_MAX;
   function hidden(p, sub, W, H) {
     const c = p.letters.map((r) => covered(sub.grid, sub.gw, sub.gh, { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H }));
@@ -346,9 +363,9 @@
   // Donus {box, lBox, spot, front (yazi karakterin onunde mi), subject}
   function draw(g, o) {
     const { W, H, img } = o, tall = H > W, sub = o.subject || detailOf(g.canvas, W, H), sun = lightOf(img), mat = materialOf(o.style, o.color);
-    const spots = spotsOf(tall), lines = (o.lines || []).filter(Boolean);
+    const spots = spotsOf(tall), lines = o.lines || [];
     let at = Number.isInteger(o.spot) ? o.spot % spots.length : -1, p = null;
-    if (lines.length) {
+    if (lines.some(Boolean)) {
       // Yazi karakterin yuzunu / govdesini orterse once kuculerek ayni yere sigmayi dener (surukleme payi hesaba katilmaz: boyu oynamasin)
       const tryAt = (i) => {
         let first = null;
@@ -367,8 +384,9 @@
       } else p = tryAt(at);
       if (p && o.off) p = place(g, Object.assign({}, o, { lines, scale: (o.scale || 1) * p.k }), spots[at], W, H);
     }
-    const cover = p ? hidden(p, sub, W, H) : { max: 0, avg: 0 }, front = !sub.alpha || blocked(cover);
-    const S = p ? p.block.size : H * 0.16, vp = { x: W / 2, y: H * (tall ? 0.62 : 0.78) }, F = layer('yuz', W, H);
+    const rows = p ? rowsOf(p, o, mat) : [], all = p ? unionOf(rows) : null;
+    const cover = p ? hidden({ letters: p.letters.map((b) => rows.find((q) => q.slot === b.slot).map(b)) }, sub, W, H) : { max: 0, avg: 0 }, front = !sub.alpha || blocked(cover);
+    const S = p ? p.block.size : H * 0.16, vp = { x: W / 2, y: H * (tall ? 0.62 : 0.78) };
     // karakterin bu anki (renk ayarli) hali: yazidan once kopyalanir
     let cut = null;
     if (sub.alpha) { const c = layer('kesik', W, H); c.drawImage(sub.alpha, 0, 0); c.globalCompositeOperation = 'source-in'; c.drawImage(g.canvas, 0, 0); cut = c.canvas; }
@@ -376,7 +394,7 @@
     let lBox = null;
     let lateLogo = null;
     if (o.logo && o.logo.img) {
-      const l = logoBox(o.logo, p, sub, W, H), paint = () => {
+      const l = logoBox(o.logo, all, sub, W, H), paint = () => {
         const L = layer('logo', W, H);
         L.imageSmoothingQuality = 'high'; L.drawImage(cleanLogo(o.logo.img), l.x, l.y, l.w, l.h);
         const sil = layer('logokalip', W, H); sil.drawImage(L.canvas, 0, 0);
@@ -388,30 +406,35 @@
       if (l.hid > LOGO_HIDE_MAX) lateLogo = paint; else paint();
       lBox = { x: l.x, y: l.y, w: l.w, h: l.h };
     }
-    if (p) {
+    // ayni malzemedeki satirlar tek cisimdir; ayri renk verilen satir kendi basina cizilir
+    for (const group of p ? groupsOf(rows) : []) {
+      const mt = group[0].mat, gb = unionOf(group), gS = Math.max(...group.map((q) => q.r.size * q.s)), F = layer('yuz', W, H);
       const pen = (c, paint) => {
-        c.save();
-        c.translate(p.x + p.w / 2, p.y + p.h / 2); c.rotate(o.tilt || 0); c.translate(-p.w / 2, -p.h / 2);
-        c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-        for (const r of p.block.rows) { c.font = `${r.size}px ${o.font || FONT}`; paint(c, r); }
-        c.restore();
+        for (const q of group) {
+          c.save();
+          c.translate(p.x + p.w / 2 + q.dx, p.y + p.h / 2 + q.dy); c.rotate(o.tilt || 0); c.translate(q.cx, q.cy); c.rotate(q.a); c.scale(q.s, q.s); c.translate(-q.cx - p.w / 2, -q.cy - p.h / 2);
+          c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = `${q.r.size}px ${o.font || FONT}`; paint(c, q.r);
+          c.restore();
+        }
       };
       const sil = layer('kalip', W, H);
       pen(sil, (c, r) => { c.fillStyle = '#fff'; c.fillText(r.text, r.x + r.left, r.base); });
-      pen(F, (c, r) => { c.fillStyle = faceOf(c, mat, r.base - r.asc, r.base); c.fillText(r.text, r.x + r.left, r.base); });
-      brushed(F, String(o.seed || 1), p, S);
-      light(F, sil.canvas, img, W, H, S, sun, mat.edge, 1);
-      drawSolid('hacim', F.canvas, mat.side, p, S, FAR);
+      pen(F, (c, r) => { c.fillStyle = faceOf(c, mt, r.base - r.asc, r.base); c.fillText(r.text, r.x + r.left, r.base); });
+      brushed(F, String(o.seed || 1), gb, gS);
+      light(F, sil.canvas, img, W, H, gS, sun, mt.edge, 1);
+      putSolid(g, { W, H, vp, glow: mt.light }, 'hacim', F.canvas, mt.side, gb, gS, FAR);
+    }
+    if (p) {
       const haze = sun.color.map((v) => Math.min(255, Math.round(v * 0.75 + 60))), k = o.fog == null ? 1 : o.fog;
       if (k > 0) {
-        fog(g, p.x - S * 0.7, p.y + p.h - S * 0.42, p.w + S * 1.4, S * 0.95, haze, 0.5 * k);
-        fog(g, p.x + p.w * 0.55, p.y - S * 0.2, p.w * 0.6, S * 0.7, haze, 0.2 * k);
-        embers(g, String(o.seed || 1), p, S, hexRgb(mat.light), Math.round(26 * k));
+        fog(g, all.x - S * 0.7, all.y + all.h - S * 0.42, all.w + S * 1.4, S * 0.95, haze, 0.5 * k);
+        fog(g, all.x + all.w * 0.55, all.y - S * 0.2, all.w * 0.6, S * 0.7, haze, 0.2 * k);
+        embers(g, String(o.seed || 1), all, S, hexRgb(mat.light), Math.round(26 * k));
       }
     }
     if (!front && cut) g.drawImage(cut, 0, 0);
     if (lateLogo) lateLogo();
-    return { box: p ? { x: p.x, y: p.y, w: p.w, h: p.h } : { x: 0, y: 0, w: 0, h: 0 }, lBox, spot: Math.max(0, at), front, subject: sub };
+    return { box: all || { x: 0, y: 0, w: 0, h: 0 }, rows: rows.map((q) => Object.assign({ slot: q.slot }, q.box)), lBox, spot: Math.max(0, at), front, subject: sub };
   }
 
   window.ACSCENETEXT = Object.assign({ draw, tag, tagSize, subjectOf, lightOf }, api);

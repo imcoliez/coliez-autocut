@@ -128,16 +128,18 @@
   const fill = (sel, list) => { sel.textContent = ''; for (const [v, t] of list) { const o = document.createElement('option'); o.value = v; o.textContent = T(t); sel.appendChild(o); } };
   function editor(p, h) {
     const $ = (n) => document.getElementById(p + n), look = $('look'), fx = $('fx'), wish = $('wish');
-    if (!look) return { sync() {} };
+    if (!look) return { sync() {}, grab: () => '', part() {} };
     fill(look, [[CS.RAW, 'Videodaki kare']].concat(CS.LOOKS)); fill(fx, CS.FXS);
     const all = [look, fx, wish, $('wishgo'), $('redraw'), $('undo')];
     let busy = false;
+    const parts = window.ACCOVERPARTS.ui($('parts'), h, CS.FXS);
     const stat = (t, cls) => { const e = $('aistat'); e.className = 'jobstat' + (cls ? ' ' + cls : ''); e.textContent = t; };
     const sync = () => {
       const d = h.cur();
       if (!d) return;
       look.value = d.pic ? d.look : CS.RAW; fx.value = d.fx;
       all.forEach((e) => { e.disabled = busy; });
+      parts.show();
       if (!busy) { $('undo').disabled = !(d.past && d.past.length); $('redraw').disabled = !ready(); }
     };
     const push = (d) => { d.past = (d.past || []).concat({ pic: d.pic, mask: d.mask, look: d.look }).slice(-6); };
@@ -176,12 +178,12 @@
       try { r = await understand(w, d.text.filter(Boolean).join(' ')); } catch (e) { stat(e.message, 'err'); return; } finally { busy = false; sync(); }
       if (r.yazi) { d.text = r.yazi.slice(0, 2); if (h.cur() === d) h.texts(d); }
       if (r.fx && CS.okFx(r.fx)) d.fx = r.fx;
-      if (r.yer >= 0) { d.spot = h.tall ? TALL_SPOT[r.yer] : r.yer; d.tOff = { x: 0, y: 0 }; }
+      if (r.yer >= 0) { d.spot = h.tall ? TALL_SPOT[r.yer] : r.yer; d.tOff = { x: 0, y: 0 }; window.ACCOVERPARTS.unmove(d); }
       h.redraw(d); h.save(d); sync();
       if (r.resim) await one(d, { wish: r.resim }); else stat(r.yazi || r.fx || r.yer >= 0 ? '✔ ' + T('Kapak yenilendi') : T('Ne istediğini anlayamadım, başka türlü yazar mısın?'), r.yazi || r.fx || r.yer >= 0 ? 'ok' : 'err');
     };
     wish.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('wishgo').onclick(); } };
-    const me = { sync };
+    const me = { sync, grab: parts.grab, part: parts.pick };
     editors.push(me);
     return me;
   }

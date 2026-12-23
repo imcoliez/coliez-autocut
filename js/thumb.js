@@ -2,7 +2,7 @@
 // logosunu sahnenin icine yerlestirir (js/scenetext.js) ve 1280x720 kapak secenekleri verir. Secilen tarz ogrenilir (js/coverstyle.js).
 (function () {
   'use strict';
-  const A = window.ACF, X = window.ACTOOLS, U = window.ACTOOLS_UI, SC = window.ACSCENETEXT, CS = window.ACCOVERSTYLE, P = window.ACPAINT;
+  const A = window.ACF, X = window.ACTOOLS, U = window.ACTOOLS_UI, SC = window.ACSCENETEXT, CS = window.ACCOVERSTYLE, P = window.ACPAINT, CP = window.ACCOVERPARTS;
   if (!A || !X || !U || !SC || !CS || !P) return;
   const { $, T, log, S, sourceJob } = A;
   const fs = require('fs');
@@ -384,9 +384,9 @@
     if (ST.tint) drawTint(g, ST.tint);
     if (ST.vig > 0) drawVignette(g, ST.vig);
     drawMark(g, d);
-    const res = SC.draw(g, { img: src, W: TW, H: TH, subject: P.subjectFor(d, TW, TH, zoom), lines: d.text.map(caseOf), style: d.fx, color: ST.own, font: ST.font, scale: ST.ts, tilt: ST.tilt,
-      spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, fog: ST.fog, logo: d.logo ? { img: d.logo, scale: logoScale(), alpha: ST.logoAlpha, off: d.lOff } : null });
-    d.lBox = res.lBox; d.at = res.spot;
+    const res = SC.draw(g, { img: src, W: TW, H: TH, subject: P.subjectFor(d, TW, TH, zoom), lines: d.text.map(caseOf), parts: d.parts, style: d.fx, color: ST.own, font: ST.font, scale: ST.ts, tilt: ST.tilt,
+      spot: d.spot >= 0 ? d.spot : undefined, off: d.tOff, seed: d.seed, fog: ST.fog, logo: d.logo ? { img: d.logo, scale: logoScale() * CP.get(d, 'logo').s, alpha: ST.logoAlpha, off: d.lOff } : null });
+    d.lBox = res.lBox; d.rBoxes = res.rows; d.at = res.spot;
     drawEpisode(g, d, res);
     if (ST.frame) drawFrame(g);
   }
@@ -400,9 +400,9 @@
   }
   function drawEpisode(g, d, res) {
     d.eBox = null;
-    const no = ST.ep ? episodeNo() : 0;
-    if (!no) return;
-    const o = { img: d.pic || d.frame, W: TW, H: TH, text: ST.epPre + no, size: Math.round(EP_SIZE * ST.epSize), font: ST.font, style: d.fx, color: ST.own, seed: d.seed }, off = d.eOff || { x: 0, y: 0 };
+    const no = ST.ep ? episodeNo() : 0, q = CP.get(d, 'no'), t = q.t.trim() || (no ? ST.epPre + no : '');
+    if (!ST.ep || !t) return;
+    const o = { img: d.pic || d.frame, W: TW, H: TH, text: t, size: Math.round(EP_SIZE * ST.epSize * q.s), tilt: (q.tilt * Math.PI) / 180, font: ST.font, style: q.fx || d.fx, color: q.col || (q.fx ? '' : ST.own), seed: d.seed }, off = d.eOff || { x: 0, y: 0 };
     const { w, h } = SC.tagSize(g, o);
     const c0 = ST.epPos === 'auto' ? SC.bestCorner(w, h, TW, TH, [res.box, res.lBox], res.subject) : Object.assign(SC.cornerAt(ST.epPos, w, h, TW, TH), { pos: ST.epPos }), pos = c0.pos, x = c0.x;
     let y = c0.y;
@@ -480,13 +480,15 @@
     const px = (ev.clientX - r.left) * sc, py = (ev.clientY - r.top) * sc;
     const b = d.lBox;
     const inBox = (q) => q && px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h;
-    const key = inBox(d.mBox) ? 'mOff' : inBox(d.eBox) ? 'eOff' : inBox(b) ? 'lOff' : 'tOff';
-    const o0 = Object.assign({ x: 0, y: 0 }, d[key]), x0 = ev.clientX, y0 = ev.clientY;
+    const key = inBox(d.mBox) ? 'mOff' : inBox(d.eBox) ? 'eOff' : inBox(b) ? 'lOff' : 'tOff', line = key === 'tOff' ? ed.grab(d, px, py) : '';
+    if (key === 'eOff') ed.part('no'); else if (key === 'lOff') ed.part('logo');
+    const o0 = Object.assign({ x: 0, y: 0 }, line ? CP.get(d, line) : d[key]), x0 = ev.clientX, y0 = ev.clientY;
     let moved = false;
     const move = (e) => {
       const dx = (e.clientX - x0) * sc, dy = (e.clientY - y0) * sc;
       if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-      d[key] = { x: Math.max(-TW, Math.min(TW, o0.x + dx)), y: Math.max(-TH, Math.min(TH, o0.y + dy)) };
+      const at = { x: Math.max(-TW, Math.min(TW, o0.x + dx)), y: Math.max(-TH, Math.min(TH, o0.y + dy)) };
+      if (line) CP.set(d, line, at); else d[key] = at;
       render(cv, d);
     };
     const up = () => {
@@ -707,11 +709,11 @@
   $('th_l2').oninput = applyEdit;
   $('th_layout').onclick = () => {
     const d = thumbs[selected];
-    if (d) { d.spot = ((d.at || 0) + 1) % N_SPOTS; d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); P.learn(curVideo.media || curVideo.name, d); }
+    if (d) { d.spot = ((d.at || 0) + 1) % N_SPOTS; CP.unmove(d); d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; render(d.cv, d); saveSoon(); P.learn(curVideo.media || curVideo.name, d); }
   };
   $('th_posreset').onclick = () => {
     const d = thumbs[selected];
-    if (d) { d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; d.mOff = { x: 0, y: 0 }; d.eOff = { x: 0, y: 0 }; render(d.cv, d); if (thDir) saveThumb(d, selected); }
+    if (d) { d.tOff = { x: 0, y: 0 }; d.lOff = { x: 0, y: 0 }; d.mOff = { x: 0, y: 0 }; d.eOff = { x: 0, y: 0 }; CP.unmove(d); render(d.cv, d); if (thDir) saveThumb(d, selected); }
   };
   // 1.1.0'daki tek logo boyutu ayari yeni ayar kaydina tasinir
   if (!localStorage.getItem(SET_KEY) && localStorage.getItem(LOGO_SIZE_KEY)) $('th_logosize').value = localStorage.getItem(LOGO_SIZE_KEY);
