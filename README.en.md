@@ -164,10 +164,13 @@ macOS, Premiere Elements and Premiere Rush are not supported.
 
 ## Uninstall
 
-Close Premiere and delete these two folders:
+Close Premiere, open PowerShell and run:
 
-- `%APPDATA%\Adobe\CEP\extensions\ColiezAutoCut`
-- `%LOCALAPPDATA%\ColiezAutoCut` (models)
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:APPDATA\Adobe\CEP\extensions\ColiezAutoCut\scripts\uninstall.ps1" -RemoveFiles
+```
+
+It deletes the extension and the AI models and restores the Premiere setting. The subscribe panels used in your projects and your output in `Desktop\Coliez Studio` are left alone. The speech recognition models (about 3.5 GB) live in a folder shared with other programs; if you like, also delete the folders with `faster-whisper` in their name under `%USERPROFILE%\.cache\huggingface\hub`.
 
 ## License
 

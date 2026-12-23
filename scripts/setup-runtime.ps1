@@ -296,7 +296,7 @@ function Get-CepVersions {
       } catch { }
     }
   }
-  if ($v.Count -eq 0) { $v = @(12) }   # Premiere bulunamadı: Premiere 2025 (CSXS.12) varsayılır
+  if ($v.Count -eq 0) { $v = @(9, 10, 11, 12) }   # Premiere bulunamadı (başka sürücüde ya da sonra kurulacak): 2020 ve sonrası hepsi açılır
   return @($v | Sort-Object -Unique)
 }
 function Read-CepRecord {

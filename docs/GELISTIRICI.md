@@ -90,7 +90,7 @@ Bu klasör hem **canlı kurulum** (Premiere buradan yükler) hem de git deposudu
 | `%LOCALAPPDATA%\ColiezAutoCut\runtime` | Çalışma ortamı (aşağıda) |
 | `%USERPROFILE%\.cache\huggingface` | Whisper modelleri |
 | `Belgeler\ColiezAutoCut` | Kurulum logu (`kurulum_log.txt`), işlem raporları (CSV) |
-| `Masaüstü\Coliez AutoCut\<video adı>\` | `Altyazı`, `Shorts`, `Kapak`, `Açıklama` çıktıları |
+| `Masaüstü\Coliez Studio\<video adı>\` | `Altyazı`, `Shorts`, `Kapak`, `Açıklama` çıktıları |
 
 `runtime` içinde:
 
@@ -118,7 +118,7 @@ Kural: **hiçbir bileşen "en son sürüm"den indirilmez.** Hepsi `scripts/ai/ma
 - Kurulumdan sonra GPU gerçekten denenir; çalışmazsa CPU sürümüne geçilir.
 - Kapak çizen yapay zekâ (manifest'te `"group": "paint"`, yaklaşık 5 GB) isteğe bağlıdır ve en son adımda kurulur. Kart 4 GB'tan küçükse ya da denemede çalışmadıysa atlanır. Disk ya da internet yetmez, indirme olmazsa kurulum yine başarılı biter (çıkış 0). Sonuç `ai_status.json` içindeki `paint` alanındadır: `ok`, `card`, `gpu`, `space`, `net`, `failed`. `problems` listesine girmez; sihirbaz bitiş sayfasında bir cümleyle söyler. Kurulumu tekrar çalıştırmak yalnızca eksik dosyaları indirir.
 - Yeni bir indirme eklersen `installer/Kurulum.cs` içindeki `Purpose` listesine ne işe yaradığını Türkçe ve İngilizce yaz.
-- Kural istisnası: `yt-dlp` YouTube değiştikçe bozulabilir; bozulursa kendi yeni sürümünü indirip dener, olmazsa eskiye döner.
+- Kural istisnası: `yt-dlp` YouTube değiştikçe bozulabilir; bozulursa `scripts/ytdlp_run.py` resmi son sürümü `SHA2-256SUMS` ile doğrulayıp ayrı dosyaya (`yt-dlp-yeni.exe`) indirir ve dener; çalışmazsa siler, sabit sürüm yerinde durur. Yeni sürüm günde en çok bir kez denenir. O da olmazsa kanal sayfası doğrudan okunur.
 
 ### Kurulum sihirbazı (`installer/`)
 

@@ -25,6 +25,8 @@ import compact_json  # noqa: E402
 import text_tools as st  # noqa: E402
 import vram  # noqa: E402
 
+# Sunucu yalnizca bu bilgisayarda: Windows'ta vekil sunucu (proxy) acik olsa da istek (konusma metni) disari cikmaz
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 SLOTS = 3                    # ekran kartinda ayni anda yazilan cevap (olcum: 3 parca 36 -> 24 sn); islemcide faydasi yok
 CTX = 16384                  # butun cevaplarin ortak hafizasi (-kvu)
 CTX_TIGHT = 12288            # kartta yer dar: tek cevap, kucuk hafiza; modelin daha cok katmani kartta kalir
@@ -154,7 +156,7 @@ class Llm:
         if not port.isdigit():
             return False
         try:
-            with urllib.request.urlopen('http://127.0.0.1:%s/health' % port, timeout=5) as r:
+            with LOCAL.open('http://127.0.0.1:%s/health' % port, timeout=5) as r:
                 if r.status != 200:
                     return False
         except Exception:  # noqa: BLE001 - kapanmis: kendi sunucusunu acar
@@ -167,7 +169,7 @@ class Llm:
         if not self.shared:
             return False
         try:
-            urllib.request.urlopen('http://127.0.0.1:%d/health' % self.port, timeout=5).close()
+            LOCAL.open('http://127.0.0.1:%d/health' % self.port, timeout=5).close()
             return False
         except Exception:  # noqa: BLE001
             self.shared, self.cpu = False, False
@@ -225,7 +227,7 @@ class Llm:
             if self.proc.poll() is not None:
                 raise RuntimeError('Yazi modeli baslatilamadi.')
             try:
-                with urllib.request.urlopen('http://127.0.0.1:%d/health' % self.port, timeout=3) as r:
+                with LOCAL.open('http://127.0.0.1:%d/health' % self.port, timeout=3) as r:
                     if r.status == 200:
                         return
             except Exception:  # noqa: BLE001 - model yuklenirken 503 / baglanti reddi
@@ -269,7 +271,7 @@ class Llm:
             req = urllib.request.Request('http://127.0.0.1:%d/v1/chat/completions' % port, data,
                                          {'Content-Type': 'application/json'})
             try:
-                with urllib.request.urlopen(req, timeout=REQ_TIMEOUT) as r:
+                with LOCAL.open(req, timeout=REQ_TIMEOUT) as r:
                     return json.load(r)['choices'][0]
             except (OSError, http.client.HTTPException):   # HTTPException: sunucu cevabin ortasinda kapandi
                 with self.lock:   # ayni anda yazan isler sunucuyu bir kez yeniden acar

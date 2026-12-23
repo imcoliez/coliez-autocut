@@ -315,12 +315,13 @@ Buna göre tasarlandı: bütün parçaların sürümü sabit ve yedeği bu depod
 
 **Güncelleme:** Yeni sürüm varsa panelin üstünde "Güncelleme var" yazar, **Şimdi güncelle** yeterlidir. Önceki sürüm yedekte durur.
 
-**Kaldırma:** Premiere'i kapat, şu iki klasörü sil:
+**Kaldırma:** Premiere'i kapat, PowerShell'i aç ve şunu çalıştır:
 
-- `%APPDATA%\Adobe\CEP\extensions\ColiezAutoCut`
-- `%LOCALAPPDATA%\ColiezAutoCut` (modeller burada)
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:APPDATA\Adobe\CEP\extensions\ColiezAutoCut\scripts\uninstall.ps1" -RemoveFiles
+```
 
-Çıktıların `Masaüstü\Coliez Studio` klasöründe kalır.
+Eklentiyi ve yapay zekâ modellerini siler, Premiere ayarını eski hâline getirir. Projelerinde kullandığın abone panellerine ve `Masaüstü\Coliez Studio` klasöründeki çıktılarına dokunmaz. Konuşmayı yazıya döken modeller (yaklaşık 3,5 GB) başka programlarla ortak bir klasörde durur; istersen `%USERPROFILE%\.cache\huggingface\hub` içindeki adı `faster-whisper` geçen klasörleri de sil.
 
 </details>
 

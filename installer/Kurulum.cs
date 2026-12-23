@@ -853,7 +853,7 @@ namespace ColiezStudioSetup
                 T("Premiere Pro'yu aç (açıksa kapatıp yeniden aç).", "Open Premiere Pro (restart it if it's already open)."),
                 T("Pencere > Uzantılar > Coliez Studio", "Window > Extensions > Coliez Studio"),
                 T("Kanal sekmesinde kanalını bağla.", "Connect your channel in the Channel tab."),
-                T("Videonu timeline'a koy, \"Hepsini yap\"a bas.", "Put your video on the timeline and press \"Do it all\"."),
+                T("Videonu timeline'a koy, \"Hepsini yap\"a bas.", "Put your video on the timeline and press \"Do everything\"."),
             };
             for (int i = 0; i < items.Length; i++)
             {

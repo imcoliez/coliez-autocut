@@ -4,7 +4,7 @@ Coliez Studio - Adobe Premiere Pro eklentisi
 KURULUM (önerilen)
 ColiezStudioKurulum.exe dosyasını indirip aç ve Kur'a bas:
 https://github.com/imcoliez/coliez-studio/releases/latest
-Gereken her şeyi indirir, kurar ve dener. Yönetici izni gerekmez.
+Gereken her şeyi indirir, kurar ve dener. Yönetici izni gerekmez (yalnızca Microsoft Visual C++ bileşeni eksikse Windows onay ister).
 Bitince Premiere'i aç: Pencere > Uzantılar > Coliez Studio
 
 ZIP İLE KURULUM

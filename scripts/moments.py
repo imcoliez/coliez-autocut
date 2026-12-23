@@ -163,7 +163,7 @@ def explain(llm, game, items, lines, n):
                            for i, m in enumerate(part, 1))
         try:
             got = json.loads(llm.chat(fill(EXPLAIN_PROMPT, {'GAME': game, 'ITEMS': text}), 0.3, 130 * len(part) + 60, explain_schema(len(part)), repeat=1.0))
-        except ValueError:
+        except (ValueError, OSError, RuntimeError):   # bulunan anlar aciklama yuzunden kaybolmaz
             got = {}
         out = []
         for i, m in enumerate(part, 1):

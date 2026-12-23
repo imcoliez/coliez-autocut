@@ -74,7 +74,7 @@ class _Proc:
 
 
 def test_llm_chat_falls_back_to_cpu_when_server_dies():
-    orig_start, orig_open = sw.Llm._start, sw.urllib.request.urlopen
+    orig_start, orig_open = sw.Llm._start, sw.LOCAL.open
     starts, ports = [], []
 
     def fake_start(self, exe, model, ngl, extra=()):
@@ -98,7 +98,7 @@ def test_llm_chat_falls_back_to_cpu_when_server_dies():
             llm.proc = _Proc(True)  # ekran kartindaki sunucu istek sirasinda oldu
             raise ConnectionResetError('reset')
         return Resp()
-    sw.Llm._start, sw.urllib.request.urlopen = fake_start, fake_open
+    sw.Llm._start, sw.LOCAL.open = fake_start, fake_open
     try:
         llm = sw.Llm('gpu.exe', 'm.gguf', -1)
         assert llm.chat('x', 0.1, 10) == 'tamam'
@@ -115,7 +115,7 @@ def test_llm_chat_falls_back_to_cpu_when_server_dies():
         except OSError:
             assert len(starts) == 1
     finally:
-        sw.Llm._start, sw.urllib.request.urlopen = orig_start, orig_open
+        sw.Llm._start, sw.LOCAL.open = orig_start, orig_open
 
 
 def test_gpu_start_tries_compressed_memory_first_then_plain_then_cpu():
@@ -134,13 +134,13 @@ def test_gpu_start_tries_compressed_memory_first_then_plain_then_cpu():
 
 
 def test_wait_has_absolute_cap():
-    orig_open, orig_sleep, orig_mono = sw.urllib.request.urlopen, sw.time.sleep, sw.time.monotonic
+    orig_open, orig_sleep, orig_mono = sw.LOCAL.open, sw.time.sleep, sw.time.monotonic
     clock = [0.0]
 
     def frozen_open(*a, **k):
         clock[0] += 20.0  # her tur 'donmus' gibi uzun: bosluk kurali saymaz, yalnizca mutlak sinir durdurur
         raise OSError('bekle')
-    sw.urllib.request.urlopen, sw.time.sleep, sw.time.monotonic = frozen_open, lambda s: None, lambda: clock[0]
+    sw.LOCAL.open, sw.time.sleep, sw.time.monotonic = frozen_open, lambda s: None, lambda: clock[0]
     try:
         llm = sw.Llm.__new__(sw.Llm)
         llm.proc, llm.port = _Proc(False), 1
@@ -151,7 +151,7 @@ def test_wait_has_absolute_cap():
             assert 'zamaninda' in str(e)
         assert clock[0] <= 30 * sw.WAIT_HARD_FACTOR + 20
     finally:
-        sw.urllib.request.urlopen, sw.time.sleep, sw.time.monotonic = orig_open, orig_sleep, orig_mono
+        sw.LOCAL.open, sw.time.sleep, sw.time.monotonic = orig_open, orig_sleep, orig_mono
 
 
 def test_slots_follow_the_free_room_on_the_card():

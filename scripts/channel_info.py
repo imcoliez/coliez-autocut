@@ -15,15 +15,18 @@ import xml.etree.ElementTree as ET
 import argparse
 import json
 import os
-import subprocess
 import sys
 try:
     sys.stdout.reconfigure(encoding='utf-8'); sys.stderr.reconfigure(encoding='utf-8')
 except Exception:
     pass
+import html as htmllib
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ytdlp_run  # noqa: E402
 
 TIMEOUT = 60
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
@@ -88,14 +91,13 @@ def pick_avatar(thumbs):
 
 
 def ytdlp_json(ytdlp, args, timeout=TIMEOUT):
-    r = subprocess.run([ytdlp, '--flat-playlist', '-J'] + args, capture_output=True, timeout=timeout,
-                       creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    if r.returncode != 0:
-        raise RuntimeError(friendly(r.stderr.decode('utf-8', 'replace')))
-    return json.loads(r.stdout.decode('utf-8'))
+    try:
+        return ytdlp_run.run(ytdlp, ['--flat-playlist', '-J'] + args, timeout)
+    except ytdlp_run.YtdlpError as e:
+        raise RuntimeError(friendly(str(e))) from None
 
 
-NET_RE = re.compile(r'getaddrinfo|urlopen error|timed out|Unable to download (?:API|webpage).*(?:resolve|connect)|Failed to resolve', re.I)
+NET_RE = ytdlp_run.NET_RE
 
 
 def friendly(err):
@@ -115,7 +117,32 @@ def info_of(d):
             'url': pick_avatar(d.get('thumbnails')) if d.get('_type') == 'playlist' else ''}
 
 
+def parse_page(text, ch):
+    """yt-dlp hic calismazsa kanal sayfasinin kendisi: ad, resim, kimlik. Kimlik yoksa None."""
+    def meta(name):
+        m = re.search(r'<meta property="og:%s" content="([^"]*)"' % name, text)
+        return htmllib.unescape(m.group(1)).strip() if m else ''
+    m = re.search(r'"(?:externalId|channelId)":"(UC[\w-]{22})"', text)
+    if not m or not meta('title'):
+        return None
+    c = safe_channel(ch)
+    return {'id': m.group(1), 'ad': meta('title'), 'kulp': c if c.startswith('@') else '', 'abone': None, 'url': https_only(meta('image'))}
+
+
 def fetch(ch, ytdlp):
+    try:
+        return fetch_ytdlp(ch, ytdlp)
+    except RuntimeError as e:
+        try:
+            c = parse_page(page_text(ch), ch)
+        except Exception:  # noqa: BLE001 - asil hata gosterilir
+            c = None
+        if not c:
+            raise e
+        return c
+
+
+def fetch_ytdlp(ch, ytdlp):
     d = ytdlp_json(ytdlp, ['--playlist-items', '0', channel_url(ch)])
     c = info_of(d)
     if d.get('_type') != 'playlist' and c['id']:   # video linki: kanalin kendisi okunur (resim, abone sayisi)
@@ -209,19 +236,19 @@ ATOM = '{http://www.w3.org/2005/Atom}'
 
 def titles_ytdlp(ch, ytdlp, lang='tr'):
     # lang: YouTube basliklari izleyicinin diline otomatik cevirir; kanalin kendi dili istenir
-    r = subprocess.run([ytdlp, '--flat-playlist', '--playlist-items', '1-%d' % TITLES_MAX, '-J',
-                        '--extractor-args', 'youtube:lang=' + lang, channel_url(ch).rstrip('/') + '/videos'],
-                       capture_output=True, timeout=TIMEOUT * 2, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    if r.returncode != 0:
-        raise RuntimeError(r.stderr.decode('utf-8', 'replace').strip()[-200:])
-    d = json.loads(r.stdout.decode('utf-8'))
+    d = ytdlp_json(ytdlp, ['--playlist-items', '1-%d' % TITLES_MAX, '--extractor-args', 'youtube:lang=' + lang,
+                           channel_url(ch).rstrip('/') + '/videos'], TIMEOUT * 2)
     return [e.get('title', '') for e in d.get('entries') or [] if e.get('title')], d.get('channel_id') or d.get('id') or ''
 
 
-def channel_id_from_page(ch):
-    req = urllib.request.Request(channel_url(ch), headers={'User-Agent': UA})
+def page_text(ch):
+    req = urllib.request.Request(channel_url(ch), headers={'User-Agent': UA, 'Cookie': 'SOCS=CAI'})   # onay sayfasi yerine kanal gelsin
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        html = read_capped(resp).decode('utf-8', 'replace')
+        return read_capped(resp).decode('utf-8', 'replace')
+
+
+def channel_id_from_page(ch):
+    html = page_text(ch)
     m = re.search(r'"(?:externalId|channelId)":"(UC[\w-]{22})"', html)
     if not m:
         raise RuntimeError('kanal kimligi bulunamadi')

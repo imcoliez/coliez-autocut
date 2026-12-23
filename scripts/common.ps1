@@ -237,7 +237,8 @@ function Get-Url([string[]]$Urls, [string]$OutFile, [int]$MinBytes = 4096, [stri
       }
     }
   }
-  Remove-Item "$OutFile.part" -Force -ErrorAction SilentlyContinue
+  # internet gittiyse inen kısım durur: kurulum tekrar çalışınca kaldığı yerden sürer (bozuksa SHA256 yakalar)
+  if (-not $Sha256) { Remove-Item "$OutFile.part" -Force -ErrorAction SilentlyContinue }
   return $false
 }
 

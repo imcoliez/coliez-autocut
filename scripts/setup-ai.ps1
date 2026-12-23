@@ -135,7 +135,12 @@ function Test-Downloaded($f) {
 function Get-ZipDir($f) { return (Join-Path $RT ($f.kind.Substring(4))) }
 function Test-Ok($f) {
   if (-not (Test-Downloaded $f)) { return $false }
-  if ($f.kind -like 'zip:*') { return (Test-Path (Join-Path (Get-ZipDir $f) '.kurulum-tamam')) }
+  if ($f.kind -like 'zip:*') {
+    $d = Get-ZipDir $f
+    if (-not (Test-Path (Join-Path $d '.kurulum-tamam'))) { return $false }
+    # antivirüs programı sonradan sildiyse zip yeniden açılır
+    if ($f.kind -like 'zip:llm*' -and -not (Get-ChildItem $d -Recurse -Filter 'llama-server.exe' -ErrorAction SilentlyContinue)) { Remove-Item (Join-Path $d '.kurulum-tamam') -Force -ErrorAction SilentlyContinue; return $false }
+  }
   return $true
 }
 
@@ -176,9 +181,24 @@ function Get-Sources($f) {
   }
   return , $list
 }
+# Yarım kalan denemeyi (<parça>.tmp) parçanın sonuna ekler. Dönüş: $false = sığmıyor (sunucu aralık vermemiş)
+function Join-Tmp([string]$Path, [int64]$Len) {
+  $tmp = "$Path.tmp"; $add = Get-Len $tmp; $have = Get-Len $Path; $fits = ($have + $add -le $Len)
+  if ($add -gt 0 -and $fits) {
+    if ($have -eq 0) { Move-Item $tmp $Path -Force }   # ilk deneme: kopyalamadan yerine taşı
+    else {
+      $o = New-Object IO.FileStream($Path, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::None, 1MB)
+      try { $i = [IO.File]::OpenRead($tmp); try { $i.CopyTo($o, 1MB) } finally { $i.Dispose() } } finally { $o.Dispose() }
+    }
+  }
+  Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+  return $fits
+}
 function New-Pieces($src) {
   $r = @()
   foreach ($p in $src) {
+    # kurulum kapatıldıysa / elektrik gittiyse o ana kadar inen kısım da sayılır (sonuç yine SHA256 ile doğrulanır)
+    if (Test-Path "$($p.Path).tmp") { try { [void](Join-Tmp $p.Path $p.Len) } catch { } }
     $r += , @{ Url = $p.Url; Path = $p.Path; Off = $p.Off; Len = $p.Len; Tries = 0; Next = [datetime]::MinValue; Proc = $null; Done = ((Get-Len $p.Path) -eq $p.Len) }
   }
   return , $r
@@ -236,18 +256,10 @@ function Save-PieceFallback($pc) {
 # Bir denemenin sonucunu parçaya işler. Dönüş: 'ok' | 'range' (sunucu aralık desteklemiyor) | 'short' | curl çıkış kodu
 function Complete-Piece($pc) {
   $pc.Proc.WaitForExit(); $code = "$($pc.Proc.ExitCode)"; $pc.Proc = $null
-  $tmp = "$($pc.Path).tmp"; $add = Get-Len $tmp; $have = Get-Len $pc.Path
+  $have = Get-Len $pc.Path
   $pc.Grew = $false
-  if ($add -gt 0) {
-    if ($have + $add -gt $pc.Len) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue; return 'range' }
-    if ($have -eq 0) { Move-Item $tmp $pc.Path -Force }   # ilk deneme: kopyalamadan yerine taşı
-    else {
-      $o = New-Object IO.FileStream($pc.Path, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::None, 1MB)
-      try { $i = [IO.File]::OpenRead($tmp); try { $i.CopyTo($o, 1MB) } finally { $i.Dispose() } } finally { $o.Dispose() }
-    }
-    $pc.Grew = ((Get-Len $pc.Path) -gt $have)   # bu deneme ilerleme sağladı
-  }
-  Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+  if (-not (Join-Tmp $pc.Path $pc.Len)) { return 'range' }
+  $pc.Grew = ((Get-Len $pc.Path) -gt $have)   # bu deneme ilerleme sağladı
   if ((Get-Len $pc.Path) -eq $pc.Len) { return 'ok' }
   if ($code -eq '0') { return 'short' }
   return $code
