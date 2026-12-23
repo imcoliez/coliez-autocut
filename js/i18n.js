@@ -16,6 +16,7 @@
 
   // ---- sabit metinler (tam eslesme, bosluklar kirpilarak) ----
   const EN = {
+    "Başlık, an seçimi ve kapak için gereken yapay zekâ parçaları eksik. ColiezStudioKurulum.exe dosyasını çalıştır, yalnızca eksikler iner:": "The AI parts needed for titles, moment picking and covers are missing. Run ColiezStudioKurulum.exe; only the missing parts are downloaded:",
     "Kapak dosyaya yazılamadı": "The cover could not be written to disk",
     "Seçili kapak kalmadı, kaydedilenler klasörden silindi.": "No cover is selected any more; the saved ones were removed from the folder.",
     "Timeline anlar bulunduktan sonra değişmiş. \"Sadece anları bul\"a yeniden bas.": "The timeline has changed since the moments were found. Press \"Only find the moments\" again.",

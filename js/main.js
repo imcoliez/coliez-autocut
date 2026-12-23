@@ -2723,6 +2723,11 @@
   $('updnow').onclick = () => { $('updbar').style.display = 'none'; $('updateall').onclick(); };
   $('updlater').onclick = () => { $('updbar').style.display = 'none'; };
   setTimeout(() => { checkUpdates(false).catch(() => {}); }, 8000);
+  // Panelden guncelleyen ya da Kur.bat ile kuran kisi: yapay zeka parcalarini yalnizca kurulum programi getirir
+  setTimeout(() => {
+    const missing = window.ACSTUDIO && window.ACPAINT && (!window.ACSTUDIO.hasModel() || !window.ACSTUDIO.P.ytdlp());
+    if (missing) log(`ℹ ${T('Başlık, an seçimi ve kapak için gereken yapay zekâ parçaları eksik. ColiezStudioKurulum.exe dosyasını çalıştır, yalnızca eksikler iner:')} github.com/imcoliez/coliez-studio/releases/latest`);
+  }, 3000);
   setInterval(() => { if (!busy) checkUpdates(false).catch(() => {}); }, 6 * 3600 * 1000);
 
   // Diskteki eklentinin surumu (manifest): calisan panelden farkliysa panel eski kodla acik demektir
