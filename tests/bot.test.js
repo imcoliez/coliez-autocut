@@ -63,3 +63,17 @@ test('sohbetler once gruplara, sonra gune gore dizilir', () => {
   assert.deepEqual(S.map((x) => [x.key, x.chats.map((c) => c.id)]), [['g:Oyunlar', [3]], ['d:Bugün', [2, 4]], ['d:Dün', [1]]]);
   assert.deepEqual(B.sections([], now), []);
 });
+
+test('bildirim ozeti kisa ve kelime bolmeden', () => {
+  assert.equal(B.brief('Kısa cevap.'), 'Kısa cevap.');
+  const long = 'Bu ilk cümle epey uzun ve kendi başına anlamlı duruyor olmalı burada. ' + 'devam '.repeat(60);
+  assert.equal(B.brief(long), 'Bu ilk cümle epey uzun ve kendi başına anlamlı duruyor olmalı burada.');
+  assert.ok(B.brief('kelime '.repeat(90)).length <= 153);
+});
+
+test('baslik ve kapak fikri istegi, is komutlarindan ayrilir', () => {
+  const f = B.asksIdea;
+  for (const s of ['bu videoya başlık öner', '5 başlık yaz', 'başlık ne koysam', 'suggest a title']) assert.equal(f(s), 'baslik', s);
+  for (const s of ['bu videoya kapak öner', 'kapağa ne yazsam', 'kapak fikri ver']) assert.equal(f(s), 'kapak', s);
+  for (const s of ['10 kapak yap', 'başlık ve açıklama yaz', 'kapağı gece yap', 'selam', 'altyazı ekle']) assert.equal(f(s), '', s);
+});

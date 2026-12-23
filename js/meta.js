@@ -60,24 +60,6 @@
     setTimeout(() => { btn.textContent = old; }, 1200);
   }
 
-  function renderTitles(list) {
-    const box = $('m_titles');
-    box.innerHTML = '';
-    list.forEach((t) => {
-      const row = document.createElement('div');
-      row.className = 'trow';
-      const s = document.createElement('span');
-      s.textContent = t;
-      const b = document.createElement('button');
-      b.className = 'sec';
-      b.textContent = T('Kopyala');
-      b.onclick = () => copy(t, b);
-      row.appendChild(s);
-      row.appendChild(b);
-      box.appendChild(row);
-    });
-  }
-
   // Kanal basliklari: internet yoksa kayitli liste kalir, is durmaz. Donus { have, note }: note bos degilse kullaniciya gosterilir
   async function refreshTitles(st) {
     const ch = window.ACSTUDIOCORE ? window.ACSTUDIOCORE.normalizeChannel(($('v_channel') && $('v_channel').value) || '') : '';
@@ -163,7 +145,6 @@
     try { fs.rmdirSync(tmp); } catch (e) { /* sonraki temizlikte silinir */ }
     saveAll(dir, meta);
     log(`✔ ${T('Başlık, açıklama, bölümler ve etiketler kaydedildi')}: ${dir}`);
-    renderTitles(meta.basliklar);
     $('m_desc').value = meta.aciklama;
     $('m_tags').value = meta.etiket_metni;
     $('m_open').dataset.dir = dir;
@@ -171,11 +152,11 @@
     if (meta.bolum_no && window.ACTHUMB) window.ACTHUMB.setEpisode(name, meta.bolum_no.siradaki);
     const warn = titles.note ? ` · ${titles.note}` : '';
     $('m_stat').className = 'jobstat ok';
-    $('m_stat').textContent = `✔ ${meta.basliklar.length} ${T('başlık')}, ${meta.bolumler.length} ${T('bölüm')}${ep}${warn}`;
-    return `${meta.basliklar.length} ${T('başlık')}, ${meta.bolumler.length} ${T('bölüm')}${ep}${warn}`;
+    $('m_stat').textContent = `✔ ${T('Açıklama')}, ${meta.bolumler.length} ${T('bölüm')}${ep}${warn}`;
+    return `${T('Açıklama')}, ${meta.bolumler.length} ${T('bölüm')}${ep}${warn}`;
   }
 
-  $('m_go').onclick = () => A.sourceJob((f) => make(f, {}), 'm_stat', null, T('Başlık ve açıklama'));
+  $('m_go').onclick = () => A.sourceJob((f) => make(f, {}), 'm_stat', null, T('Açıklama ve etiketler'));
   $('m_copy').onclick = () => copy($('m_desc').value, $('m_copy'));
   $('m_tagcopy').onclick = () => copy($('m_tags').value, $('m_tagcopy'));
   // kutuda elle yapilan duzeltme dosyaya da yazilir
@@ -189,5 +170,11 @@
     if (d && fs.existsSync(d)) require('child_process').spawn((process.env.SystemRoot || process.env.windir || 'C:\\Windows') + '\\explorer.exe', [d], { detached: true });
   };
 
-  window.ACMETA = { make };
+  // Chat Coliez icin: kanalin son basliklari (10 dakikada bir yenilenir; internet yoksa kayitli liste). Donus: dosya yolu ya da ''
+  let titlesAt = 0;
+  async function titles() {
+    if (Date.now() - titlesAt > 600000) { titlesAt = Date.now(); if (!(await refreshTitles(window.ACSTUDIO)).have) return ''; }
+    return fs.existsSync(TITLES) ? TITLES : '';
+  }
+  window.ACMETA = { make, titles };
 })();

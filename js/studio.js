@@ -55,16 +55,16 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   // Iki ayri sira: yazi modeli isleri (ayni anda tek model) ve internetten bilgi okuma. Kanal bilgisi yazi isini engellemez,
   // ayni siradaki ikinci is hata vermez, birincisini bekler. Durdur: bekleyenler de iptal olur
   let proc = null, net = null, stops = 0;
-  const queues = { llm: Promise.resolve(), net: Promise.resolve() };
+  const queues = { llm: Promise.resolve(), net: Promise.resolve(), mic: Promise.resolve() };   // mic: sesle yazma, kanal bilgisi gibi islerin bitmesini beklemez
   // onEvent: her ilerleme olayi (istege bagli)
   const cancelled = () => Object.assign(new Error(T('İptal edildi.')), { cancelled: true });   // cagiran bunu gorunce yeni is baslatmaz
   let closing = false;   // panel yenilenirken baslatilan is sahipsiz kalir ve ekran kartini tutar
   function run(py, args, statId, barId, onEvent) {
-    const name = path.basename(String(args[0] || '')), isPaint = name === PAINT, isLlm = LLM_SCRIPTS.indexOf(name) >= 0, q = isLlm || isPaint ? 'llm' : 'net', at = stops;
+    const name = path.basename(String(args[0] || '')), isPaint = name === PAINT, isLlm = LLM_SCRIPTS.indexOf(name) >= 0, q = isLlm || isPaint ? 'llm' : name === 'dictate.py' ? 'mic' : 'net', at = stops;
     const p = queues[q].then(() => {
       if (at !== stops) throw cancelled();
       if (isPaint) { if (host) host.close(); return start(py, args, statId, barId, false, '', onEvent, true); }
-      return isLlm ? withModel(py, args, statId, barId, at, onEvent) : start(py, args, statId, barId, false);
+      return isLlm ? withModel(py, args, statId, barId, at, onEvent) : start(py, args, statId, barId, false, '', onEvent);
     });
     queues[q] = p.catch(() => {});
     return p;

@@ -175,6 +175,23 @@ def apply_episode(title, ep):
     return (title.rstrip() + ' ' + tag).strip()
 
 
+def next_episode(titles, game, source='', episode=0):
+    """(ayni serinin basliklari, bolum bilgisi ya da None). Elle yazilan sayi > dosya adindaki > kanaldan tahmin."""
+    hint = source_hint(source, game) if source else {'n': None, 'words': []}
+    all_ep = episode_info(titles, game)
+    # seri ayiklama yalnizca dosya adinda bolum numarasi varsa ('Warband Native Bolum 1'): o zaman ad gercek bir seri adidir;
+    # numarasiz adlarda ('montaj son.mp4') sozcukler anlamsiz olabilir, baslik gecmisi korunur
+    if hint['n']:
+        titles = series_titles(titles, game, hint['words'])
+    ep = episode_info(titles, game)
+    if hint['n'] and episode <= 0:
+        # dosya adindaki numara kanal tahmininden guvenilir (ör. yeni serinin 1. bolumu)
+        ep = dict(ep or all_ep or {'kalip': '#{n}'}, siradaki=hint['n'])
+    if episode > 0:
+        ep = dict(ep or {'kalip': '#{n}'}, siradaki=episode)
+    return titles, ep
+
+
 def shouts(titles):
     """Kanal basliklarini buyuk harfle mi yaziyor (parantez ici sayilmaz)?"""
     main = [re.sub(r'\([^)]*\)', '', t) for t in titles]
@@ -545,18 +562,7 @@ def main():
     duration = max(s.get('e', s['s']) for s in segs)
     titles = saved_titles(a.titles) if a.titles else []
     tpl = open(a.template, encoding='utf-8').read() if a.template and os.path.exists(a.template) else DEFAULT_TEMPLATE
-    hint = source_hint(a.source, a.game) if a.source else {'n': None, 'words': []}
-    all_ep = episode_info(titles, a.game)
-    # seri ayiklama yalnizca dosya adinda bolum numarasi varsa ('Warband Native Bolum 1'): o zaman ad gercek bir seri adidir;
-    # numarasiz adlarda ('montaj son.mp4') sozcukler anlamsiz olabilir, baslik gecmisi korunur
-    if hint['n']:
-        titles = series_titles(titles, a.game, hint['words'])
-    ep = episode_info(titles, a.game)
-    if hint['n'] and a.episode <= 0:
-        # dosya adindaki numara kanal tahmininden guvenilir (ör. yeni serinin 1. bolumu)
-        ep = dict(ep or all_ep or {'kalip': '#{n}'}, siradaki=hint['n'])
-    if a.episode > 0:
-        ep = dict(ep or {'kalip': '#{n}'}, siradaki=a.episode)
+    titles, ep = next_episode(titles, a.game, a.source, a.episode)
     progress(asama='model_yukleniyor')
     llm = sw.Llm(a.llama, a.model, a.gpu_layers)
     try:

@@ -37,6 +37,13 @@ def quiet(fn, *a):
 
 
 class CheckTest(unittest.TestCase):
+    def test_scene_without_people_never_mentions_a_character(self):
+        for look in paint.LOOKS:
+            p = paint.prompt(look, 'GTA 5', True)
+            self.assertNotRegex(p, r'character|anatomy|Every person')
+            self.assertIn('nobody is added', p)
+        self.assertIn('Every person keeps', paint.prompt('aksiyon', 'GTA 5'))
+
     def test_rejects_empty_and_unsafe_names(self):
         for bad in ({}, {'items': []}, {'items': None}):
             with self.assertRaises(ValueError):

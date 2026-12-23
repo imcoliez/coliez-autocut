@@ -266,6 +266,17 @@
     const own = shots.flatMap((s, k) => (s.cands || []).filter((c) => !c.bad).map((c) => Object.assign({ shot: k }, c)));
     const pool = own.concat(await scanVideo(vr, base, own.map((c) => c.t))), seen = await P.faces(pool.map((c) => c.file));
     const best = SJ.bestFaces(pool.map((c, i) => ({ t: c.t, faces: seen[i] })));
+    const plain = pool.filter((c, i) => !best[i] && !(seen[i] || []).length && c.shot === undefined), views = [];   // yuzsuz kareler: oyuncunun arkadan gorunusu
+    for (let i = 0; i < Math.min(VIEWS, plain.length); i++) {
+      const c = plain[Math.floor(i * plain.length / Math.min(VIEWS, plain.length))];
+      try { views.push({ img: c.img || await loadImg(c.file), t: c.t }); } catch (e) { /* bu kare atlanir */ }
+    }
+    // menu / harita ekrani karakterin gorunusu sayilmaz
+    const alive = [];
+    for (const c of views) {
+      try { Object.assign(c, framePixels(c.img), { probe: framePixels(await loadImg(await grabFrame(vr, c.t, `${base}_p.jpg`, PROBE_SEC))).data }); } catch (e) { continue; }
+      if (!(window.ACSHCOVER && window.ACSHCOVER.stillPenalties([c])[0])) alive.push(c);
+    }
     const list = [];
     for (let i = 0; i < pool.length; i++) {
       if (!best[i]) continue;
@@ -299,22 +310,30 @@
       checkCancel(); tries++;
       if (await real(c)) alts.push(c);
     }
-    return alts;
+    return { alts, views: alive };
   }
+  const VIEWS = 8;
   // Baska andan gelen yuz, oyuncunun kendi karakteri mi: kiyafet renkleri videodaki karakterle karsilastirilir (konusulan kisi kapaga gecmesin)
-  async function placeFaces(shots, alts) {
-    const fronts = shots.map((s) => s.front).filter(Boolean), all = fronts.concat(alts);
-    if (!all.length) return;
-    // oyuncunun karakteri: yuzu gorunmeyen (arkadan / yandan) karelerde ortada duran kisi
-    const faceless = shots.flatMap((s) => [s, s.second]).filter((c) => c && c.img && !all.some((f) => Math.abs(f.t - c.t) < 0.3));
-    await P.locate(faceless.map((c) => ({ img: c.img })).concat(all.map((c) => ({ img: c.img, face: c.face }))), 'th_stat');
-    const colorsOf = (img) => { const f = P.located(img); return f && f.colors; };
-    const me = SJ.ownLook(faceless.map((c) => colorsOf(c.img)).filter(Boolean)), ok = (c) => { const v = colorsOf(c.img); return !!v && SJ.isOwn(me, v); };
-    if (window.__ACF_DEBUG) window.__yuz = { faceless, all, me, colorsOf };
+  async function placeFaces(shots, { alts, views }) {
+    const fronts = shots.map((s) => s.front).filter(Boolean), all = fronts.concat(alts), isFace = (c) => all.some((f) => Math.abs(f.t - c.t) < 0.3);
+    const frames = shots.flatMap((s) => [s, s.second]).filter((c) => c && c.img), faceless = frames.filter((c) => !isFace(c));
+    const colorsOf = (img) => { const f = P.located(img); return f && f.colors; }, find = (list) => P.locate(list.map((c) => ({ img: c.img, face: c.face })), 'th_stat');
+    // oyuncunun karakteri: yuzu gorunmeyen (arkadan / yandan) karelerde ortada duran kisi. Anlarin kendi kareleri yetmezse videonun her yerinden ornek alinir
+    await find(faceless.concat(all));
+    const looksOf = (list) => list.map((c) => colorsOf(c.img)).filter(Boolean);
+    let looks = looksOf(faceless), extra = [];
+    if (SJ.ownLook(looks).length < Math.max(2, faceless.length)) { extra = views; await find(extra); looks = looks.concat(looksOf(extra)); }
+    const me = SJ.ownLook(looks), own = SJ.judge(looks), ok = (c) => own(colorsOf(c.img));
+    if (window.__ACF_DEBUG) window.__yuz = { faceless: faceless.concat(extra), all, me, colorsOf };
     const put = (s, c) => Object.assign(s, { second: { img: s.img, t: s.t }, img: c.img, t: c.t, face: c.face, still: false });
     shots.forEach((s) => { if (s.front && ok(s.front)) put(s, s.front); });
     const rest = alts.filter(ok);
     shots.filter((s) => !s.face).forEach((s) => { const c = rest.shift(); if (c) put(s, c); });
+    // karakterin hic gorunmedigi kare (harita, manzara, baska biri): yerine karakterin gorundugu en yakin an
+    if (me.length < 2) return;
+    const seen = extra.filter(ok).filter((c) => !frames.some((f) => Math.abs(f.t - c.t) < SECOND_GAP));
+    const swap = (f) => { if (!f || f.face || ok(f) || !seen.length) return; const c = seen.reduce((x, y) => (Math.abs(y.t - f.t) < Math.abs(x.t - f.t) ? y : x)); seen.splice(seen.indexOf(c), 1); Object.assign(f, { img: c.img, t: c.t, still: false }); };
+    shots.forEach(swap); shots.forEach((s) => swap(s.second));
   }
   // Anin kendisi hep menude gectiyse (ya da ikinci kare yoksa) videonun baska yerlerinden hareketli kareler: iyiden kotuye, birbirinden uzak
   const SPARES = 12, SPARE_FROM = 0.04, SPARE_TO = 0.94;

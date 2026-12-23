@@ -10,7 +10,8 @@ Sekmeler: Ana, Kes, Altyazı, Shorts · Kapak, Yayın, Kanal, Araçlar, Ayarlar.
 - Altyazı: konuşmayı yazıya döker; yedi stil (Klasik, Oyun, TikTok, Tek kelime, Kutulu, Neon, Sade), kontrol ekranı, düzeltme sözlüğü, SRT dosyası. Hep yanlış yazılan kelime sözlüğe bir kez eklenir. Küfür sansürü de buradadır: "Küfürleri bul", dinle, "Seçilenleri sansürle". Ses kısılır, üstüne ördek sesi gelir.
 - Shorts · Kapak: "Shorts" bölümünde en iyi anlar 100 üzerinden puanlanır (kanca, anlaşılırlık, doruk, paylaşılma, enerji, tempo), neden seçildiği yazar, dikey MP4 olarak çıkar. "Sadece anları bul" önce listeyi gösterir. Anın üstüne fareyle gelince önizleme oynar. Süre 15-90 saniye, sayı 1-15. Instagram Reels ile de uyumludur.
 - Kapak bölümü: videonun iyi anlarından 10 kapak çizer; karakterin önden göründüğü anları tercih eder. Kapağa tıklayınca seçilir; yazı, yazı tarzı, resim tarzı, logo, bölüm numarası, karakterin çevresindeki ışık elle değişir. Yazı ve logo sürüklenir. İstek kutusuna düz Türkçe yazılır: "arkada patlama olsun", "gece yap". "Seçtiklerimi kaydet" yalnızca işaretlenenleri kaydeder. Eklenti seçtikçe tarzı öğrenir. Kapak çizimi 4 GB ve üstü ayrı ekran kartı ister; yoksa videodaki kare kullanılır.
-- Yayın: başlık önerileri, şablonlu açıklama, bölümler ve etiketler hazırlar, Kopyala düğmeleri vardır. Şablon bir kez yapıştırılır.
+- Başlık ve kapak fikri: bu sohbette istenir ("bu videoya başlık öner"). Videodaki konuşmaya, kanalın başlıklarına ve izlenmelerine bakılır; seri videosunda sıradaki bölüm numarası sona eklenir.
+- Yayın: şablonlu açıklama, bölümler ve etiketler hazırlar, Kopyala düğmeleri vardır. Şablon bir kez yapıştırılır.
 - Kanal: kanal adı yazılıp listeden seçilir ya da bağlantısı yapıştırılır. Abone, izlenme, son videolar, en çok izlenenler ve oyunlara göre ortalama görünür. Giriş ya da şifre istenmez. Abone panelinin adı ve resmi de buradan gelir.
 - Araçlar: otomatik zoom, karartma, tekrar çekilen cümleler, Shorts / Reels'e çevir, konuşana göre kamera, kesimlere video geçişi, efekt kütüphanesi.
 - Ayarlar: motoru kontrol et, güncelleme, dil (Türkçe / İngilizce), hata kaydı.
@@ -97,6 +98,12 @@ DÜRÜSTLÜK
   const TABS = [['cut', /(?<!\p{L})Kes(?:\s+sekme|["”']|\s+tab)|Cut tab/u], ['subs', /Altyazı["”']?\s+sekme|Subtitles?["”']? tab/u], ['shorts', /(?:Shorts|Kapak)["”']?\s+(?:sekme|bölüm)|(?:Shorts|Covers?)["”']? tab/u],
     ['pub', /Yayın["”']?\s+sekme|Publish["”']? tab/u], ['chan', /Kanal["”']?\s+sekme|Channel["”']? tab/u], ['tools', /Araçlar["”']?\s+sekme|Tools["”']? tab/u], ['set', /Ayarlar["”']?\s+(?:sekme)|Ayarlar'dan|Settings["”']? tab/u], ['home', /Ana["”']?\s+sekme|Hepsini yap|Home["”']? tab|Do everything/u]];
   const tabsIn = (s) => TABS.filter((t) => t[1].test(s)).map((t) => t[0]).slice(0, 2);
+  // Baslik ya da kapak FIKRI mi isteniyor ("bu videoya baslik oner"). Sayili kapak istegi ("10 kapak yap") cizim komutudur
+  function asksIdea(text) {
+    const s = String(text || '').toLocaleLowerCase('tr'), give = /öner|fikir|fikri|tavsiye|suggest|idea|ne (?:koy|yaz|ols|at)|nasıl ols/;
+    if (/başlı[kğ]|\btitles?\b/.test(s) && !/açıklama|etiket|description|tags/.test(s) && (give.test(s) || /\b(?:ver|versene|yaz|yazsana|bul|üret|hazırla|yap|give|write)(?![\wçğıöşü])/.test(s))) return 'baslik';
+    return /kapa[kğ]|thumbnail|\bcovers?\b/.test(s) && give.test(s) && !/\d|tane|yapay|\bçiz/.test(s) ? 'kapak' : '';
+  }
   // Acilis cumlesi: saate ve kisiye gore; her yeni sohbette siradaki cumle
   const HELLO = [
     [5, ['Günaydın {AD}', 'Erkencisin {AD}', 'Günaydın {AD}, kahve hazır mı?'], ['Güne hangi videoyla başlıyoruz?', 'Kafalar taze, güzel iş çıkar.']],
@@ -129,11 +136,19 @@ DÜRÜSTLÜK
     });
     return own.concat(days);
   }
+  // Bildirimdeki ozet: ilk bir iki cumle, uzunsa kelime sinirinda kesilir
+  const BRIEF_MAX = 150;
+  function brief(text) {
+    const s = one(text, 2000);
+    if (s.length <= BRIEF_MAX) return s;
+    const cut = s.slice(0, BRIEF_MAX), end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    return end > BRIEF_MAX / 3 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '...';
+  }
   const HEAD_MAX = 42;
   const title = (q) => { const s = one(q, 200); return s.length <= HEAD_MAX ? s : s.slice(0, HEAD_MAX).replace(/\s+\S*$/, '') + '...'; };
   const keep = (hist) => (hist || []).slice(-KEEP_MAX);
 
-  const api = { system, parts, now, facts, talk, recent, clean, tabsIn, keep, greet, title, groups, sections, asksSource, sourcesOf, HELLO, mmss, GUIDE };
+  const api = { system, parts, now, facts, talk, recent, clean, tabsIn, keep, greet, title, brief, groups, sections, asksSource, asksIdea, sourcesOf, HELLO, mmss, GUIDE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACBOTCORE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

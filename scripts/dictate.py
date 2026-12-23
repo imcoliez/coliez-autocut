@@ -1,7 +1,7 @@
 """Chat Coliez'e sesle yazma: varsayilan mikrofonu dinler, konusma bitince yaziya doker.
 
 Ses yalnizca bellekte durur, dosyaya yazilmaz. Konusma modeli dinlerken yuklenir ki yazi hemen ciksin.
-Olaylar: {"asama": "ses", "seviye": 0-100}, {"asama": "ses_yaziliyor"}, {"asama": "tamam", "metin": "..."}; mikrofon yoksa {"asama": "hata", "mesaj": ...}
+Olaylar: {"asama": "ses", "seviye": 0-100}, {"asama": "ses_metin", "metin": o ana kadarki soz}, {"asama": "ses_yaziliyor"} (sustu), {"asama": "tamam", "metin": "..."}; mikrofon yoksa {"asama": "hata", "mesaj": ...}
 """
 import argparse
 import ctypes
@@ -18,6 +18,7 @@ CHUNK = 1600                 # 0.1 sn
 BUFFERS = 8
 MAX_SEC = 60
 PAUSE = 0.45                 # bu kadar susunca o ana kadarki soz arkada yaziya dokulmeye baslar; konusma surerse atilir
+LIVE_EVERY = 0.5             # konusma surerken yazinin yenilenme araligi (sn); yavas PC'de onceki okuma bitince
 QUIET_END = 1.2              # konusma bittikten bu kadar sonra kendisi durur
 NO_SPEECH = 8.0              # bu surede konusma yoksa durur
 CHECK_EVERY = 0.25
@@ -104,8 +105,11 @@ def ended(spans, total):
 class Ahead:
     """Susma anindan baslayan on yazim. take(son) ayni konusma icin baslamis yazimi verir, yoksa None."""
 
-    def __init__(self, write):
-        self.write, self.mark, self.job, self.text = write, None, None, None
+    def __init__(self, write, show=None):
+        self.write, self.show, self.mark, self.job, self.text = write, show, None, None, None
+
+    def idle(self):
+        return not (self.job and self.job.is_alive())
 
     def start(self, mark, audio):
         if self.mark is not None and abs(self.mark - mark) < 0.15 or self.job and self.job.is_alive():
@@ -114,6 +118,8 @@ class Ahead:
 
         def work():
             self.text = self.write(audio)
+            if self.text and self.show:
+                self.show(self.text)      # konusma surerken yazi ekranda belirir
         self.job = threading.Thread(target=work, daemon=True)
         self.job.start()
 
@@ -131,33 +137,38 @@ def main():
     a = ap.parse_args()
     import job_object
     job_object.watch_panel()
-    import numpy as np
     try:
-        mic = Mic()
+        mic = Mic()       # agir kutuphanelerden once: ilk kelime kacmasin
     except OSError:
         say(asama='hata', mesaj=NO_MIC)
         sys.exit(1)
+    import numpy as np
     box = {}
 
     def load():
         try:
+            import gpu_encoder
+            card = gpu_encoder.ready(a.model)      # kart varsa her okuma ~0,5 sn: soz konusurken yazilir
             import fw_transcribe as F
             from faster_whisper.vad import VadOptions, get_speech_timestamps
             box['spans'] = lambda x: [(s['start'] / SR, s['end'] / SR) for s in get_speech_timestamps(x, VadOptions(min_silence_duration_ms=400))]
-            box['model'] = F.open_model(a.model)
+            model = F.open_model(a.model)
+            if card and model.model.device == 'cpu':
+                gpu_encoder.attach(model, card)
+            box['model'] = model
             box['lang'] = F.lang_arg(a.lang)
         except BaseException as e:  # noqa: BLE001 - ana akista bildirilir
             box['error'] = e
 
     th = threading.Thread(target=load, daemon=True)
     th.start()
-    raw, checked, heard, last = b'', 0.0, False, None
+    raw, checked, heard, last, live = b'', 0.0, False, None, 0.0
     floats = lambda b: np.frombuffer(b, np.int16).astype(np.float32) / 32768
 
     def write(x):
         segs, _ = box['model'].transcribe(x, language=box['lang'], beam_size=2, without_timestamps=True, condition_on_previous_text=False, vad_filter=True)
         return ' '.join(s.text.strip() for s in segs).strip()
-    ahead = Ahead(write)
+    ahead = Ahead(write, lambda t: say(asama='ses_metin', metin=t))
     try:
         while len(raw) < MAX_SEC * SR * 2 and not os.path.exists(a.stop) and 'error' not in box:
             got = mic.read()
@@ -175,6 +186,9 @@ def main():
                 last = spans[-1][1] if spans else last
                 if spans and 'lang' in box and total - last >= PAUSE:
                     ahead.start(last, floats(raw))
+                elif spans and 'lang' in box and total - live >= LIVE_EVERY and ahead.idle():
+                    live = total
+                    ahead.start(total, floats(raw))
                 if ended(spans, total) if spans or not heard else True:
                     break
     finally:

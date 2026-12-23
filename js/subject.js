@@ -25,9 +25,10 @@
     return out;
   }
   const inside = (b, p) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
+  const RIM = 0.02;
   // Ana karakter: yuzu bilinen parca, yoksa buyuk ve ortada olan. Yoksa null
   function main(grid, w, h, face) {
-    const list = parts(grid, w, h).filter((p) => p.share >= AREA_MIN && p.box.y1 - p.box.y0 >= THIN);
+    const list = parts(grid, w, h).filter((p) => p.share >= AREA_MIN && p.box.y1 - p.box.y0 >= THIN && !(p.box.x0 <= RIM && p.box.x1 >= 1 - RIM));   // iki kenara da dayanan parca zemin / haritadir, kisi degil
     const own = face && list.find((p) => inside(p.box, face));
     if (own) return own;
     const pts = (p) => p.share * Math.max(0.05, 1 - SIDE_COST * Math.abs((p.box.x0 + p.box.x1) / 2 - 0.5));
@@ -111,10 +112,15 @@
     const near = list.map((a) => list.filter((b) => alike(a, b) >= SAME)), best = near.reduce((a, b) => (b.length > a.length ? b : a));
     return best.length > 1 ? best : [];
   }
-  // Arkadan hic gorunmediyse (birinci sahis, sabit sahne) karsilastirma yapilamaz: onden gorunen kabul edilir
-  const isOwn = (me, v) => !me.length || me.some((k) => alike(k, v) >= SAME);
+  const isOwn = (me, v) => me.some((k) => alike(k, v) >= SAME);
+  // looks: yuzu gorunmeyen karelerdeki kisinin renkleri. Donus: (renk) => bu, oyuncunun karakteri mi
+  // Hic gorunmediyse (birinci sahis, sabit sahne) karsilastirma yapilamaz: herkes kabul. Gorundu ama kareler birbirini tutmuyorsa kimse kabul edilmez
+  function judge(looks) {
+    const me = ownLook(looks);
+    return looks.length ? (v) => !!v && isOwn(me, v) : () => true;
+  }
 
-  const api = { ownLook, isOwn, parts, main, crop, bestFaces, pasted, fixedCamera, colors, alike };
+  const api = { ownLook, isOwn, judge, parts, main, crop, bestFaces, pasted, fixedCamera, colors, alike };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACSUBJECT = api;
 })();

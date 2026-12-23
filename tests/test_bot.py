@@ -75,6 +75,34 @@ class MessagesTest(unittest.TestCase):
         self.assertEqual(bot.as_game('bilgi', 'iPhone', 'iPhone', 'iphone kaç para')[0], 'bilgi')
         self.assertEqual(bot.as_game('komut', '', '', 'steam'), ('komut', '', ''))
 
+    def test_small_talk_is_not_dragged_to_work(self):
+        self.assertFalse(bot.work_talk([u('bir gün bir adam uzak diyarlara gitmiş'), u('çok güldüm ya')]))
+        self.assertFalse(bot.work_talk([u('sabah çekirdek kahve aldım')]))
+        self.assertTrue(bot.work_talk([u('videolarım izlenmiyor'), u('ne yapayım')]))
+        self.assertTrue(bot.work_talk([u('kapaklar nasıl')]))
+
+    def test_title_ideas_get_next_episode_number(self):
+        import json, tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 't.json')
+            with open(p, 'w', encoding='utf-8') as f:
+                json.dump(["WARBAND'DA KÖY BASTIK! #4", "WARBAND'DA KRAL OLDUK! #3", 'GTA 5 GÜNLÜĞÜ #9'], f)
+            guide, fix = bot.idea({'idea': 'baslik', 'game': 'Warband', 'titles': p})
+            self.assertIn('#5', guide)
+            self.assertIn('köy bastık', guide)
+            self.assertNotIn('GTA', guide)
+            self.assertEqual(fix("Bence:\n- Warband'da ordu kurduk!\n1. Kaçtık #2"), "Bence:\n- WARBAND'DA ORDU KURDUK! #5\n- KAÇTIK #5")
+            self.assertEqual(fix('- Warband'  , False), '- Warband')      # yarim satira dokunulmaz
+            self.assertNotIn('kendiliğinden', bot.idea({'idea': 'baslik', 'game': 'Yeni Oyun', 'titles': p})[0])
+            self.assertIn('#7', bot.idea({'idea': 'baslik', 'game': 'Yeni Oyun', 'titles': '', 'episode': 7})[0])
+            self.assertEqual(bot.idea({'idea': 'baslik', 'game': 'Warband', 'titles': p}, 'bu 12. bölüm, başlık öner')[1]('- Kaçtık'), '- KAÇTIK #12')
+        self.assertEqual(bot.idea({})[0], '')
+
+    def test_endless_repeat_is_noticed(self):
+        self.assertTrue(bot.looping('Başlıklar şöyle:\n- ' + 'BİRİSİ YİĞİTİSİ ' * 30))
+        self.assertFalse(bot.looping('\n'.join('- %s oldu! - mount & blade: warband osmanlı senaryosu' % x for x in ('köy yandı', 'ordu kaçtı', 'kral öldü', 'savaş bitti', 'kale düştü', 'at kaçtı'))))
+        self.assertFalse(bot.looping('Selam! ' + ' '.join('kelime%d' % i for i in range(90))))
+
     def test_greetings_skip_the_decision(self):
         for x in ('selam aga', 'Merhaba!', 'naber', 'teşekkürler', 'günaydın aga nasılsın'):
             self.assertTrue(bot.GREET.match(x), x)

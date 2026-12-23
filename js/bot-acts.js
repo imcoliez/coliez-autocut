@@ -19,7 +19,7 @@
     { id: 'kes', name: 'Sessizlikleri kes', d: 'sessiz yerleri bulup keser' },
     { id: 'altyazi', name: 'Altyazı', d: 'timeline\'a altyazı ekler' },
     { id: 'sansur', name: 'Küfür sansürü', d: 'küfürleri bulup sansürler' },
-    { id: 'baslik', name: 'Başlık ve açıklama', d: 'başlık, açıklama, bölüm ve etiket yazar' },
+    { id: 'baslik', name: 'Açıklama ve etiketler', d: 'açıklama, bölümler ve etiketleri yazar' },
     { id: 'videomu_oku', name: 'Videonu okuma', d: 'timeline\'daki konuşmayı okur' },
     { id: 'kanal_bagla', name: 'Kanal bağlama', d: 'YouTube kanalını arar', arg: 'kanal adı ya da bağlantısı' },
     { id: 'sekme_ac', name: 'Sekme aç', d: 'bir sekmeyi açar', arg: 'sekme adı' },
@@ -36,7 +36,7 @@
   // Soru, olumsuz ya da ayrintili istek: anlami modele birakilir
   const ASK = /\b(?:nasil|neden|niye|nicin|ne|nerede|hangi|kac|mi|mu|musun|misin|yapma|yapmasin|baslatma|cikarma|kesme|ekleme|once|degil|ama|eger|how|why|what|which|dont|not)\b|\?/;
   const NOUN = [['hepsini_yap', /^(?:hepsini yap|her seyi yap|do everything)$/], ['shorts_bul', /\b(?:anlari|anlar|moments)\b/], ['shorts_yap', /\bshort(?:s|lar|lari|slar|slari|sleri)?\b/], ['kapak_yap', /\b(?:kapak(?:lar|lari)?|kapagi|covers?|thumbnails?)\b/],
-    ['kes', /\bsessiz(?:lik|likleri|lik ler|yerleri)?\b|\bsilences?\b/], ['sansur', /\bkufur(?:leri|ler)?\b/], ['altyazi', /\baltyazi(?:yi|lari)?\b|\bsubtitles?\b/], ['baslik', /\b(?:baslik|aciklama)(?:yi|gi)?\b/], ['videomu_oku', /\bvideomu oku\b/]];
+    ['kes', /\bsessiz(?:lik|likleri|lik ler|yerleri)?\b|\bsilences?\b/], ['sansur', /\bkufur(?:leri|ler)?\b/], ['altyazi', /\baltyazi(?:yi|lari)?\b|\bsubtitles?\b/], ['baslik', /\b(?:baslik|aciklama|etiket)(?:yi|gi|ler|leri)?\b/], ['videomu_oku', /\bvideomu oku\b/]];
   const FILLER = /\b(?:aga|agam|hadi|bana|benim|bi|bir de|bide|lutfen|tane|adet|simdi|hemen|falan|onerisi|onerileri|yapim|yapimini|yapimlarini|icin|bu|videoya|videodan|video|videonun|yerleri|please|the|me|for|en iyi|guzel|yeni|olarak|ve|the)\b/g;
   function clause(raw) {
     const s = fold(raw);

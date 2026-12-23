@@ -49,6 +49,7 @@ Araştırmada satır "tür: aranacak ad | aynı adın İngilizcesi" biçimindedi
 "minecraft için video fikri araştır" -> youtube: Minecraft hayatta kalma | Minecraft survival"""
 
 
+WORK = re.compile(r"video|kanal|youtube|shorts|reels|kapa(k|ğ)|thumbnail|altyazı|kurgu|\bedit|montaj|jumpcut|sansür|sekme|panel|eklenti|premiere|timeline|abone|izlen|başlık|açıklama|etiket|\bklip|\bçek(iyor|ece|sem|im|ti)|yayın|render|\bkes\b|sessizlik|channel|cover|subtitle|title|views", re.I)
 GAME_FACT = re.compile(r"steam|(oyun|game).*(kaç para|fiyat|price)|(kaç para|fiyat|price).*(oyun|game)|kaç kişi oynu", re.I)
 PRICE_WORDS = re.compile(r"\s*\b(steam|fiyatı?|oyunu?|price|game|kaç para)\b", re.I)
 
@@ -58,6 +59,57 @@ def as_game(kind, q, q_en, text):
     if kind == 'komut' or not q or not GAME_FACT.search(text):
         return kind, q, q_en
     return ('oyun',) + tuple(PRICE_WORDS.sub('', x).strip() or x for x in (q, q_en))
+
+
+def work_talk(chat):
+    """Son iki mesajdan biri video, kanal ya da panel isinden mi soz ediyor"""
+    return any(WORK.search(m['content']) for m in [x for x in chat if x['role'] == 'user'][-2:])
+
+
+IDEA_TITLES, IDEA_TEMP = 12, 0.4
+EPISODE = re.compile(r'#(\d{1,4})\b|\b(\d{1,4})\s*[.\']?\s*(?:inci|ıncı|üncü|uncu|nci|ncı)?\s*bölüm|\bepisode\s+(\d{1,4})\b', re.I)     # kisi numarayi soylediyse o kullanilir
+TITLE_IDEA = """(Kişi bu videoya başlık önerisi istiyor. Videodaki konuşmada gerçekten geçen, en çok merak uyandıran olayları kullan; videoda olmayan şeyi yazma. Her başlık, videoyu izlememiş birinin de anlayacağı, ne OLDUĞUNU söyleyen kısa ve kurallı bir cümledir (kim ne yaptı ya da başına ne geldi). Konuşmadan cümleyi aynen alma: söz yanlış duyulmuş olabilir, olayı kendi kelimenle anlat. Beş başlık beş ayrı olaydan olsun. Kanalın başlık kalıbına uy: oyun adının yeri, ünlem, parantez. {TITLES}
+Cevabın biçimi: önce tek cümlelik giriş; sonra 5 başlık, normal harflerle (tamamı büyük harf DEĞİL), her biri ayrı satırda "- " ile başlar ve satırda başlıktan başka bir şey olmaz; sonra 1-2 cümleyle hangisini seçeceğini ve nedenini söyle, kanalın izlenme rakamlarına dayan. {EP})"""
+COVER_IDEA = """(Kişi bu videoya kapak fikri istiyor. Videodaki konuşmadan en çarpıcı 3 anı seç. Her fikir ayrı satırda "- " ile başlar: anın zamanı, sahnede ne görüneceği ve kapağın üstüne yazılacak 2-4 kelime. Videoda olmayan şeyi yazma. {TITLES} Sonra 1-2 cümleyle hangisini seçeceğini ve nedenini söyle, en çok izlenen videolara dayan. En sonda "10 kapak yap" yazarsa çizebileceğini belirt.)"""
+
+
+NO_SPEECH = '(Videonun konuşması okunamadı. Kişi videoda ne olduğunu yazdıysa yalnızca ona dayanarak öner. Yazmadıysa öneri, kalıp ya da köşeli parantez yazma: kısaca videoda ne olduğunu sor, Premiere\'de o videonun sequence\'ini açarsa kendin bakacağını söyle.)'
+
+
+def idea(job, question=''):
+    """Baslik / kapak onerisi istegi -> (soruya eklenecek yonerge, cevabi duzelten islev). Kanalin basliklari ve seri numarasi hesaplanir."""
+    import video_meta as V
+    kind, game = str(job.get('idea') or ''), str(job.get('game') or '')
+    if kind not in ('baslik', 'kapak'):
+        return '', lambda t, last=True: t
+    titles = V.saved_titles(str(job.get('titles') or ''))
+    big = V.shouts(titles) if titles else False
+    said = EPISODE.search(question)
+    number = int(next(x for x in said.groups() if x)) if said else int(job.get('episode') or 0)
+    same, ep = V.next_episode(titles, game, str(job.get('source') or ''), number) if game or number else (titles, None)
+    rows = (V.same_game(same, game) or same)[:IDEA_TITLES]
+    # tamami buyuk harfli Turkce modeli sasirtiyor (bozuk sozcuk, takilma): normal harfle gosterilir ve yazdirilir, sonra cevrilir
+    seen = 'Kanalın son başlıkları:\n%s' % '\n'.join('- ' + (V.title_case(V.low_tr(t), game) if big else t) for t in rows) if rows else ''
+    if job.get('spoken') is False:
+        return NO_SPEECH, lambda t, last=True: t
+    if kind == 'kapak':
+        return COVER_IDEA.replace('{TITLES}', seen), lambda t, last=True: t
+    tag = V.apply_episode('', ep) if ep else ''
+    note = 'Bu video serinin sıradaki bölümü: başlıkların sonuna %s kendiliğinden eklenecek, sen bölüm numarası yazma.' % tag if tag else ''
+
+    def fix(text, last=True):
+        # last=False: son satir hala yaziliyor, numara yarim basliga eklenmez
+        lines = text.split('\n')
+        done = len(lines) if last else len(lines) - 1
+        out = []
+        for i, ln in enumerate(lines):
+            m = re.match(r'\s*(?:[-•*]|\d+[.)])\s+(.+)', ln)
+            if m and i < done:
+                t = m.group(1).strip().strip('"“”*').strip()
+                ln = '- ' + V.apply_episode(V.shout(t, game) if big else t, ep)
+            out.append(ln)
+        return '\n'.join(out)
+    return TITLE_IDEA.replace('{TITLES}', seen).replace('{EP}', note), fix
 
 
 def must_look(text):
@@ -102,7 +154,7 @@ def system_text(job, cpu, question):
     rules, guide, facts = (str(job.get(k) or '') for k in ('rules', 'guide', 'facts'))
     if not cpu:
         return '\n\n'.join(x for x in (rules, guide, facts) if x)
-    return '\n\n'.join(x for x in (rules, facts[:CPU_FACTS], guide if PANEL.search(question) else '') if x)
+    return '\n\n'.join(x for x in (rules, facts[:CPU_FACTS * (2 if job.get('idea') else 1)], guide if PANEL.search(question) else '') if x)
 
 
 def messages(job, ctx):
@@ -217,9 +269,14 @@ def pieces(lines):
             yield d['content']
 
 
-def answer(llm, msgs, send, stopped, opener):
+def looping(text):
+    """Model takilip ayni parcayi hic araliksiz tekrarliyorsa parcanin boyu, degilse 0"""
+    return next((n for n in range(4, 61) if len(text) >= 5 * n and n * 5 >= 40 and text[-n:].strip(' -_.=\n') and text[-5 * n:] == text[-n:] * 5), 0)
+
+
+def answer(llm, msgs, send, stopped, opener, temp=0.7):
     """Cevabi yazdirir; send(o ana kadarki metin) araliklarla cagrilir. Donus: tamami"""
-    body = {'messages': msgs, 'temperature': 0.7, 'top_p': 0.9, 'repeat_penalty': 1.08, 'max_tokens': ANSWER_MAX, 'stream': True,
+    body = {'messages': msgs, 'temperature': temp, 'top_p': 0.9, 'repeat_penalty': 1.08 if temp > IDEA_TEMP else 1.04, 'max_tokens': ANSWER_MAX, 'stream': True,
             'chat_template_kwargs': {'enable_thinking': False}}
     req = urllib.request.Request('http://127.0.0.1:%d/v1/chat/completions' % llm.port, json.dumps(body).encode('utf-8'), {'Content-Type': 'application/json'})
     text, last = '', 0.0
@@ -227,6 +284,9 @@ def answer(llm, msgs, send, stopped, opener):
         for p in pieces(r):
             text += p
             if stopped():
+                break
+            if looping(text):
+                text = text.rsplit('\n', 1)[0] if '\n' in text else text[:-4 * looping(text)]     # bozuk satir atilir
                 break
             if time.monotonic() - last > SEND_EVERY:
                 last = time.monotonic()
@@ -255,36 +315,40 @@ def main():
         question = chat[-1]['content']
         job = dict(job, system=system_text(job, m.cpu, question))
         L.progress(asama='bot_dusunuyor')
-        todo = acts(m, job, chat) if job.get('want') else []
-        kind, q, q_en = ('yok', '', '') if todo or GREET.match(question) else plan(m, messages(job, ctx), L.LOCAL, bool(job.get('net')) and must_look(question))
+        guide, fix = idea(job, question)
+        todo = acts(m, job, chat) if job.get('want') and not guide else []
+        kind, q, q_en = ('yok', '', '') if todo or guide or GREET.match(question) else plan(m, messages(job, ctx), L.LOCAL, bool(job.get('net')) and must_look(question))
         kind, q, q_en = as_game(kind, q, q_en, question)
         if not todo and kind == 'komut' and not job.get('want') and WANT.search(question) and not stopped():
             todo = acts(m, job, chat)
         if todo:
             return L.progress(asama='bot_komut', isler=todo)
-        if job.get('net'):
+        if job.get('net') and not guide:
             links = bot_web.links_in(question)
             if (q or links) and not stopped():
                 L.progress(asama='bot_ariyor', metin=q or links[0])
                 found = bot_web.research(kind, q, q_en, links)
                 extra = with_web(question, found, True)
-        text = extra or question
-        if job.get('now'):
+        text = (extra or question) + ('\n\n' + guide if guide else '')
+        if job.get('now') and work_talk(chat):
             text += '\n\n(Panelin şu anki durumu, yalnızca gerekirse kullan: %s)' % str(job['now'])[:700]
+        if not work_talk(chat):
+            text += '\n\n(Bu bir sohbet. Panelden, sekmelerden, video kurgusundan söz etme; işe bağlama, yalnızca söylenene içten bir karşılık ver.)'
         msgs = messages(dict(job, messages=chat[:-1] + [{'role': 'user', 'content': text}]), ctx)
-        send = lambda t: L.progress(asama='bot', metin=t)
+        temp = IDEA_TEMP if guide else 0.7
+        send = lambda t: L.progress(asama='bot', metin=fix(t, False))
         try:
-            text = answer(m, msgs, send, stopped, L.LOCAL)
+            text = answer(m, msgs, send, stopped, L.LOCAL, temp)
         except (OSError, http.client.HTTPException):
             # ortak sunucu kapandi ya da ekran karti bellegi yetmedi: kendi sunucusuyla bir kez daha
             m.close()
             os.environ.pop('COLIEZ_LLM_PORT', None)
             m = L.Llm(a.llama, a.model)
-            text = answer(m, msgs, send, stopped, L.LOCAL)
+            text = answer(m, msgs, send, stopped, L.LOCAL, temp)
         if not text and not stopped():
             L.progress(asama='hata', mesaj='Cevap yazılamadı. Bir kez daha dene.')
             sys.exit(1)
-        L.progress(asama='tamam', metin=text, kaynak=[{'ad': f['ad'], 'url': f['url']} for f in found if f['url'].startswith('https://')][:5])
+        L.progress(asama='tamam', metin=fix(text), kaynak=[{'ad': f['ad'], 'url': f['url']} for f in found if f['url'].startswith('https://')][:5])
         fact = '' if stopped() else note(m, question, job.get('me') or [])
         if fact:
             L.progress(asama='bot_not', metin=fact)

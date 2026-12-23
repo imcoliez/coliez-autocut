@@ -12,6 +12,7 @@ test('yuzu bilinen parca one gecer; karakter yoksa null', () => {
   const g = grid([40, 20, 60, 54], [5, 20, 20, 54]);
   assert.equal(S.main(g, W, H, { x: 0.1, y: 0.5 }).box.x0, 5 / W);
   assert.equal(S.main(grid(), W, H), null);
+  assert.equal(S.main(grid([0, 30, 96, 54]), W, H), null);   // zemin / harita
 });
 test('kirpma kare icinde kalir, orani bozmaz, karakteri keser degil', () => {
   for (const b of [[40, 20, 56, 54], [0, 30, 10, 54], [86, 0, 96, 20], [45, 25, 50, 32]]) for (const a of [16 / 9, 9 / 16]) {
@@ -53,7 +54,9 @@ test('kamera duruyorsa konusma ekranidir; ortadaki kisi kipirdasa da', () => {
 test('oyuncunun karakteri: birden cok karede gorunen kiyafet', () => {
   const v = (i) => { const a = new Float32Array(13); a[i] = 1; return a; };
   assert.equal(S.ownLook([v(0), v(0), v(5)]).length, 2);
-  assert.equal(S.isOwn(S.ownLook([v(0), v(0), v(5)]), v(5)), false);
-  assert.equal(S.isOwn(S.ownLook([v(0), v(5)]), v(7)), true);
-  assert.equal(S.isOwn([], v(7)), true);
+  const own = S.judge([v(0), v(0), v(5)]);
+  assert.equal(own(v(0)), true); assert.equal(own(v(5)), false); assert.equal(own(null), false);
+  assert.equal(S.judge([v(0), v(5)])(v(0)), false);   // kareler tutmuyor: kimse kabul edilmez
+  assert.equal(S.judge([v(0)])(v(0)), true);
+  assert.equal(S.judge([])(v(7)), true);            // hic gorunmedi: herkes kabul
 });
