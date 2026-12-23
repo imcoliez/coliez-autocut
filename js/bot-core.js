@@ -104,6 +104,8 @@ DÜRÜSTLÜK
     if (/başlı[kğ]|\btitles?\b/.test(s) && !/açıklama|etiket|description|tags/.test(s) && (give.test(s) || /\b(?:ver|versene|yaz|yazsana|bul|üret|hazırla|yap|give|write)(?![\wçğıöşü])/.test(s))) return 'baslik';
     return /kapa[kğ]|thumbnail|\bcovers?\b/.test(s) && give.test(s) && !/\d|tane|yapay|\bçiz/.test(s) ? 'kapak' : '';
   }
+  // Oneriden hemen sonra gelen duzeltme ("bu osmanlı serisi", "5. bölüm", "daha kısa olsun") yeniden oneri ister
+  const refines = (text, was) => (was && String(text || '').length < 120 && /\bseri|bölüm|#\d|\bdaha\b|başka|yeniden|tekrar|beğenmedim|kısa|uzun|olsun|olmasın|episode|series|another|more|shorter/i.test(text) && !/kapak yap|\d+ kapak/i.test(text) ? was : '');
   // Acilis cumlesi: saate ve kisiye gore; her yeni sohbette siradaki cumle
   const HELLO = [
     [5, ['Günaydın {AD}', 'Erkencisin {AD}', 'Günaydın {AD}, kahve hazır mı?'], ['Güne hangi videoyla başlıyoruz?', 'Kafalar taze, güzel iş çıkar.']],
@@ -148,7 +150,7 @@ DÜRÜSTLÜK
   const title = (q) => { const s = one(q, 200); return s.length <= HEAD_MAX ? s : s.slice(0, HEAD_MAX).replace(/\s+\S*$/, '') + '...'; };
   const keep = (hist) => (hist || []).slice(-KEEP_MAX);
 
-  const api = { system, parts, now, facts, talk, recent, clean, tabsIn, keep, greet, title, brief, groups, sections, asksSource, asksIdea, sourcesOf, HELLO, mmss, GUIDE };
+  const api = { system, parts, now, facts, talk, recent, clean, tabsIn, keep, greet, title, brief, groups, sections, asksSource, asksIdea, refines, sourcesOf, HELLO, mmss, GUIDE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ACBOTCORE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

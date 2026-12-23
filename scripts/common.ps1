@@ -148,8 +148,34 @@ function Run([string]$Exe, [string[]]$Argv, [switch]$Show, [int]$TimeoutMs = 0) 
   return $code
 }
 
+# ---------------------------------------------------------------- taşınabilir yedek klasörü (internet / GitHub olmasa da kurulum)
+# 'Coliez Studio Yedek' adlı klasör (herhangi bir sürücünün kökünde, Belgeler'de ya da kurulum dosyasının yanında; COLIEZ_YEDEK
+# ile de verilebilir) GitHub'daki ai-1 yedeğinin aynısını tutar (tools\yedek_klasoru.ps1 hazırlar). Bulunan dosya da aynı
+# SHA256 denetiminden geçer; uymazsa internetten inilir.
+$MirrorBase = 'https://github.com/imcoliez/coliez-studio/releases/download/ai-1/'
+$KitName = 'Coliez Studio Yedek'
+$script:KitDirs = $null
+function Get-KitDirs {
+  if ($null -ne $script:KitDirs) { return $script:KitDirs }
+  $c = @($env:COLIEZ_YEDEK)
+  try { $c += Join-Path ([Environment]::GetFolderPath('MyDocuments')) $KitName } catch { }
+  try { foreach ($d in [IO.DriveInfo]::GetDrives()) { if ($d.IsReady -and $d.DriveType -ne 'Network') { $c += Join-Path $d.RootDirectory.FullName $KitName } } } catch { }
+  $script:KitDirs = @($c | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'yedek.json')) } | Select-Object -Unique)
+  if ($script:KitDirs.Count) { Say "  Yedek klasörü bulundu, dosyalar oradan alınacak: $($script:KitDirs[0])" "  Backup folder found, files will be taken from it: $($script:KitDirs[0])" }
+  return $script:KitDirs
+}
+# Yedek adresindeki dosyanın yerel kopyası ya da ''
+function Get-KitFile([string]$Url) {
+  if (-not $Url -or -not $Url.StartsWith($MirrorBase)) { return '' }
+  $n = [Uri]::UnescapeDataString($Url.Substring($MirrorBase.Length))
+  if ($n -match '[\\/:]') { return '' }
+  foreach ($d in @(Get-KitDirs)) { $f = Join-Path $d $n; if (Test-Path -LiteralPath $f -PathType Leaf) { return $f } }
+  return ''
+}
+
 # 5 sn'lik https denemesi: internet yoksa kurulum dakikalarca beklemeden açıkça söyler
 function Test-Online {
+  if (@(Get-KitDirs).Count) { return $true }   # her şey yedek klasöründe
   if (-not $Curl) { return $true }
   foreach ($u in @('https://github.com/', 'https://huggingface.co/', 'https://pypi.org/simple/')) {
     if ((Run $Curl.Source (@('-sS', '-o', 'NUL', '-I', '--max-time', '5') + $CurlNet + @($u)) -TimeoutMs 15000) -eq 0) { return $true }
@@ -182,6 +208,15 @@ function Get-Url([string[]]$Urls, [string]$OutFile, [int]$MinBytes = 4096, [stri
   }
   foreach ($u in $Urls) {
     if (-not $u) { continue }
+    $kit = Get-KitFile $u
+    if ($kit) {
+      try {
+        Copy-Item -LiteralPath $kit -Destination "$OutFile.kit" -Force
+        if ((Get-Item -LiteralPath "$OutFile.kit").Length -ge $MinBytes -and (-not $Sha256 -or (Get-Sha256 "$OutFile.kit") -eq $Sha256.ToLower())) { Move-Item -LiteralPath "$OutFile.kit" $OutFile -Force; return $true }
+      } catch { }
+      Remove-Item -LiteralPath "$OutFile.kit" -Force -ErrorAction SilentlyContinue
+      Say "    yedek klasöründeki $(Split-Path -Leaf $kit) bozuk, internetten iniliyor" "    $(Split-Path -Leaf $kit) in the backup folder is damaged, downloading instead"
+    }
     if ($u -notlike 'https://*') { Say "    güvensiz adres atlandı ($u)" "    insecure address skipped ($u)"; continue }
     $part = "$OutFile.part"
     $tries = $(if ($Sha256) { 4 } else { 2 })
@@ -457,7 +492,6 @@ function Set-PythonSource([string]$Ver) {
   }
   $env:UV_PYTHON_INSTALL_MIRROR = ([Uri]$root).AbsoluteUri.TrimEnd('/')
 }
-$MirrorBase = 'https://github.com/imcoliez/coliez-studio/releases/download/ai-1/'
 $script:VcReason = ''
 function Test-Vc {
   $k = 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64'

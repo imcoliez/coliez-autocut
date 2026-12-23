@@ -1178,6 +1178,10 @@ namespace ColiezStudioSetup
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
                 WorkingDirectory = Path.GetDirectoryName(script)
             };
+            // kurulum dosyası taşınabilir yedek klasöründeyse (ya da klasör yanındaysa) parçalar oradan alınır
+            var here = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            foreach (var d in new[] { here, Path.Combine(here, "Coliez Studio Yedek") })
+                if (File.Exists(Path.Combine(d, "yedek.json"))) { psi.EnvironmentVariables["COLIEZ_YEDEK"] = d; break; }
             using (var p = new Process { StartInfo = psi })
             {
                 p.OutputDataReceived += (s, e) => { if (e.Data != null) { LogLine(e.Data); onLine(e.Data); } };

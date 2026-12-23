@@ -895,6 +895,7 @@
     "Başlık ve açıklama": "Title and description",
     "Başlık önerileri, şablonlu açıklama, bölümler ve etiketler (Yayın sekmesindeki şablonla)": "Title ideas, templated description, chapters and tags (with the template in the Publish tab)",
     "Son timeline'dan açıklama, zaman damgalı bölümler ve etiketler. Başlık ve kapak fikrini Chat Coliez'den iste (\"bu videoya başlık öner\"). Bölüm numarası kanalının son videolarından öğrenilir (Kanal sekmesinde bağladığın kanal). İnternete bağlıyken daha iyi çalışır; internet yoksa son kaydedilen başlıklarla devam eder.": "Description, timestamped chapters and tags from the final timeline. Ask Chat Coliez for title and cover ideas (\"suggest titles for this video\"). The episode number is learned from your channel's latest videos (the channel connected in the Channel tab). Works better when online; offline it continues with the last saved titles.",
+    "Sil": "Delete",
     "Açıklama ve etiketler": "Description and tags",
     "Bu videoya başlık öner": "Suggest titles for this video",
     "Bu videoya kapak öner": "Suggest a cover idea for this video",

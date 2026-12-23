@@ -175,8 +175,46 @@ def apply_episode(title, ep):
     return (title.rstrip() + ' ' + tag).strip()
 
 
-def next_episode(titles, game, source='', episode=0):
+SERIES_NOUNS = {'senaryo', 'senaryosu', 'seri', 'serisi', 'hikaye', 'hikâye', 'mod', 'modu', 'oynanış', 'türkçe', 'gameplay', 'series', 'scenario', 'bölüm', 'canlı', 'yayın', 'survival', 'hayatta', 'kalma', 'simulator', 'kariyer', 'career', 'online', 'oyun', 've', 'the', 'ile', 'bir'}
+
+
+def named_series(titles, game):
+    """{baslik: serinin ayirt edici sozcukleri}: ayni oyunun numarali basliklarinda tekrar eden iki sozcukluk ad ('osmanlı senaryosu')
+    ya da cogunda gecen tek sozcuk. Olay sozcukleri tek basligin icinde kaldigi icin seri adi sayilmaz."""
+    gw = {x for x in re.split(r'[^0-9a-zçğıöşü]+', low_tr(game)) if x}
+    words = {t: [w for w in re.split(r'[^0-9a-zçğıöşü]+', low_tr(strip_episode(t))) if len(w) > 1 and w not in gw]
+             for t in same_game(titles, game) if any(rx.search(t) for rx, _ in EP_PATTERNS)}
+    pairs, single = {}, {}
+    for ws in words.values():
+        for p in set(zip(ws, ws[1:])):
+            pairs[p] = pairs.get(p, 0) + 1
+        for w in set(ws):
+            single[w] = single.get(w, 0) + 1
+    out = {}
+    for t, ws in words.items():
+        name = {w for p in zip(ws, ws[1:]) if pairs[p] >= 2 for w in p} | {w for w in ws if len(words) >= 3 and single[w] >= 0.6 * len(words)}
+        # 'OLAY! | Warband Viking Conquest #3': oyun adiyla ayni parcada duran ek sozcukler de seri adidir
+        parts = re.split(r'\s+[-–—|]\s+', strip_episode(t))
+        if len(parts) > 1:
+            name |= {w for p in parts if same_game([p], game) for w in re.split(r'[^0-9a-zçğıöşü]+', low_tr(p)) if w not in gw}
+        name = {w for w in name if w not in SERIES_NOUNS and len(w) >= 4}
+        # basligin tamami seri adiysa ('PUBG HİÇ KOMİK OLMAYAN ANLAR #2') ayirt edilecek baska bir sey yok: numara surer
+        if name and [w for w in ws if w not in name and w not in SERIES_NOUNS and len(w) >= 4]:
+            out[t] = name
+    return out
+
+
+def same_series(titles, game, evidence):
+    """(baslikler, atilan seri adi): adi olan bir serinin basliklari, ad bu videoda (konusma, dosya adi, kisinin sozu) hic gecmiyorsa atilir."""
+    said = low_tr(evidence)
+    drop = {t: n for t, n in named_series(titles, game).items() if not any(w[:max(5, len(w) - 3)] in said for w in n)}
+    return [t for t in titles if t not in drop], drop
+
+
+def next_episode(titles, game, source='', episode=0, evidence=None):
     """(ayni serinin basliklari, bolum bilgisi ya da None). Elle yazilan sayi > dosya adindaki > kanaldan tahmin."""
+    if evidence is not None:
+        titles, _ = same_series(titles, game, '%s %s' % (evidence, source))
     hint = source_hint(source, game) if source else {'n': None, 'words': []}
     all_ep = episode_info(titles, game)
     # seri ayiklama yalnizca dosya adinda bolum numarasi varsa ('Warband Native Bolum 1'): o zaman ad gercek bir seri adidir;
@@ -562,7 +600,7 @@ def main():
     duration = max(s.get('e', s['s']) for s in segs)
     titles = saved_titles(a.titles) if a.titles else []
     tpl = open(a.template, encoding='utf-8').read() if a.template and os.path.exists(a.template) else DEFAULT_TEMPLATE
-    titles, ep = next_episode(titles, a.game, a.source, a.episode)
+    titles, ep = next_episode(titles, a.game, a.source, a.episode, ' '.join(s['t'] for s in segs))
     progress(asama='model_yukleniyor')
     llm = sw.Llm(a.llama, a.model, a.gpu_layers)
     try:

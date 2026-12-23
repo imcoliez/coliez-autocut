@@ -86,7 +86,11 @@ def idea(job, question=''):
     big = V.shouts(titles) if titles else False
     said = EPISODE.search(question)
     number = int(next(x for x in said.groups() if x)) if said else int(job.get('episode') or 0)
-    same, ep = V.next_episode(titles, game, str(job.get('source') or ''), number) if game or number else (titles, None)
+    if not said and re.search(r'yeni (bir )?seri|ilk bölüm|new series|first episode', question, re.I):
+        number = 1
+    known = '%s %s' % (job.get('speech') or '', question)
+    _, other = V.same_series(titles, game, known + ' ' + str(job.get('source') or '')) if game else ([], {})
+    same, ep = V.next_episode(titles, game, str(job.get('source') or ''), number, known) if game or number else (titles, None)
     rows = (V.same_game(same, game) or same)[:IDEA_TITLES]
     # tamami buyuk harfli Turkce modeli sasirtiyor (bozuk sozcuk, takilma): normal harfle gosterilir ve yazdirilir, sonra cevrilir
     seen = 'Kanalın son başlıkları:\n%s' % '\n'.join('- ' + (V.title_case(V.low_tr(t), game) if big else t) for t in rows) if rows else ''
@@ -109,6 +113,9 @@ def idea(job, question=''):
                 ln = '- ' + V.apply_episode(V.shout(t, game) if big else t, ep)
             out.append(ln)
         return '\n'.join(out)
+    if other and not ep:
+        names = sorted({' '.join(sorted(n)) for n in other.values()})[:3]
+        note = 'Kanalda bu oyunun başka serisi var (%s) ama bu videoda o serinin adı geçmiyor: başlıklara o seri adını ve bölüm numarası yazma. En sonda tek cümleyle, bu video bir serinin bölümüyse seriyi ya da numarasını yazmasının yeteceğini söyle.' % ', '.join(names)
     return TITLE_IDEA.replace('{TITLES}', seen).replace('{EP}', note), fix
 
 
@@ -315,7 +322,7 @@ def main():
         question = chat[-1]['content']
         job = dict(job, system=system_text(job, m.cpu, question))
         L.progress(asama='bot_dusunuyor')
-        guide, fix = idea(job, question)
+        guide, fix = idea(job, '\n'.join([x['content'] for x in chat if x['role'] == 'user'][:-4:-1]))      # en yeni soz once: seri adi / numara az once soylenmis olabilir
         todo = acts(m, job, chat) if job.get('want') and not guide else []
         kind, q, q_en = ('yok', '', '') if todo or guide or GREET.match(question) else plan(m, messages(job, ctx), L.LOCAL, bool(job.get('net')) and must_look(question))
         kind, q, q_en = as_game(kind, q, q_en, question)

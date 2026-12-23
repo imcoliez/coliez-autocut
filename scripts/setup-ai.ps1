@@ -199,6 +199,9 @@ function New-Pieces($src) {
   foreach ($p in $src) {
     # kurulum kapatıldıysa / elektrik gittiyse o ana kadar inen kısım da sayılır (sonuç yine SHA256 ile doğrulanır)
     if (Test-Path "$($p.Path).tmp") { try { [void](Join-Tmp $p.Path $p.Len) } catch { } }
+    # taşınabilir yedek klasöründe varsa oradan (sonuç yine SHA256 ile doğrulanır)
+    $kit = Get-KitFile $p.Url
+    if ($kit -and $p.Off -eq 0 -and (Get-Len $p.Path) -ne $p.Len -and (Get-Len $kit) -eq $p.Len) { try { Copy-Item -LiteralPath $kit -Destination $p.Path -Force } catch { } }
     $r += , @{ Url = $p.Url; Path = $p.Path; Off = $p.Off; Len = $p.Len; Tries = 0; Next = [datetime]::MinValue; Proc = $null; Done = ((Get-Len $p.Path) -eq $p.Len) }
   }
   return , $r

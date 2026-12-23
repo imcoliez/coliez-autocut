@@ -249,7 +249,8 @@
   async function ask(text) {
     if (!chat) show(true);   // pencere hic acilmadan soruldu
     const q = String(text || '').trim().slice(0, 3000), c = chat;
-    const idea = B.asksIdea(q), now = idea ? null : X.parse(q);
+    const before = c.msgs.filter((m) => m.role === 'assistant').pop();
+    const idea = B.asksIdea(q) || B.refines(q, before && before.idea), now = idea ? null : X.parse(q);
     if (!q || (running && !X.instant(now))) return;   // "dur" cevap beklerken de calisir
     if (!c.msgs.length) list.textContent = '';
     add(c, { role: 'user', content: q });
@@ -281,7 +282,7 @@
       if (idea && !done) {
         say(T('Kanalının başlıklarına bakıyorum'));
         const v = info(), titles = await Promise.race([window.ACMETA.titles().catch(() => ''), new Promise((r) => setTimeout(r, TITLES_MS, ''))]);
-        more = { idea, titles, spoken: !!(v.words || []).length, game: (v.video && v.video.game) || attempt(() => window.ACTHUMB.gameOf('', v.video.name, v.words), '') || '', source: (v.video && v.video.name) || '', episode: +$('m_episode').value || 0 };
+        more = { idea, titles, spoken: !!(v.words || []).length, speech: (v.words || []).map((w) => w.text || w.w || '').join(' ').slice(0, 120000), game: (v.video && v.video.game) || attempt(() => window.ACTHUMB.gameOf('', v.video.name, v.words), '') || '', source: (v.video && v.video.name) || '', episode: +$('m_episode').value || 0 };
       }
       if (done) return;
       const items = idea ? [] : X.related(q, X.collect());

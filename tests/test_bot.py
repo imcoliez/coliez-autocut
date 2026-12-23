@@ -98,6 +98,22 @@ class MessagesTest(unittest.TestCase):
             self.assertEqual(bot.idea({'idea': 'baslik', 'game': 'Warband', 'titles': p}, 'bu 12. bölüm, başlık öner')[1]('- Kaçtık'), '- KAÇTIK #12')
         self.assertEqual(bot.idea({})[0], '')
 
+    def test_named_series_needs_evidence(self):
+        import json, tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 't.json')
+            with open(p, 'w', encoding='utf-8') as f:
+                json.dump(['KÖY YANDI! - WARBAND OSMANLI SENARYOSU #10', 'KALE ALDIK! - WARBAND OSMANLI SENARYOSU #9', 'ORDU KURDUK! - WARBAND OSMANLI SENARYOSU #8'], f)
+            j = {'idea': 'baslik', 'game': 'Mount & Blade: Warband', 'titles': p, 'speech': 'vaegirlerde başlayalım'}
+            j['game'] = 'Warband'
+            guide, fix = bot.idea(j, 'bu videoya başlık öner')
+            self.assertIn('başka serisi var (osmanlı)', guide)
+            self.assertNotIn('- köy yandı', guide.lower())
+            self.assertNotIn('#', fix('- Yola çıktık'))
+            self.assertIn('#11', bot.idea(j, 'bu osmanlı serisi')[1]('- Yola çıktık'))
+            self.assertIn('#11', bot.idea(dict(j, speech="Osmanlı'ya katıldık"), 'başlık öner')[1]('- Yola çıktık'))
+            self.assertIn('#1', bot.idea(j, 'yeni seri bu')[1]('- Yola çıktık'))
+
     def test_endless_repeat_is_noticed(self):
         self.assertTrue(bot.looping('Başlıklar şöyle:\n- ' + 'BİRİSİ YİĞİTİSİ ' * 30))
         self.assertFalse(bot.looping('\n'.join('- %s oldu! - mount & blade: warband osmanlı senaryosu' % x for x in ('köy yandı', 'ordu kaçtı', 'kral öldü', 'savaş bitti', 'kale düştü', 'at kaçtı'))))
