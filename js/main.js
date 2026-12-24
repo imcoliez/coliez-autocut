@@ -1419,7 +1419,10 @@
   }
   // Bitis sesi: basari -> sounds/bitti.wav (yumusak "dı-ling"; calmazsa ayni sesi sentezler); hata/durdurma -> yumusak inen ton
   let doneAudio = null;
+  const bell = window.ACBELL ? window.ACBELL.make((ok) => playDone(ok)) : null;
+  let chain = false, bellToast = '';   // chain: tek tusla analiz + kesim surerken arada calmaz
   function playDone(ok, force) {
+    if (bell && !force) bell.rang(Date.now());
     if (!force && !$('donesound').checked) return;
     const vol = Math.max(0, Math.min(1, num('donevol', 100, 0) / 100));
     if (vol <= 0) return;
@@ -2399,6 +2402,10 @@
   const BUSY_SHOW_AFTER_MS = 700;
   let busyTitle = '', busySince = 0;
   function busyTick() {
+    if (bell) {
+      if (busy && !busySince) bellToast = lastToast;
+      bell.tick(busy, Date.now(), chain || document.body.classList.contains('allrun'), lastToast !== bellToast && /^⚠/.test(lastToast));
+    }
     const box = $('busy');
     if (!busy) { busySince = 0; busyTitle = ''; box.classList.remove('show'); return; }
     if (!busySince) busySince = Date.now();
@@ -2446,6 +2453,7 @@
     return {
       end(ok, msg) {
         clearInterval(timer);
+        if (bell) bell.result(ok);
         el.className = 'jobstat ' + (ok ? 'ok' : 'warn');
         el.textContent = `${ok ? '✔' : '⚠'} ${msg} · ${T('toplam süre')} ${elapsed()}`;
       }
@@ -2457,6 +2465,7 @@
   async function sourceJob(fn, statId, okMsg, title, noFetch) {
     if (busy) return;
     busy = true; cancel = false; busyTitle = title || '';
+    if (bell) { bellToast = lastToast; bell.begin(Date.now(), !statId); }   // durum satiri olmayan is sohbetin videoyu okumasidir: cevap beklenirken calmaz
     setButtons(); $('analyze').disabled = true; $('stop').style.display = 'block';
     const js = statId ? jobStatus(statId) : null;
     try {
@@ -2915,7 +2924,11 @@
     return lastOutcome;
   }
   $('oneclick').onclick = async () => {
-    if (busy) return;
+    if (busy || chain) return;
+    chain = true;
+    try { await oneClick(); } finally { chain = false; }
+  };
+  async function oneClick() {
     if (resume) {
       // yarim kalan kesim baska bir videonunsa ona dokunulmaz, acik olan video bastan analiz edilir
       let cur = '';
@@ -2930,7 +2943,7 @@
       log('✔ ' + T('Kesilecek yer yok: videoda sessizlik bulunmadı.'));
       lastOutcome = { type: 'ok', none: true, msg: T('Kesilecek yer yok'), seqId: state.seqId };
     }
-  };
+  }
 
   $('stop').onclick = () => {
     cancel = true;
