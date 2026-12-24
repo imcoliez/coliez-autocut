@@ -45,6 +45,8 @@ OPEN_SEC, OPEN_CPU_SEC = 180, 420
 ASK_SEC, ASK_CPU_SEC = 180, 1500
 EXTRA = 2                    # tutmayan cumle bu kadar kez daha okunur
 CHAR_MIN, CHAR_MAX = 6.0, 27.0   # sn'de harf: bunun disindaki okuma yarim kalmis ya da uzamistir
+SHOUT, SHOUT_FRAMES = 6.5, 20  # yarim ses, 20 ms'lik kare: tonu bu kadar suren bir sure boyunca firlayan parca (bagirma) yeniden okunur
+CALM_DB, CALM_RATIO, CALM_SEC = 2.0, 0.75, 0.25   # orta yukseklikten bu kadar (dB) sonrasi yumusakca bastirilir
 TONE_OFF, TONE_SEC = 3.0, 2.0  # yarim ses: tonu otekilerden bu kadar kayan parca yeniden okunur (yapay duyulan yerler bunlardi)
 LEVEL, PEAK = 0.1, 0.84      # butun cumleler ayni ses yuksekliginde (RMS), tepe siniri
 QUIET_DB = -46.0             # bastaki / sondaki sessizlik siniri (en gur yere gore)
@@ -70,6 +72,7 @@ def spoken(text):
     t = trnorm.normalize(t)
     t = re.sub(r'\s*[()\[\]{}<>]+\s*', ', ', t)
     t = re.sub(r'[*_#|~^`"“”«»]+', ' ', t)
+    t = re.sub(r'[.!]*![.!]*', '.', re.sub(r'[.!?]*(?:!\?|\?!)[.!?]*', '?', t))      # unlem gorunce model bagiriyor
     t = re.sub(r'\s+([,.;:!?…])', r'\1', re.sub(r'\s+', ' ', t))
     t = re.sub(r',(?:\s*,)+', ',', t)
     t = re.sub(r',\s*([.!?…])', r'\1', t).strip(' ,;:-')
@@ -126,6 +129,25 @@ def write_wav(path, x):
     os.replace(tmp, path)
 
 
+def calm(x, rate=RATE):
+    """Birden yukselen yerleri yumusakca kisar (bagirma): kisik yerlere, tona ve hiza dokunmaz"""
+    hop = rate // 100
+    n = len(x) // hop
+    wide = max(1, int(CALM_SEC * 100))
+    if n <= wide:
+        return x
+    power = (x[:n * hop].reshape(n, hop) ** 2).mean(1)
+    box = np.ones(wide) / wide
+    lev = 10 * np.log10(np.convolve(np.pad(power, wide // 2, 'edge'), box, 'valid')[:n] + 1e-12)
+    loud = lev[lev > lev.max() - 20]
+    over = np.maximum(0.0, lev - float(np.median(loud)) - CALM_DB) * CALM_RATIO
+    if not over.any():
+        return x
+    over = np.convolve(np.pad(over, wide // 2, 'edge'), box, 'valid')[:n]
+    gain = np.interp(np.arange(len(x)), (np.arange(n) + 0.5) * hop, 10 ** (-over / 20))
+    return (x * gain).astype(np.float32)
+
+
 def tidy(x, rate=RATE):
     """Bastaki ve sondaki sessizligi atar, cumleler arasinda ses yuksekligini esitler. Ses hizi ve tonu degismez."""
     hop = rate // 100
@@ -139,6 +161,7 @@ def tidy(x, rate=RATE):
     on = np.nonzero(lev > top * 10 ** (QUIET_DB / 20))[0]
     pad = int(PAD_SEC * rate)
     x = x[max(0, on[0] * hop - pad):min(len(x), (on[-1] + 1) * hop + pad)].copy()
+    x = calm(x, rate)
     speech = lev[lev > top * 0.1]
     gain = LEVEL / float(np.sqrt((speech ** 2).mean()))
     x *= min(gain, PEAK / float(np.abs(x).max()))
@@ -156,8 +179,8 @@ def odd_length(text, sec):
     return sec < n / CHAR_MAX or sec > n / CHAR_MIN + 1.5
 
 
-def tone(x):
-    """Sesin orta yuksekligi (100 Hz'e gore yarim ses); kisa ya da sessizse None"""
+def pitches(x):
+    """20 ms'lik karelerde ses yuksekligi (100 Hz'e gore yarim ses); yalnizca net duyulan kareler"""
     y = x[:len(x) // 4 * 4].reshape(-1, 4).mean(1)      # 12 kHz
     win, lo, hi, got = 600, 34, 171, []
     for i in range(0, len(y) - win, 240):
@@ -168,7 +191,23 @@ def tone(x):
         k = lo + int(np.argmax(r[lo:hi]))
         if r[k] > 0.55 * r[0]:
             got.append(12 * np.log2(12000 / k / 100))
+    return np.array(got)
+
+
+def tone(x):
+    """Sesin orta yuksekligi; kisa ya da sessizse None"""
+    got = pitches(x)
     return float(np.median(got)) if len(x) >= TONE_SEC * RATE and len(got) > 20 else None
+
+
+def shout(x, usual=None):
+    """Tonun bir sure firladigi yer varsa ne kadar firladigi, yoksa 0"""
+    got = pitches(x)
+    if len(got) < 2 * SHOUT_FRAMES:
+        return 0.0
+    runs = np.median(np.lib.stride_tricks.sliding_window_view(got, SHOUT_FRAMES), axis=1)
+    up = float(runs.max()) - (float(np.median(got)) if usual is None else usual)
+    return up if up > SHOUT else 0.0
 
 
 def usual_tone(work):
@@ -334,7 +373,7 @@ def run(items, voice, work, reader, listener):
 
     def off(x):
         t = None if usual is None else tone(x)
-        return 0.0 if t is None or abs(t - usual) <= TONE_OFF else abs(t - usual)
+        return (0.0 if t is None or abs(t - usual) <= TONE_OFF else abs(t - usual)) + shout(x, usual)
 
     def told(it, x):
         progress(asama='dinlendi', i=it['i'], sn=round(len(x) / RATE, 2), fark=best[it['i']], sira=len(best), toplam=total)

@@ -123,6 +123,18 @@ class Tone(unittest.TestCase):
         self.assertIsNone(tts.tone(self.wave(200, 1)))
         self.assertIsNone(tts.tone(np.zeros(tts.RATE * 3, np.float32)))
 
+    def test_shouting_is_noticed_and_softened(self):
+        calm, high = self.wave(150), self.wave(260, 1)
+        self.assertEqual(tts.shout(np.concatenate([calm, calm])), 0)
+        self.assertGreater(tts.shout(np.concatenate([calm, high, calm])), 8)
+        x = tts.calm(np.concatenate([calm, calm[:tts.RATE] * 2.5, calm]))
+        mid, side = x[int(3.4 * tts.RATE):int(3.6 * tts.RATE)], x[tts.RATE:int(1.2 * tts.RATE)]
+        self.assertLess(np.sqrt((mid ** 2).mean()) / np.sqrt((side ** 2).mean()), 1.6)
+        np.testing.assert_allclose(side, calm[tts.RATE:int(1.2 * tts.RATE)], rtol=1e-3)
+
+    def test_exclamation_marks_do_not_make_the_voice_shout(self):
+        self.assertEqual(tts.spoken('Emindi! Ne!? Hadi!!! Dur.'), 'Emindi. Ne? Hadi. Dur.')
+
     def test_a_drifted_part_is_read_again_and_the_closest_kept(self):
         d, said, me = tempfile.mkdtemp(), [], self
 
