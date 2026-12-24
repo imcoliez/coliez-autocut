@@ -24,6 +24,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   const P = {
     mainPy: () => first(ptr('python.txt'), path.join(RT, 'python', 'python.exe')),
     paint: () => path.join(RT, 'paint'), // kapak resmi: program + modeller (js/paint.js)
+    tts: () => path.join(RT, 'tts'), // metni sese cevirme modeli (js/tts.js)
     script: (n) => path.join(A.extDir(), 'scripts', n),
     ytdlp: () => first(ptr('ytdlp.txt'), path.join(RT, 'tools', 'yt-dlp.exe'), path.join(RT, 'tools', 'yt-dlp-yeni.exe')),
     llama: () => first(ptr('llama.txt'), path.join(RT, 'llm', 'bin', 'llama-server.exe')),
@@ -31,7 +32,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   };
   // Yerel yazi modeli (llama.cpp + gguf) gereken araclar: model yoksa uzun dokum okumadan once acik hata
   const LLM_SCRIPTS = ['video_meta.py', 'cover_text.py', 'moments.py', 'sub_check.py', 'cover_wish.py', 'bot.py'];
-  const PAINT = 'paint.py'; // kapak resmi: yazi modeliyle ayni sirada, ondan once yazi modeli kapatilir (ikisi birden karta sigmaz)
+  const HEAVY = ['paint.py', 'tts.py']; // kapak resmi ve metni sese cevirme: yazi modeliyle ayni sirada, ondan once yazi modeli kapatilir (ikisi birden karta sigmaz)
   function needLlm() {
     if (!P.llama() || !P.llm()) throw new Error(T('Yazı modeli kurulu değil. Kurulumu çalıştır.'));
   }
@@ -61,7 +62,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   let painting = '', asked = 0;   // suren kapak ciziminin 'ara ver' dosyasi; model acilmadan sorulmus, sirada bekleyen sohbet sayisi
   let closing = false;   // panel yenilenirken baslatilan is sahipsiz kalir ve ekran kartini tutar
   function run(py, args, statId, barId, onEvent) {
-    const name = path.basename(String(args[0] || '')), isPaint = name === PAINT, isLlm = LLM_SCRIPTS.indexOf(name) >= 0, isTalk = name === 'bot.py', at = stops;
+    const name = path.basename(String(args[0] || '')), isPaint = HEAVY.includes(name) && args.includes('--work'), isLlm = LLM_SCRIPTS.indexOf(name) >= 0, isTalk = name === 'bot.py', at = stops;
     // Sohbet siradaki islerin bitmesini beklemez: model aciksa ayni modele sorar; kapak ciziliyorsa cizim birakilir, cevap yazilir, kalan kapaklar sonra surer
     if (isTalk && painting) { try { fs.writeFileSync(painting, ''); } catch (e) { /* cizim o anda bitti */ } }
     const q = isTalk && host && host.isOpen() ? 'talk' : isLlm || isPaint ? 'llm' : name === 'dictate.py' ? 'mic' : 'net';

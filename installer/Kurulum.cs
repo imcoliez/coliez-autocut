@@ -706,6 +706,9 @@ namespace ColiezStudioSetup
             if (Has(s, "yolox")) return T("Karede gerçekten insan var mı diye bakar: kapakta eşya adam sanılmaz, olmayan adam çizilmez.", "Checks whether there really is a person in the frame, so objects are never mistaken for people on covers.");
             if (Has(s, "flux2-vae")) return T("Videonun karesini yapay zekâya okutur, çizilen kapağı görüntüye çevirir.", "Lets the AI read your video's frame and turns what it paints into a picture.");
             if (Has(s, "Kapak çizen yapay zekâ") || Has(s, "Thumbnail AI")) return T("Videonun karesinden uzun video ve Shorts kapakları çizer; hepsi bilgisayarında.", "Paints thumbnails for long videos and Shorts from your video's frames, all on your computer.");
+            // metni sese cevirme (manifest grubu "tts")
+            if (Has(s, "voxcpm2-ses")) return T("Metni sese çevirirken sesi kayıt kalitesinde üreten parça.", "Produces the recording-quality sound for text to speech.");
+            if (Has(s, "voxcpm2") || Has(s, "Metni sese") || Has(s, "Text to speech")) return T("Yazdığın metni hazır bir kadın ya da erkek sesiyle Türkçe okuyan yapay zekâ.", "The AI that reads your text aloud in a ready-made female or male voice.");
             if (Has(s, "VC++") || Has(s, "vc_redist")) return T("Programların çalışması için gereken Microsoft bileşeni.", "A Microsoft component the programs need to run.");
             if (Has(s, "Araçlar") || Has(s, "Tools (")) return T("Kanalını bağlamak ve son başlıklarına bakmak için küçük bir araç.", "A small tool that links your channel and reads its latest titles.");
             if (Has(s, "yt-dlp")) return T("Kanalını bağlamak ve son başlıklarına bakmak için küçük bir araç.", "A small tool that links your channel and reads its latest titles.");
@@ -899,6 +902,9 @@ namespace ColiezStudioSetup
             else if (paint == "net" || paint == "failed")
                 extra = T("Kapak çizen yapay zekâ kurulamadı; kapaklar videodaki kareyle hazırlanır. Kurulumu tekrar çalıştırırsan yalnızca eksik kalan iner.",
                           "The thumbnail AI couldn't be installed; thumbnails will use the video frame itself. Run the setup again and only the missing part is downloaded.");
+            else if (JsonStr(st, "tts") == "space" || JsonStr(st, "tts") == "net" || JsonStr(st, "tts") == "failed")
+                extra = T("Metni sese çevirme kurulamadı; diğer her şey hazır. En az 5 GB boş yer ve internet varken kurulumu tekrar çalıştırırsan yalnızca eksik kalan iner.",
+                          "Text to speech couldn't be installed; everything else is ready. Run the setup again with at least 5 GB free and an internet connection, and only the missing part is downloaded.");
             if (extra != null) page.Controls.Add(At(L(extra, Theme.Text(9.5f), Theme.Warn), M, 384, cw, 56));
             else if (paint == "card")
                 page.Controls.Add(At(L(T("Kapaklar videodaki kareyle hazırlanacak; kapak çizen yapay zekâ en az 4 GB bellekli ayrı bir ekran kartı ister.",

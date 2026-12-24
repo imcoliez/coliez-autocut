@@ -65,3 +65,13 @@ test('cleanWork removes old working files and never subtitle clips used on the t
     assert.deepStrictEqual(left(), ['bot/hazir.json', 'altyazi_vurgulu_20261207_101346.mov', 'altyazi_20261207.srt', 'log.txt']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+test('leftover speech sentences go after a day, the model files stay', () => {
+  const os = require('os'), fs2 = require('fs'), p2 = require('path'), d = fs2.mkdtempSync(p2.join(os.tmpdir(), 'tts-'));
+  const { cleanSpeech } = require('../js/cleanup.js'), now = Date.now(), old = new Date(now - 26 * 3600000);
+  for (const f of ['sabc1', 'syeni', 'baska.gguf']) fs2.mkdirSync(p2.join(d, f));
+  fs2.writeFileSync(p2.join(d, 'sabc1', 'c0.wav'), 'x');
+  fs2.utimesSync(p2.join(d, 'sabc1'), old, old); fs2.utimesSync(p2.join(d, 'baska.gguf'), old, old);
+  cleanSpeech(fs2, p2, d, now);
+  assert.deepEqual(fs2.readdirSync(d).sort(), ['baska.gguf', 'syeni']);
+  fs2.rmSync(d, { recursive: true });
+});

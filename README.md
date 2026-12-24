@@ -235,6 +235,7 @@ Birden fazla kanalın varsa hepsini bağlayabilirsin. Üstteki kanal resmine bas
 | **Başta ve sonda karartma** | Görüntüyü ve sesi yumuşakça açar, kapatır |
 | **Tekrar çekilen cümleler** | Aynı cümleyi iki kez söylediğin yerleri bulur, son denemeni bırakır |
 | **Shorts / Reels'e çevir** | Sequence'in 9:16, 4:5 ya da 1:1 kopyasını oluşturur, orijinale dokunmaz |
+| **Metni sese çevir** | Yazdığın metni hazır bir kadın ya da erkek sesiyle Türkçe okur. Sayı, tarih ve kısaltmaları doğru okur; her cümleyi dinleyip düzeltebilir, yeniden okutabilir, dosyaya ya da timeline'a alabilirsin. Ses yapaydır ve ticari kullanıma açıktır |
 | **Konuşana göre kamera** | Çok kameralı çekimde konuşanın kamerasını açar |
 | **Kesimlere video geçişi** | Seçtiğin geçişi bütün kesimlere ekler |
 | **Efekt kütüphanem** | Kendi ses, video ve görsel klasörünü bağlar, tek tıkla timeline'a koyar |
@@ -271,7 +272,7 @@ Python, ffmpeg ya da model indirmekle uğraşmazsın. İnternet koparsa indirme 
 | **Premiere Pro** | 2020 (14.0) ve sonrası. 2025 sürümünde test edildi |
 | **Bellek** | 8 GB yeter; başlık, kapak yazısı ve an seçimi için 16 GB önerilir |
 | **Ekran kartı** | AMD, NVIDIA ve Intel Arc kartlar işi hızlandırır. Kart yoksa işlemciyle, daha yavaş çalışır. Kapak çizen yapay zekâ için 4 GB ya da daha fazla bellekli kart gerekir |
-| **Disk ve indirme** | 4 GB ve üstü ekran kartında yaklaşık 15 GB indirme, kurulumdan sonra yaklaşık 16 GB yer; kurulum sırasında 23 GB boş alan olmalı. 12 GB ve üstü kartta daha büyük yazı modeli de iner: yaklaşık 17 GB indirme, 28 GB boş alan. Kart yoksa ya da küçükse yaklaşık 9 GB indirme, 16 GB boş alan yeter |
+| **Disk ve indirme** | 4 GB ve üstü ekran kartında yaklaşık 18 GB indirme, kurulumdan sonra yaklaşık 20 GB yer; kurulum sırasında 27 GB boş alan olmalı. 12 GB ve üstü kartta daha büyük yazı modeli de iner: yaklaşık 20 GB indirme, 32 GB boş alan. Kart yoksa ya da küçükse yaklaşık 12 GB indirme, 20 GB boş alan yeter |
 
 macOS, Premiere Elements ve Premiere Rush desteklenmiyor.
 
@@ -376,6 +377,8 @@ Mimari, klasör yapısı ve sürüm çıkarma adımları [geliştirici kılavuzu
 | [YOLOX-S](https://github.com/Megvii-BaseDetection/YOLOX) | Karede insan olup olmadığını anlama | Apache-2.0 |
 | [FLUX.2 small decoder](https://huggingface.co/black-forest-labs/FLUX.2-small-decoder) | Çizilen kapağı görüntüye çevirme | Apache-2.0 |
 | [Qwen3-4B](https://huggingface.co/unsloth/Qwen3-4B-GGUF) | Kapak tarifini resim modeline anlatma | Apache-2.0 |
+| [VoxCPM2](https://huggingface.co/ggml-org/VoxCPM2-GGUF) | Metni sese çevirme | Apache-2.0 |
+| [trnorm](https://github.com/ozguradmin/ahenk-turkish-tts) | Sayı, tarih ve kısaltmaların okunuşu | Apache-2.0 |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Kanal bilgisi | Unlicense |
 | [uv](https://github.com/astral-sh/uv), Python | Çalışma ortamı | MIT / Apache-2.0 / PSF |
 

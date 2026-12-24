@@ -24,6 +24,7 @@
     { id: 'videomu_oku', name: 'Videonu okuma', d: 'timeline\'daki konuşmayı okur' },
     { id: 'kanal_bagla', name: 'Kanal bağlama', d: 'YouTube kanalını arar', arg: 'kanal adı ya da bağlantısı' },
     { id: 'kanal_gec', name: 'Kanala geç', d: 'bağlı kanallardan başka birine geçer', arg: 'kanal adı ya da "diğer"' },
+    { id: 'metni_sese', name: 'Metni sese çevir', d: 'verilen yazıyı kadın ya da erkek sesiyle okuyup ses dosyası yapar', arg: 'okunacak yazının tamamı' },
     { id: 'sekme_ac', name: 'Sekme aç', d: 'bir sekmeyi açar', arg: 'sekme adı' },
     { id: 'zamana_git', name: 'Zamana git', d: 'Premiere imlecini verilen zamana götürür', arg: 'zaman, ör. 12:30' },
     { id: 'isaret_koy', name: 'İşaret koy', d: 'timeline\'a işaret (marker) koyar', arg: 'zaman ya da not, boşsa imlecin yeri' },
@@ -112,7 +113,8 @@
   }
   // Donus: [{id, deger}] ya da null (model karar versin)
   function parse(text) {
-    const s = fold(text);
+    const s = fold(text), read = root.ACTTSCORE && root.ACTTSCORE.command(text);
+    if (read) return [{ id: 'metni_sese', deger: read.text, ses: read.voice }];
     if (!s || s.length > 160) return null;
     if (STOP.test(s)) return [{ id: 'durdur', deger: '' }];
     if (PAUSE.test(s)) return [{ id: 'duraklat', deger: '' }];
@@ -256,6 +258,7 @@
     videomu_oku: () => window.ACBOT.read(),
     kanal_bagla: async (v) => { if (!v) throw new Error(T('Kanalın adını yaz.')); window.ACSTUDIO.addChannel(true); setText('v_channel', v); return press('ch2_find'); },
     kanal_gec: (v) => window.ACCHANBAR.byName(v),
+    metni_sese: (v, j) => { openTab($('tts_go')); return window.ACTTS.say(v, j.ses); },
     sekme_ac: (v) => { const w = fold(v), t = [...document.querySelectorAll('.tab')].find((x) => { const n = fold(x.textContent); return n.includes(w) || w.includes(n.split(' ')[0]); }); if (!w || !t) throw new Error(T('Böyle bir sekme yok.')); t.click(); window.ACBOT.show(false); },
     duraklat: () => { if ($('all_pause').style.display === 'none') throw new Error(T('Duraklatılacak bir iş yok.')); return press('all_pause'); },
     durdur: () => { if (!A.isBusy() && !window.ACSTUDIO.isRunning()) throw new Error(T('Süren bir iş yok.')); ($('all_stop').offsetParent ? $('all_stop') : $('stop')).onclick(); }
@@ -266,7 +269,7 @@
   // Modelden ya da parse'tan gelen isler: bilinmeyenler atilir, ad ve risk eklenir
   function prepare(jobs, query) {
     const items = collect();
-    return trim(jobs || [], query).slice(0, 8).map((j) => ({ id: String(j.id || ''), deger: clean(j.deger), it: items.find((x) => x.id === j.id) })).filter((j) => coreOf(j.id) || j.it)
+    return trim(jobs || [], query).slice(0, 8).map((j) => ({ id: String(j.id || ''), deger: j.id === 'metni_sese' ? String(j.deger || '').trim() : clean(j.deger), ses: j.ses, it: items.find((x) => x.id === j.id) })).filter((j) => coreOf(j.id) || j.it)
       .map((j) => Object.assign(j, { name: nameOf(j), risky: RISKY.test(j.id) }));
   }
   const newLines = (from) => ($('log').innerText || '').slice(from).split('\n').map(clean).filter((x) => /^(?:✔|⚠)/.test(x));
@@ -278,7 +281,7 @@
     if (!A.isBusy()) A.resetCancel();   // onceki isin Durdur'u bu isi 'iptal edildi' gostermesin
     const from = ($('log').innerText || '').length;
     try {
-      if (c) await DOERS[j.id](j.deger);
+      if (c) await DOERS[j.id](j.deger, j);
       else if (j.it.kind === 'button') await press(j.id);
       else {
         const r = fit(j.it, j.deger), e = $(j.id);

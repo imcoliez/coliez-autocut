@@ -8,6 +8,7 @@
 #   llm\bin | llm\cpu  yazı modelini çalıştıran program (llama.cpp Vulkan: AMD, NVIDIA, Intel kartlarda; yoksa işlemci)
 #   llm\models\        Gemma 4 12B (fragman ve Shorts anları, kapak yazısı, başlık, açıklama)
 #   paint\             kapak resmini çizen yapay zekâ (4 GB+ kart; isteğe bağlı: inmezse kurulum yine başarılı sayılır)
+#   tts\               metni sese çeviren model (isteğe bağlı: inmezse kurulum yine başarılı sayılır)
 #   speech\            konuşma tanımanın ağır kısmını ekran kartında çalıştıran parça (4 GB+ kart)
 #   tools\             yt-dlp (kanal bağlama ve kanalın son başlıkları)
 #
@@ -89,6 +90,8 @@ function Set-Note([string]$tr, [string]$en) { $script:Note = @($tr, $en) }
 # Kapak çizen yapay zekâ isteğe bağlıdır. Durumu: '' (kurulacak / kurulu) | card (kart yok ya da küçük) | gpu (kart denemede çalışmadı) |
 # space (disk) | net (internet) | failed (inmedi ya da açılmadı). Kurulu değilse kapaklar videodaki kareyle yapılır.
 $script:Paint = ''
+# Metni sese çeviren model de isteğe bağlıdır: '' | space | net | failed
+$script:Tts = ''
 $script:Optional = $false   # isteğe bağlı parça inerken disk dolarsa kurulum durmaz
 $PaintExe = Join-Path $RT 'paint\bin\sd-cli.exe'
 # ---------------------------------------------------------------- dosyalar
@@ -493,6 +496,31 @@ function Install-Paint {
     Get-ChildItem (Join-Path $RT 'paint\models') -Filter '*.part' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
   }
 }
+# ---------------------------------------------------------------- metni sese çeviren model (isteğe bağlı, işlemcide de çalışır)
+function Install-Tts {
+  $bad = New-Object System.Collections.ArrayList
+  $script:Optional = $true
+  try {
+    [void](Install-Files @('tts') $bad)
+  } catch {
+    Say "    $($_.Exception.Message)" "    $($_.Exception.Message)"
+    [void]$bad.Add('tts')
+  } finally { $script:Optional = $false }
+  if ($bad.Count -eq 0) { return }
+  $script:Tts = 'failed'
+  $free = Get-FreeBytes $RT
+  if ($free -ge 0 -and $free -lt $GB) {
+    $script:Tts = 'space'
+    foreach ($p in @('*.s*.p*', '*.part')) { Get-ChildItem (Join-Path $RT 'tts') -Filter $p -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
+  }
+}
+function Say-Tts {
+  switch ($script:Tts) {
+    'space' { Say '  ⚠ Metni sese çevirme kurulmadı: diskte yer yetmedi. Yer açıp kurulumu tekrar çalıştırırsan eklenir.' '  ⚠ Text to speech was not installed: not enough disk space. Free up space and run the setup again to add it.' }
+    'net' { Say '  ⚠ Metni sese çevirme kurulmadı: internete ulaşılamadı. Bağlantı gelince kurulumu tekrar çalıştırırsan eklenir.' '  ⚠ Text to speech was not installed: the internet could not be reached. Run the setup again when you are online to add it.' }
+    'failed' { Say '  ⚠ Metni sese çevirme kurulamadı. Kurulumu tekrar çalıştırırsan kaldığı yerden devam eder.' '  ⚠ Text to speech could not be installed. Run the setup again and it continues where it left off.' }
+  }
+}
 function Say-Paint {
   switch ($script:Paint) {
     'card' { Say '  Kapak çizen yapay zekâ atlandı: 4 GB ya da daha fazla bellekli ayrı bir ekran kartı ister. Kapaklar videodaki kareyle hazırlanır.' '  The thumbnail AI was skipped: it needs a dedicated graphics card with 4 GB of memory or more. Thumbnails are made from the video frame itself.' }
@@ -551,7 +579,8 @@ if ($script:LowSpec) {
 $need = 0; $dl = 0
 $script:Vram = [double]$gpu.vram
 $maxF = [int64]0
-$paintDl = [int64]0; $paintNeed = [double]0; $paintMax = [int64]0   # isteğe bağlı kapak parçası ayrı toplanır
+$paintDl = [int64]0; $paintNeed = [double]0; $paintMax = [int64]0   # isteğe bağlı parçalar ayrı toplanır
+$ttsDl = [int64]0; $ttsNeed = [double]0; $ttsMax = [int64]0
 if (@($Man.files | Where-Object { $_.group -eq 'paint' -and (Use-File $_) }).Count -eq 0) {
   $script:Paint = 'card'
   if (-not $script:LowSpec) {
@@ -562,12 +591,14 @@ foreach ($f in @($Man.files | Where-Object { Use-File $_ })) {
   if (-not (Test-Downloaded $f)) {
     $sz = [int64]$f.size; $room = $sz * $(if ($f.kind -like 'zip:*') { 2.5 } else { 1 }) - (Get-PartBytes $f)
     if ($f.group -eq 'paint') { $paintDl += $sz; $paintNeed += $room; $paintMax = [math]::Max($paintMax, $sz) }
+    elseif ($f.group -eq 'tts') { $ttsDl += $sz; $ttsNeed += $room; $ttsMax = [math]::Max($ttsMax, $sz) }
     else { $dl += $sz; $need += $room; $maxF = [math]::Max($maxF, $sz) }
   }
 }
 # parça parça inen dosya birleştirilirken bir an parçalar + birleşmiş dosya birlikte durur
 $coreNeed = $need + $maxF; $coreDl = $dl
-$need += $paintNeed + [math]::Max($maxF, $paintMax); $dl += $paintDl
+$midNeed = $need + $paintNeed + [math]::Max($maxF, $paintMax)
+$need += $paintNeed + $ttsNeed + [math]::Max([math]::Max($maxF, $paintMax), $ttsMax); $dl += $paintDl + $ttsDl
 # hiçbir şey inmeyecekse (tekrar çalıştırma) disk ve internet denetimi gerekmez
 $nothingToDo = ($dl -eq 0)
 $dlGb = [math]::Round($dl / $GB, 1)
@@ -578,9 +609,10 @@ if (-not $drive) { $drive = [pscustomobject]@{ Name = '?'; Free = [double](1024 
 # altyazı motoru tarafı (faster-whisper ortamı, ffmpeg, konuşma modelleri) henüz kurulmadıysa o da bu sürücüye sayılır
 $coreGb = 0.0; $core = Get-CoreNeed
 foreach ($d in @($core.Keys)) { if ($d.TrimEnd(':') -eq $drive.Name) { $coreGb += $core[$d] } }
-if ($SkipAi) { $need = 0; $dl = 0; $dlGb = 0; $coreNeed = 0; $coreDl = 0; $paintDl = 0 }
+if ($SkipAi) { $need = 0; $dl = 0; $dlGb = 0; $coreNeed = 0; $coreDl = 0; $paintDl = 0; $midNeed = 0; $ttsDl = 0 }
 $diskGb = [math]::Round($need / $GB + $coreGb + 1, 1)
-$coreDiskGb = [math]::Round($coreNeed / $GB + $coreGb + 1, 1)   # kapak parçası olmadan gereken
+$coreDiskGb = [math]::Round($coreNeed / $GB + $coreGb + 1, 1)   # isteğe bağlı parçalar olmadan gereken
+$midDiskGb = [math]::Round($midNeed / $GB + $coreGb + 1, 1)     # yalnızca metni sese çevirme olmadan gereken
 # indirme: yazı modeli + altyazı motoru ve konuşma modelleri (ekranda gerçek toplam görünsün)
 $pyPtr = Read-Ptr 'python.txt'
 $dlGb = [math]::Round($dlGb + (Get-WhisperNeed (Get-HfHub)) + $(if ($pyPtr -and (Test-Path $pyPtr)) { 0 } else { 0.2 }), 1)
@@ -592,10 +624,14 @@ if ($noteText) { Say "  Not: $($script:Note[0])" "  Note: $($script:Note[1])" }
 Say "Ekran kartı: $($gpu.name) → $kind" "Graphics card: $($gpu.name) → $kind"
 Say "İndirilecek: ~$dlGb GB · Gereken disk: ~$diskGb GB · Boş: $freeGb GB ($($drive.Name):)" "Download: ~$dlGb GB · Disk needed: ~$diskGb GB · Free: $freeGb GB ($($drive.Name):)"
 if ($Check) { exit 0 }
-# Yer yalnızca kapak parçasına yetmiyorsa ya da internet yokken yalnızca o eksikse: kurulum onsuz sürer
+# Yer yalnızca isteğe bağlı parçalara yetmiyorsa ya da internet yokken yalnızca onlar eksikse: kurulum onlarsız sürer
+$offline = ($coreDl -eq 0 -and ($paintDl + $ttsDl) -gt 0 -and $Curl -and -not (Test-Online))
+if ($ttsDl -gt 0 -and $freeGb -lt $diskGb + 1 -and ($coreDl -eq 0 -or $freeGb -ge $coreDiskGb + 1)) { $script:Tts = 'space' }
+elseif ($ttsDl -gt 0 -and $offline) { $script:Tts = 'net' }
+if ($script:Tts) { $dl = $coreDl + $paintDl; $diskGb = $midDiskGb; $nothingToDo = ($dl -eq 0) }
 if ($paintDl -gt 0 -and $freeGb -lt $diskGb + 1 -and ($coreDl -eq 0 -or $freeGb -ge $coreDiskGb + 1)) { $script:Paint = 'space' }
-elseif ($paintDl -gt 0 -and $coreDl -eq 0 -and $Curl -and -not (Test-Online)) { $script:Paint = 'net' }
-if ($script:Paint -in @('space', 'net')) { $dl = $coreDl; $diskGb = $coreDiskGb; $nothingToDo = ($dl -eq 0) }
+elseif ($paintDl -gt 0 -and $offline) { $script:Paint = 'net' }
+if ($script:Paint -in @('space', 'net')) { $dl = $coreDl + $(if ($script:Tts) { 0 } else { $ttsDl }); $diskGb = $coreDiskGb; $nothingToDo = ($dl -eq 0) }
 $script:Tot = [math]::Max([int64]1, [int64]$dl)
 Prog 0 'Başlıyor' -Force
 if (-not $nothingToDo -and $freeGb -lt $diskGb + 1) {
@@ -615,7 +651,7 @@ trap [System.IO.IOException] {
 }
 
 # ---------------------------------------------------------------- akış
-$t0 = Get-Date; $N = 6
+$t0 = Get-Date; $N = 7
 if ($SkipAi) {
   Say '• Yapay zekâ atlandı (-SkipAi). Kesim, altyazı ve sansür etkilenmez.' '• AI skipped (-SkipAi). Cuts, subtitles and censoring are not affected.'
   try { Write-Ptr 'ai_status.json' (([ordered]@{ date = (Get-Date).ToString('s'); skipped = $true; lowspec = [bool]$script:LowSpec; ram_gb = $ramGb; problems = @() }) | ConvertTo-Json) } catch { }
@@ -663,9 +699,12 @@ Step 6 $N 'Kapak çizen yapay zekâ' 'Thumbnail AI'
 if (-not $script:Paint -and $ll[1] -eq 'cpu') { $script:Paint = 'gpu' }   # kart denemede çalışmadı: 5 GB boşuna inmesin
 if (-not $script:Paint) { Install-Paint }
 if ($script:Paint) { Say-Paint } else { Say '  ✔ hazır' '  ✔ ready' }
+Step 7 $N 'Metni sese çevirme' 'Text to speech'
+if (-not $script:Tts) { Install-Tts }
+if ($script:Tts) { Say-Tts } else { Say '  ✔ hazır' '  ✔ ready' }
 $st = [ordered]@{ date = (Get-Date).ToString('s'); gpu = $gpu.name; vendor = $gpu.vendor; vram_gb = $gpu.vram; ram_gb = $ramGb
   lowspec = [bool]$script:LowSpec; note = $script:Note[1]; gpu_fallback = [bool]($kind -ne 'cpu' -and $ll[1] -eq 'cpu')
-  vc_reason = [string]$script:VcReason; llama = $ll[1]; paint = $(if ($script:Paint) { $script:Paint } else { 'ok' }); problems = @($Problems) }
+  vc_reason = [string]$script:VcReason; llama = $ll[1]; paint = $(if ($script:Paint) { $script:Paint } else { 'ok' }); tts = $(if ($script:Tts) { $script:Tts } else { 'ok' }); problems = @($Problems) }
 try { Write-Ptr 'ai_status.json' ($st | ConvertTo-Json) } catch { }
 
 # kurulum bitti: indirme önbelleği artık gerekmez; eksik varsa sonraki deneme için kalır

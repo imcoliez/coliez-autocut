@@ -2,7 +2,7 @@
 // Yayincilarin yeni surumlerine bilerek bakilmaz: denenmis ve SHA256'li surumler core.json'dadir, eklentiyle birlikte guncellenir.
 (function () {
   'use strict';
-  // o: { fs, path, rt (runtime klasoru), core (core.json), status (status.json), ai: { chat, paint, people, ytdlp } }
+  // o: { fs, path, rt (runtime klasoru), core (core.json), status (status.json), ai: { chat, paint, people, ytdlp, tts } }
   // Donus: [{ ad, surum, ok, exe }]; exe: true ise panel degil kurulum programi tamamlar
   function check(o) {
     const { fs, path, rt } = o, core = o.core || {}, st = o.status || {};
@@ -20,6 +20,7 @@
       { ad: 'Yazı yapay zekâsı (sohbet, başlık, anlar)', surum: '', ok: !!o.ai.chat, exe: true },
       { ad: 'Kapak çizen yapay zekâ', surum: '', ok: !!o.ai.paint, exe: true, istege: true },
     ].concat(o.ai.paint ? [{ ad: 'Kapakta insan tanıma', surum: '', ok: !!o.ai.people, exe: true }] : [], [   // eski kurulumda yok: onsuz kapaktaki karakter taninmaz
+      { ad: 'Metni sese çevirme', surum: '', ok: !!o.ai.tts, exe: true, istege: true },
       { ad: 'Kanal aracı (yt-dlp)', surum: '', ok: !!o.ai.ytdlp, exe: true },
     ]);
   }

@@ -149,6 +149,7 @@ Type your channel's name and pick it from the list, or paste a channel or video 
 | **Fades** | Opens and closes the picture and audio smoothly |
 | **Repeated takes** | Finds sentences you said twice and keeps the last one |
 | **Vertical copy** | Makes a 9:16, 4:5 or 1:1 copy of the sequence |
+| **Text to speech** | Reads your Turkish text aloud in a ready-made female or male voice. Reads numbers, dates and abbreviations properly; listen to, fix or re-read any sentence, then save the file or put it on the timeline. The voice is synthetic and may be used commercially |
 | **Camera by speaker** | Shows the camera of whoever is speaking |
 | **Transitions** | Adds a transition to every cut |
 | **Effects library** | Connects your own sounds, videos and images |
@@ -175,7 +176,7 @@ If Windows shows "Windows protected your PC", choose *More info > Run anyway*. T
 | **Premiere Pro** | 2020 (14.0) or later. Tested on 2025 |
 | **Memory** | 8 GB is enough; 16 GB is recommended for titles, thumbnail text and moment selection |
 | **Graphics card** | AMD, NVIDIA and Intel Arc cards speed things up. Without one it runs on the CPU, more slowly. The thumbnail AI needs 4 GB of graphics memory or more |
-| **Disk and download** | With a 4 GB or larger graphics card, about 15 GB to download and 16 GB once installed; keep 23 GB free during setup. Cards with 12 GB or more also get a larger writing model: about 17 GB to download, 28 GB free. Without such a card, about 9 GB to download and 16 GB free. |
+| **Disk and download** | With a 4 GB or larger graphics card, about 18 GB to download and 20 GB once installed; keep 27 GB free during setup. Cards with 12 GB or more also get a larger writing model: about 20 GB to download, 32 GB free. Without such a card, about 12 GB to download and 20 GB free. |
 
 macOS, Premiere Elements and Premiere Rush are not supported.
 

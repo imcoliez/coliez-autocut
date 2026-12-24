@@ -76,6 +76,8 @@ scripts/
   text_tools.py          Türkçe metin yardımcıları
   cover_text.py          Kapak yazısı seçenekleri ve denetimi
   paint.py               Kapak resmini çizer (stable-diffusion.cpp + FLUX.2 klein 4B); kaynağı her zaman videonun karesidir
+  tts.py                 Metni sese çevir: VoxCPM2 (llama-server /tts), her cümle konuşma tanımayla dinlenip denetlenir; panel tarafı js/tts.js
+  trnorm/                Türkçe yazıyı okunuşuna çeviren kitaplık (Apache-2.0, değiştirilmedi)
   people.py              Karede insan var mı (YOLOX-S, işlemcide): eşya insan sanılmaz, boş sahneye insan çizilmez
   cover_wish.py          Panele yazılan kapak isteğini ayırır: görüntü, yazı, görünüm, yer
   channel_info.py        Kanal adı, resmi ve son başlıklar (anahtarsız)
@@ -89,7 +91,7 @@ img/logo.svg             Tek logo kaynağı; değiştirince python installer/log
 installer/               Kurulum sihirbazı (Kurulum.cs, build.ps1, app.manifest, logo.*, icons/)
 tools/                   release.py, ai_backup.py, core_backup.py, offline_backup.py
 tests/                   Node ve Python testleri
-sounds/                  Bitiş sesi, ördek sesi
+sounds/                  Bitiş sesi, ördek sesi, metni sese çevirmenin iki yapay sesi (ses_kadin.wav, ses_erkek.wav)
 bin/ffmpeg.exe           Yedek ffmpeg (tam pakette gelir)
 dist/                    Sürüm çıktıları (git'e girmez)
 docs/                    Bu kılavuz ve medya
@@ -132,6 +134,7 @@ Kural: **hiçbir bileşen "en son sürüm"den indirilmez.** Hepsi `scripts/ai/ma
 - Panel, bileşenlerin internetteki yeni sürümlerine bakmaz; sürümler bilerek sabittir.
 - Kurulumdan sonra GPU gerçekten denenir; çalışmazsa CPU sürümüne geçilir.
 - Kapak çizen yapay zekâ (manifest'te `"group": "paint"`, yaklaşık 5 GB) isteğe bağlıdır ve en son adımda kurulur. Kart 4 GB'tan küçükse ya da denemede çalışmadıysa atlanır. Disk ya da internet yetmez, indirme olmazsa kurulum yine başarılı biter (çıkış 0). Sonuç `ai_status.json` içindeki `paint` alanındadır: `ok`, `card`, `gpu`, `space`, `net`, `failed`. `problems` listesine girmez; sihirbaz bitiş sayfasında bir cümleyle söyler. Kurulumu tekrar çalıştırmak yalnızca eksik dosyaları indirir.
+- Metni sese çeviren model (`"group": "tts"`, yaklaşık 3,6 GB) da isteğe bağlıdır ve kapaktan sonra kurulur; kart gerekmez, sığmazsa işlemcide okur. Sonuç `ai_status.json` içindeki `tts` alanındadır: `ok`, `space`, `net`, `failed`. Sesler modelin kendi tasarladığı yapay seslerdir; kişi sesi klonlama yoktur ve eklenmez.
 - Yeni bir indirme eklersen `installer/Kurulum.cs` içindeki `Purpose` listesine ne işe yaradığını Türkçe ve İngilizce yaz.
 - Kural istisnası: `yt-dlp` YouTube değiştikçe bozulabilir; bozulursa `scripts/ytdlp_run.py` resmi son sürümü `SHA2-256SUMS` ile doğrulayıp ayrı dosyaya (`yt-dlp-yeni.exe`) indirir ve dener; çalışmazsa siler, sabit sürüm yerinde durur. Yeni sürüm günde en çok bir kez denenir. O da olmazsa kanal sayfası doğrudan okunur.
 

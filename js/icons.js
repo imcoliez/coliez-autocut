@@ -30,7 +30,7 @@
   };
   const AT = [
     ['.stepx', { all_cut: 'cut', all_cens: 'mute', all_zoom: 'zoom', all_fade: 'fade', all_teaser: 'film', all_calls: 'bell', all_srt: 'file', all_tlsubs: 'subs', all_shorts: 'shorts', all_thumb: 'image', all_meta: 'text' }],
-    ['details.tool', { box_1: 'text', box_2: 'bell', tl_ch: 'list', tl_rep: 'repeat', tl_zoom: 'zoom', tl_sh: 'shorts', tl_cam: 'camera', tl_tr: 'swap', tl_edge: 'fade', tl_lib: 'folder' }]
+    ['details.tool', { box_1: 'text', box_2: 'bell', tl_ch: 'list', tl_rep: 'repeat', tl_zoom: 'zoom', tl_sh: 'shorts', tl_cam: 'camera', tl_tr: 'swap', tl_edge: 'fade', tl_lib: 'folder', tl_tts: 'mic' }]
   ];
 
   function icon(name, cls) {

@@ -12,7 +12,7 @@ function sandbox(fw, ff) {
   return rt;
 }
 const run = (rt, ai, models) => U.check({ fs, path, rt, core, status: { models }, ai });
-const ALL = { chat: true, paint: true, people: true, ytdlp: true };
+const ALL = { chat: true, paint: true, people: true, ytdlp: true, tts: true };
 
 test('everything at the pinned version needs nothing', () => {
   const parts = run(sandbox('1.2.1', '9.1'), ALL, true);

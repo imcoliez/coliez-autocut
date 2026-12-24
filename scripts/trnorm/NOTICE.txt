@@ -1,0 +1,7 @@
+trnorm: Turkish text normalization, taken unchanged from
+https://github.com/ozguradmin/ahenk-turkish-tts (src/trnorm; the command line file cli.py is left out).
+
+ahenk-turkish-tts
+Copyright 2026 Özgür Güler
+
+This product's own code and documentation are licensed under the Apache License, Version 2.0 (see LICENSE.txt).

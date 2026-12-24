@@ -83,12 +83,18 @@
     }, sum), 0);
   }
 
+  // Metni sese cevirmenin ara cumleleri; kaydedilen ses kullanicinin klasorundedir
+  const cleanSpeech = (fs, path, dir, now) => list(fs, dir).filter((f) => /^s[0-9a-z]+$/.test(f)).reduce((n, f) => {
+    const p = path.join(dir, f);
+    try { return now - fs.lstatSync(p).mtimeMs >= DAY ? n + remove(fs, path, p) : n; } catch (e) { return n; }
+  }, 0);
+
   function cleanAll(fs, path, o) {
-    return (o.work ? cleanWork(fs, path, o.work, o.now) : 0) + cleanTemp(fs, path, o.tmp, o.now) + cleanVoice(fs, path, o.voice) + (o.panels ? cleanPanels(fs, path, o.panels, o.now) : 0);
+    return (o.speech ? cleanSpeech(fs, path, o.speech, o.now) : 0) + (o.work ? cleanWork(fs, path, o.work, o.now) : 0) + cleanTemp(fs, path, o.tmp, o.now) + cleanVoice(fs, path, o.voice) + (o.panels ? cleanPanels(fs, path, o.panels, o.now) : 0);
   }
 
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') {
-    module.exports = { cleanWork, tempMatch, cleanTemp, cleanVoice, cleanPanels, cleanAll };
+    module.exports = { cleanSpeech, cleanWork, tempMatch, cleanTemp, cleanVoice, cleanPanels, cleanAll };
     return;
   }
 
@@ -98,7 +104,7 @@
   function run() {
     const la = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     try {
-      const freed = cleanAll(fs, path, { tmp: os.tmpdir(), voice: path.join(la, 'ColiezAutoCut', 'voice'), panels: path.join(la, 'ColiezAutoCut', 'panel', 'shorts'), work: A.outDir(), now: Date.now() });
+      const freed = cleanAll(fs, path, { tmp: os.tmpdir(), speech: path.join(la, 'ColiezAutoCut', 'runtime', 'tts', 'work'), voice: path.join(la, 'ColiezAutoCut', 'voice'), panels: path.join(la, 'ColiezAutoCut', 'panel', 'shorts'), work: A.outDir(), now: Date.now() });
       const mb = Math.round(freed / 1048576);
       if (mb >= 1) A.log(`✔ ${A.T('Geçici dosyalar silindi')}: ${mb} MB`);
       return freed;

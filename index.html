@@ -91,6 +91,7 @@
   .trow .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
   .trow .tx b{color:var(--fg);font-weight:500}
   .trow .sc{flex:none;font-weight:700;color:var(--ok)}
+  .trow.doubt input[type=text]{border-color:#d9a441}
   .trow button{flex:none;width:auto;margin:0;font-weight:500}
   .tlist.lib .trow .tx{color:var(--fg)}
   .subprev{height:96px;margin-top:6px}
@@ -818,6 +819,7 @@
 <script defer src="js/gameask.js"></script>
 <script defer src="js/studio-core.js"></script>
 <script defer src="js/studio.js"></script>
+<script defer src="js/tts.js"></script>
 <script defer src="js/icons.js"></script>
 <script defer src="js/credits.js"></script>
 <script defer src="js/chstats.js"></script>
@@ -1348,6 +1350,17 @@
   <!-- ===== ARACLAR ===== -->
   <div class="tabpane" data-pane="tools">
 
+    <details class="tool" id="tl_tts"><summary>Metni sese çevir</summary>
+      <div class="hint">Yazını hazır bir kadın ya da erkek sesiyle Türkçe okur; hepsi bilgisayarında, ücretsiz. Sayıları, tarihleri ve kısaltmaları kendisi okunuşuna çevirir.</div>
+      <div class="seg" id="tts_seg"><button class="on" data-voice="kadin">Kadın sesi</button><button data-voice="erkek">Erkek sesi</button></div>
+      <textarea id="tts_text" rows="7" maxlength="20000" placeholder="Okunacak yazı" title="Okunacak yazı"></textarea>
+      <div class="two"><button id="tts_go">Sese çevir</button><button id="tts_try" class="sec">Sesi dinle</button></div>
+      <div class="hint" id="tts_n"></div>
+      <div id="tts_list" class="tlist"></div>
+      <div class="mini" id="tts_acts" style="display:none"><button id="tts_all" class="sec">Baştan sona dinle</button><button id="tts_save" class="sec">Dosyaya kaydet</button><button id="tts_put">Timeline'a ekle</button></div>
+      <div id="tts_stat" class="jobstat"></div>
+      <div class="hint">Ses yapaydır, gerçek bir kişiye ait değildir ve ticari kullanıma açıktır: YouTube'da kullanabilirsin. Para kazanma onayını YouTube, videoların özgünlüğüne bakarak verir.</div>
+    </details>
 
     <details class="tool" id="tl_rep"><summary>Tekrar çekilen cümleler</summary>
       <div class="hint">Aynı cümleyi iki kez söylediğin ya da yarım bırakıp baştan aldığın yerleri bulur. Son denemen kalır, öncekiler kesilir.</div>

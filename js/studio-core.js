@@ -27,6 +27,11 @@
       case 'anlar_neden': return { text: 'Shorts anlarının neden seçildiği yazılıyor' };
       case 'kapak_yazisi': return { text: 'Kapak yazıları yazılıyor (yerel model)' };
       case 'kapak_resmi': return { text: `Kapaklar yapay zekâyla çiziliyor (${ev.sira}/${ev.toplam})`, pct: ev.toplam ? (100 * ev.sira) / ev.toplam : null };
+      case 'ses_yukleniyor': return { text: 'Ses modeli yükleniyor' };
+      case 'cumle': return { text: `Cümleler okunuyor (${ev.sira}/${ev.toplam})`, pct: ev.toplam ? (100 * ev.sira) / ev.toplam : null };
+      case 'dinlendi': return { text: `Okunanlar dinlenip denetleniyor (${ev.sira}/${ev.toplam})`, pct: ev.toplam ? (100 * ev.sira) / ev.toplam : null };
+      case 'ses_duzelt': return { text: `Tam anlaşılmayan cümleler yeniden okunuyor (${ev.kalan})` };
+      case 'ses_islemci': return { text: 'Ekran kartının belleği yetmedi, işlemcide sürüyor (daha yavaş)' };
       case 'anlar_puan': return { text: 'Anlar karşılaştırılıp puanlanıyor' };
       case 'tamam': return { text: 'Tamamlandı', pct: 100, done: true };
       case 'hata': return { text: ev.mesaj || 'Hata', error: true };
