@@ -43,9 +43,9 @@
 
   // Tek cumle: bilinmeyen metin aynen doner
   function sentence(s, lang) {
-    s = String(s).replace(/^(?:Error:\s*)+/, '');   // ExtendScript'te throw new Error(...) boyle gelir
+    const bare = String(s).replace(/^(?:Error:\s*)+/, '');   // ExtendScript'te throw new Error(...) boyle gelir
     for (const r of RULES) {
-      const m = r.re.exec(s);
+      const m = r.re.exec(bare);
       if (m) return r[lang === 'tr' ? 'tr' : 'en'].split('{}').join(m[1] || '');
     }
     return s;
