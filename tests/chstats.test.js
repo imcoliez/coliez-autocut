@@ -24,3 +24,10 @@ test('an empty channel does not break the screen', () => {
   const s = C.summary({}, NOW, () => '');
   assert.deepEqual([s.last, s.month, s.avgLong, s.games.length, s.growth], [null, 0, 0, 0, null]);
 });
+
+test('numbers of the previous channel are never used for another or no channel', () => {
+  const d = { id: 'UC1' };
+  assert.equal(C.ofChannel(d, { id: 'UC1' }), d);
+  assert.equal(C.ofChannel(d, { id: 'UC2' }), null);
+  assert.equal(C.ofChannel(d, null), null);
+});

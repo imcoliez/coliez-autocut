@@ -16,11 +16,18 @@
   function showOpts() {
     $('all_zoomopts').style.display = $('all_zoom').checked ? '' : 'none';
     $('all_teaseropts').style.display = $('all_teaser').checked ? '' : 'none';
+    $('all_shortsopts').style.display = $('all_shorts').checked ? '' : 'none';
     const n = PREF_IDS.filter((id) => /^all_(cut|cens|tlsubs|srt|zoom|teaser|calls|fade|shorts|thumb|meta)$/.test(id) && $(id).checked).length;
     $('all_go').disabled = !n;
     $('all_go').textContent = n ? `${T('Hepsini yap')} (${n} ${T('adım')})` : T('Adım seç');
   }
   showOpts();
+  // Shorts kapagi anahtari iki yerde durur (Ana ve Shorts sekmesi); kaydi Shorts ayarlarindadir (vr_cover)
+  const sameCover = () => { $('all_shcover').checked = $('vr_cover').checked; };
+  $('all_shcover').addEventListener('change', () => { $('vr_cover').checked = $('all_shcover').checked; $('vr_cover').dispatchEvent(new Event('change', { bubbles: true })); });
+  $('vr_cover').addEventListener('change', sameCover);
+  $('vr_setreset').addEventListener('click', () => setTimeout(sameCover, 0));
+  sameCover();
 
   const srcOf = (f) => ((f && f.clips) || []).map((c) => c.media).find(Boolean) || '';
   const CAP_KEY = 'coliezautocut_capseqs'; // altyazi track'i eklenen sequence'ler (main.js yazar)
@@ -58,6 +65,7 @@
   }
   function clearMarks() { STEP_KEYS.forEach((x) => mark(x[1], '')); }
 
+  let mainSeq = '';   // "Hepsini yap"in isledigi sequence (hizli kesimden sonra yeni olusan)
   // Tek adim: kaynak isi (sourceJob) olarak calisir; sonucu ve hatasi rapora yazilir
   async function step(rep, name, fn, noFetch) {
     const t0 = Date.now();
@@ -72,7 +80,10 @@
       let called = false;
       await A.sourceJob(async (f) => {
         called = true;
-        try { res = await fn(f); return res; } catch (e) { err = A.isCancelled() ? new Error(T('İptal edildi.')) : e; throw err; }
+        try {
+          if (mainSeq && f && f.info && f.info.seqId !== mainSeq) throw new Error(T('Başka bir sequence açılmış, işlenen sequence geri açılamadı: kalan adımlar yapılmadı.'));
+          res = await fn(f); return res;
+        } catch (e) { err = A.isCancelled() ? new Error(T('İptal edildi.')) : e; throw err; }
       }, 'all_stat', null, name);
       // sourceJob mesgulken ya da kaynak okunamayinca fn'i hic cagirmadan doner: adim basarili sayilmasin
       if (!called && !err) { err = new Error(T('Kaynak okunamadı ya da başka bir iş sürüyordu.')); log('⚠ ' + err.message); }
@@ -111,13 +122,13 @@
     } catch (e) { throw new Error(T('Aktif sequence okunamadı') + ': ' + e.message); }
   }
   // Kesimle birlikte yapilan sansur / altyazi hata verirse yalnizca Kayit'a yazilir: rapor icin sonuc buradan anlasilir
-  async function missedAfterCut(want) {
+  async function missedAfterCut(want, failed) {
     const out = [], see = T('Kayıt sekmesine bak.');
     // censinfo bos: kufur aranamadi; dugme acik: bulundu ama uygulanamadi
-    if (want.cens && (!$('censinfo').textContent || !$('censapply').disabled)) out.push({ key: 'cens', name: T('Sansür'), msg: `${T('Sansür yapılamadı.')} ${see}` });
+    if (want.cens && (failed.indexOf('cens') >= 0 || !$('censinfo').textContent || !$('censapply').disabled)) out.push({ key: 'cens', name: T('Sansür'), msg: `${T('Sansür yapılamadı.')} ${see}` });
     if (want.tlsubs) {
       const w = await workInfo();
-      if (!w.subs && !w.captions && !hasCaptionRecord(w.seqId)) out.push({ key: 'tlsubs', name: T('Altyazı (timeline)'), msg: `${T('Timeline\'a altyazı eklenmedi.')} ${see}` });
+      if (failed.indexOf('tlsubs') >= 0 || (!w.subs && !w.captions && !hasCaptionRecord(w.seqId))) out.push({ key: 'tlsubs', name: T('Altyazı (timeline)'), msg: `${T('Timeline\'a altyazı eklenmedi.')} ${see}` });
     }
     return out;
   }
@@ -159,14 +170,7 @@
       if (!stopped) log('ℹ ' + T('Hepsini yap devam ediyor.'));
       pausedMs += Date.now() - p0;
     };
-    // Is surerken (ya da duraklatilmisken) baska sequence acildiysa sonraki adimlar baska videoya islenmesin
-    let mainSeq = '';
-    const keepSeq = async () => {
-      if (!mainSeq || (await workInfo()).seqId === mainSeq) return;
-      await A.evalJSX(`app.project.openSequence(${JSON.stringify(mainSeq)})`);
-      if ((await workInfo()).seqId !== mainSeq) throw new Error(T('Başka bir sequence açılmış, işlenen sequence geri açılamadı: kalan adımlar yapılmadı.'));
-      log('ℹ ' + T('Başka bir sequence açılmıştı, işlenen sequence geri açıldı.'));
-    };
+    mainSeq = '';
     const gate = async () => {
       stopCheck();
       if (pauseReq) {
@@ -177,7 +181,7 @@
         if (!stopped) A.resetCancel();
       }
       stopCheck();
-      await keepSeq();
+      await A.ensureSeq(mainSeq);   // is surerken (ya da duraklatilmisken) baska sequence acildiysa sonraki adimlar baska videoya islenmesin
     };
     pauseHook = pausePoint;
     $('all_stop').onclick = () => { stopped = true; if (window.ACGAMEASK) window.ACGAMEASK.close(); $('stop').onclick(); if (resumeFn) resumeFn(); };
@@ -219,7 +223,8 @@
       if (pf.streams && pf.streams.size) restoreStream = () => A.setAutoStreams(null);
       stopCheck();
       // oyunun adi uzun is baslamadan belli olsun: kesin bulunamazsa bir kez sorulur, asla baska videonun adi kullanilmaz
-      if (window.ACGAMEASK && ['shorts', 'thumb', 'meta', 'teaser'].some((k) => want[k])) { $('all_now').textContent = T('Oyunun adı'); await window.ACGAMEASK.need(pf.media, await seqName()); stopCheck(); }
+      if (window.ACGAMEASK && ['shorts', 'thumb', 'meta', 'teaser'].some((k) => want[k])) { $('all_now').textContent = T('Oyunun adı'); await window.ACGAMEASK.need(pf.media, await seqName()); }
+      await gate();   // soru beklerken baska sequence acilmis olabilir
       A.aiSoon(['srt', 'tlsubs', 'shorts', 'thumb', 'meta', 'teaser'].some((k) => want[k]));
       let cutRan = false;   // kesilecek yer yoksa kesimin icindeki sansur / altyazi da calismaz: asagida ayri yapilir
       if (want.cut) {
@@ -229,20 +234,25 @@
         $('censinfo').textContent = '';
         const out = await A.runOneClick();
         A.closeModal();
-        const ok = !!out && out.type === 'ok';
+        let ok = !!out && out.type === 'ok', wrongSeq = null;
         cutRan = ok && !out.none;
-        const miss = cutRan ? await missedAfterCut(want) : [], none = !out || out.none;
+        if (cutRan) {
+          // hizli kesim yeni sequence acar: bundan sonra acik olan degil, kesimin bildirdigi sequence islenir
+          mainSeq = out.seqId || '';
+          try { if (!mainSeq) throw new Error(T('Açık sequence kesilmiş video değil: başka bir videoya dokunulmasın diye durduruldu.')); await A.ensureSeq(mainSeq); await A.checkCutLength(out.end); } catch (e) { wrongSeq = e; ok = false; }
+        }
+        const miss = cutRan && ok ? await missedAfterCut(want, out.missed || []) : [], none = !out || out.none || !!wrongSeq;
         const did = (k) => want[k] && !none && !miss.some((m) => m.key === k);
         parts.forEach((k) => mark(k, none && k !== 'cut' ? '' : ok && !miss.some((m) => m.key === k) ? 'ok' : 'bad'));
-        const msg = !out ? T('Kesilecek yer bulunamadı ya da kaynak okunamadı (Kayıt sekmesine bak).')
+        const msg = wrongSeq ? wrongSeq.message : !out ? T('Kesilecek yer bulunamadı ya da kaynak okunamadı (Kayıt sekmesine bak).')
           : out.type === 'ok' && out.none ? out.msg
           : out.type === 'ok' ? (out.stats ? `${fmt(out.stats.before)} → ${fmt(out.stats.after)} · ${out.stats.nS + out.stats.nF + out.stats.nB} ${T('kesim')}` : T('Kesim yapıldı.'))
             : out.type === 'paused' ? T('Duraklatıldı') : out.msg;
         rep.push({ name: T('Kesim') + (did('cens') ? ' + ' + T('sansür') : '') + (did('tlsubs') ? ' + ' + T('altyazı') : ''), ok, msg, ms: Date.now() - t1 });
         miss.forEach((m) => rep.push({ name: m.name, ok: false, msg: m.msg, ms: 0 }));
         renderReport(rep);
-        if (out && out.type !== 'ok') throw new Error(T('Kesim tamamlanamadı, diğer adımlar yapılmadı.'));
-        if (cutRan) mainSeq = (await workInfo()).seqId;   // hizli kesim yeni sequence acar
+        stopCheck();
+        if (!ok) throw new Error(T('Kesim tamamlanamadı, diğer adımlar yapılmadı.'));
         await gate();
         // kesimden sonra secim kalmaz: sonraki adimlar A1'in tamamini dinler
         if (!restoreSrc && $('src').value === 'sel') restoreSrc = override({ src: 'a1' });
@@ -308,7 +318,7 @@
       // 3) tam altyazi: masaustune SRT + zaman damgali metin
       if (want.srt) {
         const raw = await seqName();
-        const name = safeName(raw);
+        const name = safeName(A.baseVideoName(raw));
         await step(rep, T('Tam altyazı'), async (f) => {
           // adsiz ortak 'Video' klasorune yazip baska videonun altyazisini ezmesin (meta.js ile ayni koruma)
           if (!raw) throw new Error(T('Sequence adı okunamadı. Videonun sequence\'ini açıp tekrar dene.'));
@@ -335,6 +345,7 @@
 
       // 4) Shorts
       if (want.shorts) {
+        const vname = await seqName();   // Shorts cikarken baska sequence acilabilir: metin bu videonun adiyla yazilir
         await step(rep, 'Shorts', async (f) => {
           const items = await U.findVr(f);
           if (!items) return false;
@@ -343,7 +354,7 @@
             if (!want.meta || !window.ACMETA || metaP || /[\\/]cpu[\\/]/i.test(window.ACSTUDIO.P.llama())) return;
             const m0 = Date.now();
             mark('meta', 'now');
-            metaP = seqName().then((n) => window.ACMETA.make(f, { name: n })).then((msg) => ({ msg, ms: Date.now() - m0 }), (e) => ({ err: e, ms: Date.now() - m0 }));
+            metaP = Promise.resolve().then(() => window.ACMETA.make(f, { name: vname })).then((msg) => ({ msg, ms: Date.now() - m0 }), (e) => ({ err: e, ms: Date.now() - m0 }));
           };
           return U.exportList(items.filter((x) => x.on !== false), review, { between: () => pauseHook && pauseHook(), ready });
         });
@@ -378,6 +389,7 @@
     } catch (e) {
       if (!rep.length || rep[rep.length - 1].msg !== e.message) rep.push({ name: T('Durdu'), ok: false, msg: e.message, ms: 0 });
     } finally {
+      mainSeq = '';
       if (metaP) await metaP;   // arkada yazilan baslik / aciklama bitmeden (Durdur'da kapanmadan) yeni calisma baslamasin
       running = false;
       A.aiSoon(false);

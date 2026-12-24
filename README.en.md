@@ -132,7 +132,8 @@ Finds the places where you ask viewers to subscribe, like or comment. At that ex
 - **Titles:** ask Chat Coliez. Suggestions follow your channel's own style and are saved to a file too.
 - **Description** from your own template. Only the changing parts are filled in, ending with a question about the video and a request to like and subscribe.
 - **Chapters** with timestamps, about one every minute.
-- **Tags** made from the game's common names and things that really happen in the video.
+- **Tags** made from the game's common names, things that really happen in the video and your channel name. When online, it also checks which words viewers use for that game.
+- **Links** in your template come out clickable on YouTube; a missing `https://` is added for you.
 - Everything is also saved as separate text files in the video's folder.
 - **Channel statistics:** subscribers, total views, your latest video and Short, the last 10 videos, your most viewed videos and average views by game on one screen. Click any of them to open it on YouTube.
 
@@ -181,7 +182,7 @@ macOS, Premiere Elements and Premiere Rush are not supported.
 ## Privacy and security
 
 - **Your video, voice, text and thumbnails are never sent anywhere.** Speech recognition and the AI run on your computer. There is no tracking.
-- **The internet is only used** for installing, checking for updates, public channel information and game logos. If you ask Chat Coliez about something current, only a short search phrase goes to Wikipedia, Steam, YouTube or the GDELT news archive; the chat itself stays on your computer. After installation it also works offline.
+- **The internet is only used** for installing, checking for updates, public channel information, game logos and tags. For tags only the name of the game is sent to YouTube and Steam (or Dailymotion, Wikidata and Wikipedia if those are down); your video and speech are not. If you ask Chat Coliez about something current, only a short search phrase goes to Wikipedia, Steam, YouTube or the GDELT news archive; the chat itself stays on your computer. After installation it also works offline.
 - **Updates are signed.** An update with a bad signature, or an older version, is not installed.
 - **Downloads are pinned and verified with SHA256**, and come from their official source first; if it is unreachable, the same file comes from this repository's own backup.
 

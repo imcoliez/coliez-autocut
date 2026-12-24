@@ -30,16 +30,16 @@
     return m === 'tam' ? { prio: 'AboveNormal', mask: allMask } : { prio: 'BelowNormal', mask: gentleMask };
   }
 
-  // rootPid'in kendisini (rootSelf) ve butun torunlarini ayarlar
-  function applyTree(rootPid, rootSelf) {
+  // roots: surec numaralari; kendileri (rootSelf) ve butun torunlari ayarlanir
+  function applyTree(roots, rootSelf) {
     const s = settings(mode());
     const ps = `$ErrorActionPreference='SilentlyContinue'
 $all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId
 $kids = @{}; foreach ($p in $all) { $k=[int]$p.ParentProcessId; if (-not $kids.ContainsKey($k)) { $kids[$k] = @() }; $kids[$k] += [int]$p.ProcessId }
-$todo = New-Object System.Collections.Queue; $todo.Enqueue(${rootPid}); $seen=@{}
+$todo = New-Object System.Collections.Queue; $roots = @(${roots.join(',')}); foreach ($r in $roots) { $todo.Enqueue($r) }; $seen=@{}
 while ($todo.Count) { $id = $todo.Dequeue(); if ($seen[$id]) { continue }; $seen[$id]=1
   if ($kids.ContainsKey($id)) { foreach ($c in $kids[$id]) { if ($c -ne $PID) { $todo.Enqueue($c) } } }
-  if ($id -eq ${rootPid} -and -not $${rootSelf ? 'true' : 'false'}) { continue }
+  if ($roots -contains $id -and -not $${rootSelf ? 'true' : 'false'}) { continue }
   $g = Get-Process -Id $id; if ($g) { $g.PriorityClass = '${s.prio}'; $g.ProcessorAffinity = [IntPtr](${s.mask}) } }`;
     try {
       const p = spawn(((process.env.SystemRoot || process.env.windir || 'C:\\Windows') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true });
@@ -47,17 +47,29 @@ while ($todo.Count) { $id = $todo.Dequeue(); if ($seen[$id]) { continue }; $seen
     } catch (e) { /* oncelik ayari islevi bozmaz: sessizce gec */ }
   }
 
+  // Ayni anda baslayan isler (kesimin paralel ffmpeg'leri) tek PowerShell'de ayarlanir: her biri ~0,7 sn islemci harciyor
+  const GATHER_MS = 250;
+  let waiting = [];
+  function flush() {
+    const pids = waiting.filter((c) => c.exitCode === null && !c.killed).map((c) => c.pid);
+    waiting = [];
+    if (pids.length) applyTree(pids, true);
+  }
+
   // yeni baslatilan bir surec: kendisi ayarlanir, sonradan acacagi alt surecler mirasla ayni ayari alir
   function track(child) {
     // kisa surecler (saniyelik ffmpeg kesimleri) icin PowerShell acmak isi yavaslatir: yalnizca 1.5 sn sonra hala calisanlar ayarlanir
     if (!child || !child.pid) return;
-    setTimeout(() => { if (child.exitCode === null && !child.killed) applyTree(child.pid, true); }, 1500);
+    setTimeout(() => {
+      if (child.exitCode !== null || child.killed) return;
+      if (waiting.push(child) === 1) setTimeout(flush, GATHER_MS);
+    }, 1500);
   }
 
   function set(m) {
     if (MODES.indexOf(m) < 0) return;
     try { localStorage.setItem(KEY, m); } catch (e) { /* kayit olmazsa da bu oturumda uygulanir */ }
-    applyTree(process.pid, false);
+    applyTree([process.pid], false);
     paint();
   }
 

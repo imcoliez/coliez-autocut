@@ -66,3 +66,42 @@ test('coverDir: finds the covers from the Shorts, video or root folder', () => {
   assert.strictEqual(dir(fs, path, root), last);
   fs.rmSync(root, { recursive: true });
 });
+
+// Panel tarafi: kareler sahte, dosyalar gercek
+function shortsPanel(t, opt) {
+  const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), els = {}, busy = { on: false };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kısa ş_'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const mk = () => ({ checked: true, value: '', style: {}, classList: { toggle() {} }, appendChild() {}, addEventListener() {}, toDataURL: () => 'data:,eA==',
+    getContext: () => ({ clearRect() {}, drawImage() {}, strokeRect() {}, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) }) });
+  const $ = (id) => els[id] || (els[id] = mk()), jobs = [], logs = [];
+  function Image() { Object.defineProperty(this, 'src', { set(v) { setImmediate(() => (/yok/.test(v) ? this.onerror() : this.onload())); } }); }
+  const win = { ACF: { log: (m) => logs.push(m), fileUrlOf: (f) => f, isBusy: () => busy.on, rootDir: () => dir }, ACCOVERPARTS: require('../js/coverparts.js'), ACCOVERSTYLE: require('../js/coverstyle.js'),
+    cep: { fs: { showOpenDialogEx: () => ({ data: [dir] }) } }, ACSCENETEXT: { spotsOf: () => [1], draw: () => ({ rows: [], spot: 0 }) }, ACSUBJECT: Object.assign({}, require('../js/subject.js'), { fixedCamera: () => false, pasted: () => !!opt.pasted }),
+    ACPAINT: { ready: () => true, picks: () => [], glowOf: () => null, subjectFor: () => null, editor: () => ({ sync() {}, part() {}, grab: () => '' }), faces: async (f) => f.map(() => [{ x: 0.4, y: 0.2, w: 0.2, h: 0.2 }]), paint: async (items, o) => { jobs.push(items); if (opt.onPaint) await opt.onPaint($); items.forEach((x, i) => o.onDone(i, mk(), null)); return items.length; } } };
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/shortcover.js'), 'utf8'), vm.createContext({ window: win, document: { getElementById: $, createElement: mk, addEventListener() {} }, Image, require, Buffer, setTimeout: () => 0, clearTimeout() {}, console }));
+  return { $, C: win.ACSHCOVER, jobs, logs, busy, dir, out: path.join(dir, 'viral_1_kapak.jpg') };
+}
+test('shorts cover: a photo pasted on the frame is not taken as the character; a missing probe does not lose the frame', async (t) => {
+  for (const pasted of [true, false]) {
+    const p = shortsPanel(t, { pasted });
+    p.C.reset(1, '');
+    assert.strictEqual(await p.C.make([{ file: 'a.jpg', t: 3, probe: 'b.jpg' }], ['A', 'B'], p.out, null, []), p.out);
+    await p.C.paintAll('');
+    assert.strictEqual(!!p.jobs[0][0].face, !pasted);
+  }
+  const q = shortsPanel(t, {});
+  q.C.reset(1, '');
+  assert.strictEqual(await q.C.make([{ file: 'a.jpg', t: 3, probe: 'yok.jpg' }], 'A', q.out, null, []), q.out);
+});
+test('shorts cover: a frame changed while drawing keeps its own picture; opening a folder waits for the running job', async (t) => {
+  const fs = require('fs'), p = shortsPanel(t, { onPaint: ($) => $('vr_cnext').onclick() });
+  p.C.reset(1, '');
+  await p.C.make([{ file: 'a.jpg', t: 3 }], 'A', p.out, async (at, file) => { fs.writeFileSync(file, 'x'); return file; }, []);
+  await p.C.paintAll('');
+  const m = JSON.parse(fs.readFileSync(p.out.replace(/jpg$/, 'json'), 'utf8'));
+  assert.deepStrictEqual([m.t, m.art], [4, '']);
+  p.busy.on = true;
+  await p.$('vr_cload').onclick();
+  assert.match(p.$('vr_cloadstat').textContent, /bitsin/);
+});

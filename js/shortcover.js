@@ -216,7 +216,7 @@
     d.raw = rawOf(d.out);
     writeUrl(d.raw, c.toDataURL('image/jpeg', 0.92));
   }
-  const timers = new Map();
+  const timers = new WeakMap();   // eski kapaklarin buyuk tuvalleri bellekte kalmasin
   function saveSoon(d) { clearTimeout(timers.get(d)); timers.set(d, setTimeout(() => { try { save(d); } catch (e) { window.ACF.log('⚠ ' + T('Kapak dosyaya yazılamadı') + ': ' + e.message); } }, SAVE_DELAY)); }
   function select(k) {
     selected = k;
@@ -298,7 +298,7 @@
   async function make(frames, text, out, grab, alts) {
     const cands = [];
     for (const f of frames) {
-      try { const img = await loadImg(f.file); cands.push(Object.assign({ img, file: f.file, t: f.t, probe: f.probe ? pixels(await loadImg(f.probe)).data : null }, pixels(img))); } catch (e) { /* aday atlanir */ }
+      try { const img = await loadImg(f.file); cands.push(Object.assign({ img, file: f.file, t: f.t, probe: f.probe ? await loadImg(f.probe).then((p) => pixels(p).data, () => null) : null }, pixels(img))); } catch (e) { /* aday atlanir */ }
     }
     if (!cands.length) return null;
     const still = stillPenalties(cands), pts = cands.map((c, i) => frameScore(c.data, c.W, c.H) - still[i]);
@@ -306,7 +306,8 @@
     const seen = await P.faces(cands.map((c) => c.file)), front = window.ACSUBJECT.bestFaces(cands.map((c, i) => ({ t: c.t, faces: seen[i] })));
     cands.forEach((c, i) => {
       if (c.probe && window.ACSUBJECT.fixedCamera(c.data, c.probe, c.W, c.H)) pts[i] -= CALM_COST;   // konusma / dukkan ekrani: karsidaki kisi oyuncu degil
-      else if (front[i] && !still[i] && !(c.probe && window.ACSUBJECT.pasted(c.data, c.probe, c.W, c.H, front[i]))) pts[i] += FACE_BONUS;
+      else if (front[i] && c.probe && window.ACSUBJECT.pasted(c.data, c.probe, c.W, c.H, front[i])) front[i] = null;   // kareye yapistirilmis fotograf karakter sayilmaz
+      else if (front[i] && !still[i]) pts[i] += FACE_BONUS;
     });
     const bi = pts.indexOf(Math.max(...pts)), best = cands[bi];
     const ls = Array.isArray(text) ? text : splitLines(text);
@@ -321,8 +322,10 @@
   async function paintAll(game) {
     const list = covers.filter((d) => !d.pic && d.look !== CS.RAW);
     if (!list.length || !$('th_ai').checked || !P.ready()) return 0;
+    const shots = list.map((d) => d.frame);
     return P.paint(list.map((d) => ({ img: d.frame, face: d.face, look: d.look, seed: d.seed })), { game, tall: true, onDone: (i, pic, mask) => {
       const d = list[i];
+      if (d.frame !== shots[i]) return;   // cizilirken baska kareye gecildi
       Object.assign(d, { pic, mask, subject: undefined });
       render(d.cv, d); save(d);
       if (covers[selected] === d) ed.sync();
@@ -353,16 +356,18 @@
     return covers.length;
   }
 
+  let shifting = false;   // art arda basinca iki is ayni dosyaya yazmasin
   async function shift(dir) {
     const d = covers[selected];
-    if (!d || !d.grab) return;
+    if (!d || !d.grab || shifting) return;
+    shifting = true;
     const t = Math.max(0, d.t + dir * FRAME_STEP);
     const tmp = d.out.replace(/\.jpg$/i, '_kaydir.jpg');
     try {
       const f = await d.grab(t, tmp);
       if (!f) return;
       if (d.pic) d.past = (d.past || []).concat({ pic: d.pic, mask: d.mask, look: d.look }).slice(-6);
-      Object.assign(d, { frame: await loadImg(f), pic: null, mask: null, subject: undefined, grade: null });
+      Object.assign(d, { frame: await loadImg(f), face: null, pic: null, mask: null, subject: undefined, grade: null });
       ed.sync();
       d.t = t;
       saveRaw(d);
@@ -371,6 +376,7 @@
     } catch (e) {
       window.ACF.log('⚠ ' + T('Kare alınamadı: ') + e.message);
     } finally {
+      shifting = false;
       try { fs.unlinkSync(tmp); } catch (e) { /* yok */ }
     }
   }
@@ -392,6 +398,7 @@
     $('vr_cload').onclick = async () => {
       const st = $('vr_cloadstat');
       try {
+        if (window.ACF.isBusy()) throw new Error(T('Önce çalışan iş bitsin.'));   // hazirlanan Shorts kapaklariyla karismasin
         const start = window.ACF.rootDir();
         const r = window.cep.fs.showOpenDialogEx(false, true, T('Shorts klasörünü seç'), start, []);
         const dir = r && r.data && r.data[0];

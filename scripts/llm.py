@@ -22,7 +22,7 @@ except Exception:  # noqa: BLE001
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import compact_json  # noqa: E402
-from job_object import kill_with_parent  # noqa: E402
+from job_object import start  # noqa: E402
 import text_tools as st  # noqa: E402
 import vram  # noqa: E402
 
@@ -163,9 +163,7 @@ class Llm:
             cmd += ['-ngl', str(gpu_layers)]
         cmd += list(extra)
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-        self.proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                     creationflags=flags)
-        self._job = kill_with_parent(self.proc)
+        self.proc, self._job = start(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
         try:
             self._wait(SERVER_WAIT_CPU_SEC if self.cpu else SERVER_WAIT_SEC)
         except BaseException:
@@ -328,6 +326,8 @@ def serve(argv):
     llm = Llm(argv[0], argv[1])
     try:
         print('PORT %d%s' % (llm.port, ':cpu' if llm.cpu else (':pencere' if vram.windows_hog() else ':dar') if llm.tight else ''), flush=True)
+        # model sunucusu cokerse (surucu, bellek) bu surec de biter: panel olu kapiyi dagitmaz, sonraki iste yenisini acar
+        threading.Thread(target=lambda p=llm.proc: (p.wait(), os._exit(1)), daemon=True).start()
         sys.stdin.read()
     finally:
         llm.close()

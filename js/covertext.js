@@ -34,14 +34,14 @@
     const llama = st.P.llama(), model = st.P.llm(), py = st.P.mainPy();
     if (!llama || !model || !py) return null;
     const dir = path.join(A.outDir(), 'kapak_yazi');
-    fs.mkdirSync(dir, { recursive: true });
     const inp = path.join(dir, 'istek.json'), out = path.join(dir, 'yazi.json');
     try { fs.unlinkSync(out); } catch (e) { /* yok */ }
-    fs.writeFileSync(inp, JSON.stringify({
-      game: game || '', bad: badWords(vr),
-      items: moments.map((m) => ({ id: String(m.id), text: momentText(vr, m.s, m.e), olay: (m.it && m.it.event) || '' }))
-    }), 'utf8');
     try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(inp, JSON.stringify({
+        game: game || '', bad: badWords(vr),
+        items: moments.map((m) => ({ id: String(m.id), text: momentText(vr, m.s, m.e), olay: (m.it && m.it.event) || '' }))
+      }), 'utf8');
       $info(T('Kapak yazıları yazılıyor (yerel model)'));
       await st.run(py, [st.P.script('cover_text.py'), '--input', inp, '--out', out, '--llama', llama, '--model', model], null, null);
       const res = JSON.parse(fs.readFileSync(out, 'utf8'));
@@ -49,7 +49,7 @@
       for (const it of res.items || []) if (it.options && it.options.length) map.set(String(it.id), it.options);
       return map.size ? map : null;
     } catch (e) {
-      if (A.isCancelled && A.isCancelled()) throw e;
+      if (e.cancelled || (A.isCancelled && A.isCancelled())) throw e;
       A.log('⚠ ' + T('Kapak yazısı modeli çalışmadı, anın cümlesi kullanılıyor: ') + e.message);
       return null;
     }

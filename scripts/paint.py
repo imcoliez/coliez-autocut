@@ -216,10 +216,10 @@ def paint(root, work, job, gb, total, before):
         f.write(script(job, work))
     # suruculerin paylasilan belleğe tasirdigi hesap alani her adimi 5-20 kat yavaslatiyordu (RX 7600)
     env = dict(os.environ, GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM='1')
-    p = subprocess.Popen([os.path.join(root, EXE), '-M', 'dgl', '--script', name, '--max-vram', str(gb)], cwd=root, env=env,
+    # start: panel aniden kapanirsa ekran karti bosalsin
+    p, _ = job_object.start([os.path.join(root, EXE), '-M', 'dgl', '--script', name, '--max-vram', str(gb)], cwd=root, env=env,
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          creationflags=0x08000000 if sys.platform == 'win32' else 0)
-    job_object.kill_with_parent(p)   # panel aniden kapanirsa ekran karti bosalsin
     tail = []
 
     def read():

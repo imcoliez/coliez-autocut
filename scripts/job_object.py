@@ -1,12 +1,14 @@
 """Baslatilan programlar geride kalmasin (llama-server, sd-cli, yt-dlp): panel, Premiere ya da python aniden kapansa da kapanirlar.
 
-kill_with_parent(proc): programi ve onun actiklarini bu python surecine baglar.
+start(cmd, ...): programi acar; onu ve onun actiklarini bu python surecine baglar.
 Panel kapaninca python da kapanir: panel kendi surec numarasini COLIEZ_PANEL_PID ile verir (js/studio.js).
 """
 import os
+import subprocess
 import threading
 
 _watching = threading.Event()
+CREATE_SUSPENDED = 0x4
 
 
 def watch_panel():
@@ -44,6 +46,35 @@ def close_job(job):
     k32 = ctypes.WinDLL('kernel32')
     k32.CloseHandle.argtypes = [wintypes.HANDLE]
     k32.CloseHandle(job)
+
+
+def _resume(proc):
+    """Donuk acilan programi calistirir"""
+    import ctypes
+    from ctypes import wintypes
+    nt = ctypes.WinDLL('ntdll')
+    nt.NtResumeProcess.argtypes = [wintypes.HANDLE]
+    nt.NtResumeProcess.restype = ctypes.c_long
+    if nt.NtResumeProcess(wintypes.HANDLE(int(proc._handle))) < 0:
+        raise OSError('program calistirilamadi')
+
+
+def start(cmd, **kw):
+    """subprocess.Popen gibi acar, (program, job) dondurur. Program donuk acilir, baglandiktan SONRA calisir: once calissaydi
+    (yogun bilgisayarda) baglanana kadar actigi yardimci surec bagin disinda kalir, Durdur'dan sonra da yasardi."""
+    if os.name != 'nt':
+        return subprocess.Popen(cmd, **kw), None
+    flags = kw.pop('creationflags', 0)
+    proc = subprocess.Popen(cmd, creationflags=flags | CREATE_SUSPENDED, **kw)
+    job = kill_with_parent(proc)
+    try:
+        _resume(proc)
+        return proc, job
+    except Exception:  # noqa: BLE001 - donuk kalmasin: kapatilir, eski yolla acilir
+        proc.kill()
+        close_job(job)
+    proc = subprocess.Popen(cmd, creationflags=flags, **kw)
+    return proc, kill_with_parent(proc)
 
 
 def kill_with_parent(proc):

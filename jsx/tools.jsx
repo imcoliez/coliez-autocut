@@ -182,7 +182,7 @@ function toolSubseq(plan) {
     try { if (oldIn !== null) { seq.setInPoint(oldIn); seq.setOutPoint(oldOut); } } catch (e1) {}
     if (!ns) return "ERR|Alt sequence olusturulamadi.";
     try { ns.name = plan.name; } catch (e2) {}
-    return "OK|" + ns.name + "|" + ns.sequenceID;
+    return "OK|" + String(ns.name).replace(/\|/g, "/") + "|" + ns.sequenceID;
   } catch (e) { return "ERR|" + e.toString(); }
 }
 
@@ -220,7 +220,7 @@ function toolShorts(plan) {
       }
     }
     try { app.project.openSequence(ns.sequenceID); } catch (e4) {}
-    return "OK|" + ns.name + "|" + n;
+    return "OK|" + String(ns.name).replace(/\|/g, "/") + "|" + n;
   } catch (e) { return "ERR|" + e.toString(); }
 }
 
@@ -386,7 +386,7 @@ function toolTeaser(plan) {
       if (!ns) break;
       try { ns.name = plan.name + (plan.ranges.length > 1 ? " " + (i + 1) : ""); } catch (e3) {}
       subs.push(ns);
-      app.project.openSequence(plan.seqId);
+      activateSeq(plan.seqId);   // alt sequence acik kalabiliyor
       seq = toolSeq(plan.seqId);
     }
     try { if (oldIn !== null) { seq.setInPoint(oldIn); seq.setOutPoint(oldOut); } } catch (e2) {}
@@ -424,7 +424,10 @@ function toolTeaser(plan) {
       } catch (e8) {}
     }
     return "OK|" + d + "|" + moved + "|" + subs.length + "|" + flash;
-  } catch (e) { return "ERR|" + e.toString(); }
+  } catch (e) {
+    try { activateSeq(plan.seqId); } catch (e9) {}
+    return "ERR|" + e.toString();
+  }
 }
 
 // ---------- kutuphaneden oynatma kafasina ----------
@@ -523,7 +526,7 @@ function toolWorkInfo() {
     }
     var caps = 0;
     try { if (seq.captionTracks) caps = seq.captionTracks.numTracks || 0; } catch (eC) {}
-    return '{"name":"' + esc(seq.name) + '","seqId":"' + esc(seq.sequenceID) + '","censor":' + marks + ',"teaser":' + teaser + ',"cut":' + (/\(Coliez\)\s*$/.test(String(seq.name)) ? 'true' : 'false') +
+    return '{"name":"' + esc(seq.name) + '","seqId":"' + esc(seq.sequenceID) + '","censor":' + marks + ',"teaser":' + teaser + ',"cut":' + (/\((Coliez|kesilmi\u015f|cut)\)\s*$/.test(String(seq.name)) ? 'true' : 'false') +
       ',"subs":' + (subs ? 'true' : 'false') + ',"captions":' + caps + '}';
   } catch (e) { return '{"error":"' + esc(e.toString()) + '"}'; }
 }

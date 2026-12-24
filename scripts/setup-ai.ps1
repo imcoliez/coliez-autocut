@@ -411,6 +411,12 @@ function Get-Files($Files) {
 function Get-Verified($f) { return [bool]((Get-Files @($f))[$f.id]) }
 # Ekran kartı belleğine göre dosya seçimi: 'vram_min' / 'vram_max' (GB) yazan dosyalar yalnızca o aralıkta kurulur
 # (ör. yazı modeli: 12 GB+ kartta büyük ve en kaliteli sürüm, daha küçük kartta Premiere ile birlikte sığan hızlı sürüm).
+function Get-PartBytes($f) {
+  # yarim kalan parcalar diskte zaten yer tutuyor: gereken bos yere bir daha sayilmaz
+  $dest = Join-Path $RT $f.dest; $n = [int64]0
+  foreach ($p in @(Get-ChildItem (Split-Path $dest) -Filter "$(Split-Path $dest -Leaf).s*.p*" -File -ErrorAction SilentlyContinue)) { $n += $p.Length }
+  return [math]::Min($n, [int64]$f.size)
+}
 function Use-File($f) {
   $v = [double]$script:Vram
   # yalnızca ayrı ekran kartında işe yarayan dosyalar
@@ -554,7 +560,7 @@ if (@($Man.files | Where-Object { $_.group -eq 'paint' -and (Use-File $_) }).Cou
 }
 foreach ($f in @($Man.files | Where-Object { Use-File $_ })) {
   if (-not (Test-Downloaded $f)) {
-    $sz = [int64]$f.size; $room = $sz * $(if ($f.kind -like 'zip:*') { 2.5 } else { 1 })
+    $sz = [int64]$f.size; $room = $sz * $(if ($f.kind -like 'zip:*') { 2.5 } else { 1 }) - (Get-PartBytes $f)
     if ($f.group -eq 'paint') { $paintDl += $sz; $paintNeed += $room; $paintMax = [math]::Max($paintMax, $sz) }
     else { $dl += $sz; $need += $room; $maxF = [math]::Max($maxF, $sz) }
   }
@@ -576,9 +582,8 @@ if ($SkipAi) { $need = 0; $dl = 0; $dlGb = 0; $coreNeed = 0; $coreDl = 0; $paint
 $diskGb = [math]::Round($need / $GB + $coreGb + 1, 1)
 $coreDiskGb = [math]::Round($coreNeed / $GB + $coreGb + 1, 1)   # kapak parçası olmadan gereken
 # indirme: yazı modeli + altyazı motoru ve konuşma modelleri (ekranda gerçek toplam görünsün)
-$hubOk = Test-WhisperModels (Get-HfHub)
 $pyPtr = Read-Ptr 'python.txt'
-$dlGb = [math]::Round($dlGb + $(if ($hubOk) { 0 } else { 3.5 }) + $(if ($pyPtr -and (Test-Path $pyPtr)) { 0 } else { 0.2 }), 1)
+$dlGb = [math]::Round($dlGb + (Get-WhisperNeed (Get-HfHub)) + $(if ($pyPtr -and (Test-Path $pyPtr)) { 0 } else { 0.2 }), 1)
 $freeGb = [math]::Round($drive.Free / $GB, 1)
 $noteText = $(if ($Lang -eq 'tr') { $script:Note[0] } else { $script:Note[1] })
 Write-Host ("PLAN " + (@{ kart = $gpu.name; uretici = $gpu.vendor; vram_gb = $gpu.vram; paket = $kind;

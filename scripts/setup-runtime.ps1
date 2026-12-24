@@ -348,6 +348,8 @@ $needNet = (-not $uvOk) -or ((@($coreNeed.Values) | Measure-Object -Sum).Sum -gt
 if ($needNet -and -not (Test-Online)) { Say-NoInternet; exit 5 }
 # VC++: altyazı motoru (ctranslate2, onnxruntime) de ister; temiz bilgisayarda ortam testinden önce kurulmalı
 Say '• Microsoft VC++ çalışma zamanı kontrol ediliyor...' '• Checking the Microsoft VC++ runtime...'
+# kurulum yeniden baslatildi: "Tekrar dene" denince izin penceresi yine sorulur (isaret yalnizca ayni kurulumun sonraki adimi icin)
+Remove-Item -LiteralPath (Join-Path $RT 'vc_declined.txt') -Force -ErrorAction SilentlyContinue
 if (-not (Install-Vc)) { [void]$Problems.Add('vcredist') }
 try { Enable-Cep } catch { [void]$Problems.Add('CEP'); Say "  ⚠ $($_.Exception.Message)" "  ⚠ $($_.Exception.Message)" }
 

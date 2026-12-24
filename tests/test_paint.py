@@ -193,7 +193,7 @@ class RunTest(unittest.TestCase):
     def go(self, n, limits):
         self.install()
         FakeProc.limits = list(limits)
-        with mock.patch.object(paint.subprocess, 'Popen', FakeProc), mock.patch.object(paint, 'budget', return_value=6.0):
+        with mock.patch.object(paint.job_object, 'start', lambda *a, **k: (FakeProc(*a, **k), None)), mock.patch.object(paint, 'budget', return_value=6.0):
             return quiet(paint.run, self.root, 'work/k1', paint.check(job(n)), '')
 
     def memory(self):
@@ -260,7 +260,7 @@ class RunTest(unittest.TestCase):
             def kill(self):
                 killed.append(1)
         FakeProc.limits = [1]
-        with mock.patch.object(paint.subprocess, 'Popen', Stuck), mock.patch.object(paint, 'NEXT_WAIT', 0.05), mock.patch.object(paint, 'FIRST_WAIT', 0.05):
+        with mock.patch.object(paint.job_object, 'start', lambda *a, **k: (Stuck(*a, **k), None)), mock.patch.object(paint, 'NEXT_WAIT', 0.05), mock.patch.object(paint, 'FIRST_WAIT', 0.05):
             (done, tail), _ = quiet(paint.paint, self.root, 'work/k1', paint.check(job(2)), 3.0, 2, 0)
         self.assertEqual((done, killed), (1, [1]))
         self.assertIn('zaman asimi', tail)
@@ -283,7 +283,7 @@ class RunTest(unittest.TestCase):
     def test_main_success(self):
         self.install()
         FakeProc.limits = [2]
-        with mock.patch.object(paint.subprocess, 'Popen', FakeProc):
+        with mock.patch.object(paint.job_object, 'start', lambda *a, **k: (FakeProc(*a, **k), None)):
             code, ev = self.main(job(2))
         self.assertEqual((code, ev[-1]), (0, {'asama': 'tamam', 'cizilen': 2}))
 

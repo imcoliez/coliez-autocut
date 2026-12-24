@@ -59,3 +59,13 @@ test('oyun adı yalnızca gerçekten ad söylenince kaydedilir', () => {
   for (const k of Object.keys(ok)) assert.strictEqual(name(k), ok[k], k);
   for (const k of ['oynadığım oyun çok sıkıcı', 'oynadığım oyun donuyor', 'the game is too dark', 'oyunun adı yanlış yazılmış', 'oyunun adı bilinmiyor', 'oyunun adı kapakta çıkmıyor', 'oyunun adı Minecraft değil', 'oyun adı yok']) assert.strictEqual(name(k), null, k);
 });
+test('Shorts kapağı anahtarı düz Türkçeyle açılıp kapanır, uzun videonun kapağıyla karışmaz', () => {
+  const ok = { 'shortslara kapak yapma': 'vr_cover kapat', 'shorts kapağını kapat': 'vr_cover kapat', 'shorts kapaklarını aç': 'vr_cover aç', "Shorts'lara kapak yapma aga": 'vr_cover kapat', 'Shorts kapağı yapmayı kapat': 'vr_cover kapat',
+    'shortslar için kapak istemiyorum': 'vr_cover kapat', 'shortslara kapak yap': 'vr_cover aç', 'shortslarda kapak olmasın': 'vr_cover kapat', 'turn off shorts covers': 'vr_cover kapat', 'no thumbnails for shorts': 'vr_cover kapat',
+    '5 shorts çıkar, kapak yapma': 'vr_cover kapat, shorts_yap 5', '5 shorts çıkar kapak yapma': 'vr_cover kapat, shorts_yap 5', 'kapaksız 5 shorts yap': 'vr_cover kapat, shorts_yap 5',
+    '10 kapak yap': 'kapak_yap 10', 'kapak yap': 'kapak_yap', '5 shorts çıkar': 'shorts_yap 5', '10 kapak yap, sonra 5 shorts çıkar': 'kapak_yap 10, shorts_yap 5', '5 shorts çıkar ve kapak yap': 'shorts_yap 5, kapak_yap' };
+  for (const [k, v] of Object.entries(ok)) assert.equal(P(k), v, k);
+  for (const s of ['shorts kapağı nasıl yapılır', 'shorts kapağını kapatayım mı?', 'kapak yapma', 'shorts kapağındaki logoyu kaldır', 'shorts kapağının yazısını kapat', 'shorts kapağını büyüt']) assert.equal(X.parse(s), null, s);
+  const jobs = X.parse('kapaksız 5 shorts yap'); assert.equal(X.trim(jobs, 'kapaksız 5 shorts yap').length, 2);
+  assert.ok(X.SKIP.test('all_shcover') && !X.SKIP.test('vr_cover'));
+});

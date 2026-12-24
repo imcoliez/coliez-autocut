@@ -1,7 +1,7 @@
 """Videonun en iyi anlari (fragman, Shorts, kapak): yerel model konusmanin TAMAMINI okur, olay olay secer.
 
   python moments.py --input <istek.json> --out <sonuc.json> --llama <llama-server.exe> --model <gguf>
-istek: {"game": "...", "lines": [{"s": sn, "e": sn, "t": "cumle", "loud": 0..1}], "covers": kac ana kapak yazisi, "bad": [kufurler]}
+istek: {"game": "...", "lines": [{"s": sn, "e": sn, "t": "cumle", "loud": 0..1}], "covers": kac ana kapak yazisi, "baslik": kac ana Shorts basligi, "bad": [kufurler]}
 sonuc: {"items": [{"ilk", "son", "vurus": satir sirasi, "tur", "olay", "puan": 0..100, "yazi": [[satir1, satir2], ...]}]}
 
 1. tur: dokum parca parca okunur, her parcadan kendi basina izlenebilen anlar cikar (nerede baslar, vurucu cumle, nerede biter).
@@ -11,11 +11,13 @@ Kapak yazilari da ayni oturumda yazilir: model bir kez acilir, Shorts ve kapak a
 import argparse
 import json
 import os
+import re
 import sys
 import time
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from text_tools import ADDRESS_NOTE, each, fill, game_line, game_name  # noqa: E402
+from text_tools import ADDRESS_NOTE, address_as_person, each, fill, game_line, game_name, letters  # noqa: E402
 
 CHUNK_CHARS = 5200
 OVERLAP = 6             # parca sinirindaki olay bolunmesin: son satirlar sonraki parcada da gorunur
@@ -174,6 +176,97 @@ def explain(llm, game, items, lines, n):
     return [m for r in each(llm, one, range(0, len(top), EXPLAIN_BATCH)) for m in r] + items[n:]
 
 
+TITLE_MAX = 50          # sonuna '#shorts' eklenir
+TITLE_BATCH = 4
+TITLE_TRIES = 4
+TITLE_TOKENS = 45       # bir basliga pay: Turkce parcalanir, yarim kalan cevap butun basliklari goturur
+TITLE_PASS = 6
+TITLE_GROUND = 0.6      # basliktaki anlamli kelimelerin en az bu kadari konusmada gecmeli: uydurma olay yok
+TITLE_SURE = -2.5
+TITLE_END = re.compile(r'(?:^|\s)(?:ve|ama|çünkü|diye|için|gibi|ile|de|da|bir|bu|şu|o|en|çok|daha|her|ne|hangi)$')
+FRAGMENT = re.compile(r'^(?:ve|ama|çünkü|yani|ondan|diye|ki)\s')
+TITLE_PROMPT = """Sen Türk oyun kanallarının YouTube Shorts başlıklarını yazan editörsün. {GAME}
+Aşağıda dikey kısa video olacak anlar ve o anda konuşulanlar var. Her an için {N} farklı başlık yaz: insanların aratacağı somut kelimeleri (araç, eşya, yer, hayvan, olay) içeren, tek başına okununca anlaşılan, tıklatan TAM bir cümle.
+
+Kurallar:
+- Oyuncunun ağzından, o an söylenen en vurucu sözü düzgün Türkçeyle tam cümle yap ya da olanı onun ağzından söyle. İyi örnekler: "aya güneş vurmuyor mu?", "burası çok büyük lan!", "ayağımın altında kapsülün ne işi var?", "300 liraya süpürge aldık!".
+- 3-8 kelime, en çok {MAX} harf. Hepsi küçük harfle (özel adlar hariç); sonunda ! ya da ? olsun.
+- Yalnızca konuşmada geçen şeyi yaz; konuşmada olmayan olay, kişi, eşya, sayı uydurma. {ADDRESS}
+- Döküm otomatik: yanlış duyulmuş, anlamsız kelimeleri kullanma. Yarım ya da kopuk cümle yazma, kelimelerin eki fiile uysun.
+- Küfür, argo hakaret, emoji, hashtag yok. "Efsane an", "sonuna kadar izle" gibi kalıp yok. Oyunun adını yalnızca cümlede doğal duruyorsa yaz.
+
+{ITEMS}"""
+TITLE_JUDGE = """Sen titiz bir Türkçe öğretmeni ve YouTube Shorts editörüsün. Aşağıda her an için konuşma ve başlık adayları var. Her adaya 1-10 puan ver:
+9-10 = kusursuz Türkçe tam cümle, tek başına anlaşılıyor, konuşmada gerçekten geçiyor, tıklatır; 6-8 = doğru ve anlaşılır; 5 = doğru ama hiçbir şey anlatmıyor; 1-4 = yazım ya da ek hatası, uydurma kelime, yarım cümle, anlamsız ya da konuşmada olmayan bir şey.
+
+{ITEMS}"""
+
+
+def title_text(raw):
+    """Basligi temizler; noktalama sonda ! ya da ? kalir."""
+    s = re.sub(r'#\S*', '', str(raw or ''))
+    s = re.sub(r"[^\w\s!?'’,.%-]", ' ', s)
+    s = ' '.join(s.replace('_', ' ').split()).strip(" .,-'’")
+    return s if not s or s[-1] in '!?' else s + '!'
+
+
+def title_ok(title, speech, game, bad=()):
+    """Tam, konusmaya dayanan, kufursuz ve kisa mi."""
+    import cover_text as ct
+    ws = letters(title)
+    if not 2 <= len(ws) <= 9 or len(title) > TITLE_MAX or ct.has_swear(title, bad) or ct.is_cliche(title) or ct.broken_verbs(title):
+        return False
+    plain = ' '.join(ws)
+    if TITLE_END.search(plain) or FRAGMENT.search(plain) or address_as_person(title, speech) or any('LATIN' not in unicodedata.name(c, 'LATIN') for c in title if c.isalpha()):
+        return False
+    if any(n not in re.findall(r'\d+', speech) for n in re.findall(r'\d+', title)):
+        return False
+    said, mine = ct.stems(' '.join(letters(speech + ' ' + game))), ct.stems(plain)
+    return bool(mine) and len([s for s in mine if s in said]) >= TITLE_GROUND * len(mine)
+
+
+def titles(llm, game, items, lines, n, bad=()):
+    """En iyi n ana Shorts basligi (m['baslik']: iyiden kotuye adaylar). Yazilamayan ana baslik konmaz: panel anin cumlesini kullanir."""
+    top = items[:n]
+    if not top:
+        return items
+    progress(asama='shorts_baslik')
+    speech = [' / '.join(lines[x]['t'] for x in range(m['ilk'], m['son'] + 1)) for m in top]
+
+    def one(k):
+        part = list(range(k, min(len(top), k + TITLE_BATCH)))
+        text = '\n\n'.join('%d) %s' % (i + 1, speech[p][:CHUNK_CHARS // TITLE_BATCH]) for i, p in enumerate(part))
+        keys = [str(i + 1) for i in range(len(part))]
+        schema = {'type': 'object', 'required': keys, 'properties': {x: {'type': 'array', 'minItems': TITLE_TRIES, 'maxItems': TITLE_TRIES, 'items': {'type': 'string', 'maxLength': TITLE_MAX + 15}} for x in keys}}
+        try:
+            raw, sure = llm.chat_words(fill(TITLE_PROMPT, {'GAME': game_line(game), 'N': TITLE_TRIES, 'MAX': TITLE_MAX, 'ADDRESS': ADDRESS_NOTE, 'ITEMS': text}), 0.4, TITLE_TOKENS * TITLE_TRIES * len(part) + 60, schema, repeat=1.0)
+            got = json.loads(raw)
+            pool = []
+            for i, p in enumerate(part):
+                known = set(letters(speech[p] + ' ' + game))
+                for t in dict.fromkeys(title_text(x) for x in got.get(str(i + 1)) or []):
+                    if title_ok(t, speech[p], game, bad) and all(w in known or sure.get(w, 0) >= TITLE_SURE for w in letters(t)):
+                        pool.append((p, t))
+            if not pool:
+                return []
+            rows = []
+            for p in part:
+                mine = ['   %d) %s' % (j + 1, t) for j, (q, t) in enumerate(pool) if q == p]
+                if mine:
+                    rows.append('Konuşma: %s\n%s' % (speech[p][:JUDGE_CHARS * 2], '\n'.join(mine)))
+            names = [str(j + 1) for j in range(len(pool))]
+            score = {'type': 'integer', 'minimum': 1, 'maximum': 10}
+            pts = json.loads(llm.chat(fill(TITLE_JUDGE, {'ITEMS': '\n\n'.join(rows)}), 0.0, 8 * len(pool) + 40, {'type': 'object', 'required': names, 'properties': {x: score for x in names}}, repeat=1.0))
+        except (ValueError, OSError, RuntimeError):   # bulunan anlar baslik yuzunden kaybolmaz
+            return []
+        return [(p, int(pts.get(str(j + 1)) or 0), t) for j, (p, t) in enumerate(pool)]
+    best = {}
+    for p, v, t in (x for r in each(llm, one, range(0, len(top), TITLE_BATCH)) for x in r):
+        if v >= TITLE_PASS:
+            best.setdefault(p, []).append((v, t))
+    return [dict(m, baslik=[t for _, t in sorted(best[p], key=lambda x: -x[0])]) if p in best else m for p, m in enumerate(items)]
+
+
 def find(llm, game, lines):
     parts = chunk_ranges(lines)
 
@@ -225,6 +318,8 @@ def main():
     try:
         game = game_name(req.get('game'))
         items = explain(llm, game, find(llm, game, lines), lines, int(req.get('neden') or 0))
+        if req.get('baslik'):
+            items = titles(llm, game, items, lines, int(req['baslik']), req.get('bad') or [])
         items = cover_texts(llm, game, items, lines, int(req.get('covers') or 0), req.get('bad') or [])
     finally:
         llm.close()

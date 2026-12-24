@@ -40,8 +40,8 @@ def test_chapters_follow_youtube_rules():
 def test_chapters_are_many_and_spread():
     events = [{'t': 20 * i, 'olay': 'o%d' % i, 'tur': 'komik' if i < 20 else 'normal'} for i in range(1, 180)]
     ch = vm.pick_chapters(events, 3600)
-    assert len(ch) >= 30
-    assert max(b['t'] - a['t'] for a, b in zip(ch, ch[1:])) <= 240
+    assert len(ch) >= 50        # yaklasik 45 saniyede bir
+    assert max(b['t'] - a['t'] for a, b in zip(ch, ch[1:])) <= 120
     assert all(b['t'] - a['t'] >= vm.MIN_CHAPTER_GAP for a, b in zip(ch, ch[1:]))
 
 
@@ -80,17 +80,14 @@ def test_build_enforces_rules():
     a = SimpleNamespace(channel='Coliez', game='PUBG')
     raw = json.dumps({'basliklar': ["PUBG'DE TEK KALDIM!", "PUBG'DE TEK KALDIM!", 'ESKİ BAŞLIK'],
                       'aciklama': 'Bugün çok efsane bir maç attık.',
-                      'bolumler': [{'zaman': '0:00', 'ad': 'Başlangıç'}, {'zaman': '3:00', 'ad': 'PUBG final çatışması'}],
                       'etiketler': ['#PUBG', 'battle royale'], 'hashtagler': ['#pubg', 'battle royale']})
-    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 180, 'olay': 'final'}]
+    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 180, 'olay': 'final', 'ad': 'PUBG final çatışması'}]
     m = vm.build(raw, chosen, a, {'kalip': '#{n}', 'siradaki': 41}, ['ESKİ BAŞLIK #41'])
     assert m['basliklar'] == ['TEK KALDIM! | PUBG #41']
     assert m['ilk_satir'].startswith("Ben Coliez! PUBG'de")
     assert m['bolumler'][0]['ad'] == 'Giriş' and m['bolumler'][1]['ad'] == 'Final çatışması'
     assert 'pubg' in m['etiketler'] and 'coliez' in m['etiketler']
-    assert m['hashtagler'] == ['#pubg']  # videoda gecmeyen 'battle royale' yazilmaz
-    assert vm.make_hashtags(['mount and blade warband', 'warband türkçe', 'warband bölüm 1', 'warband haydut kampı', 'coliez'],
-                            'Mount & Blade: Warband', ['Warband']) == ['#mountandbladewarband', '#warband', '#haydutkampı']
+    assert m['hashtagler'] == ['#pubg', '#coliez', '#pubgtürkçe', '#türkçeoyun'] and not [t for t in m['etiketler'] if 'battle' in t]
 
 
 
@@ -126,10 +123,8 @@ def test_series_titles_keeps_history_for_meaningless_filename():
 
 
 def test_spell_check_fixes_only_small_mistakes():
-    import json
-    raw = json.dumps({'basliklar': ['Haydutları temizledik!'], 'aciklama': 'x', 'hashtagler': [],
-                      'bolumler': [{'zaman': '0:00', 'ad': 'Giriş'}, {'zaman': '4:11', 'ad': 'Haydut Saldısı'}, {'zaman': '5:00', 'ad': 'Son Çatışma'}],
-                      'etiketler': ['turkçe']}, ensure_ascii=False)
+    raw = json.dumps({'basliklar': ['Haydutları temizledik!'], 'aciklama': 'x', 'etiketler': ['turkçe']}, ensure_ascii=False)
+    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 251, 'olay': 'a', 'ad': 'Haydut Saldısı'}, {'t': 300, 'olay': 'b', 'ad': 'Son Çatışma'}]
 
     class Llm:
         def __init__(self, out):
@@ -138,25 +133,27 @@ def test_spell_check_fixes_only_small_mistakes():
         def chat(self, *a, **k):
             return self.out
 
-    ok = json.dumps({'satirlar': [{'no': 3, 'metin': 'Haydut Saldırısı'}, {'no': 4, 'metin': 'Büyük Final'}, {'no': 5, 'metin': 'türkçe'}, {'no': 99, 'metin': 'x'}]})
-    d = json.loads(vm.spell_check(Llm(ok), raw))
-    assert [c['ad'] for c in d['bolumler']] == ['Giriş', 'Haydut Saldırısı', 'Son Çatışma'] and d['etiketler'] == ['türkçe']
+    ok = json.dumps({'satirlar': [{'no': 2, 'metin': 'Haydut Saldırısı'}, {'no': 3, 'metin': 'Büyük Final'}, {'no': 4, 'metin': 'türkçe'}, {'no': 99, 'metin': 'x'}]})
+    out = vm.spell_check(Llm(ok), raw, chosen)
+    assert [c.get('ad') for c in vm.checked_names(out, chosen)] == [None, 'Haydut Saldırısı', 'Son Çatışma'] and json.loads(out)['etiketler'] == ['türkçe']
     assert vm.spell_check(Llm('bozuk'), raw) == raw and vm.spell_check(Llm(ok), 'bozuk') == 'bozuk'
 
 
 def test_stray_marks_and_tag_line():
     assert vm.clean_line('MOUNT & BLADE: WAR_BAND **DA**', 100) == 'MOUNT & BLADE: WARBAND DA'
+    assert vm.tag_cost(['a b', 'c']) == 8      # YouTube bosluklu etiketi tirnakla sayar
     line = vm.tag_line(['oyun etiketi %d' % i for i in range(100)])
     assert line.startswith('oyun etiketi 0, ') and len(line) <= vm.TAGS_MAX_CHARS and '\n' not in line
 
 
 def test_tags_only_name_things_that_happen():
     text = 'haydutlar saldırdı kaleye ok attık'
-    tags = vm.make_tags(['pvp', 'haydut saldırısı', 'ok', 'orta çağ rpg', 'mount & blade: warband kale'], 'Mount & Blade: Warband',
+    tags = vm.make_tags(['pvp', 'haydut saldırısı', 'ok', 'kapasite kontrolü', 'orta çağ rpg', 'mount & blade: warband kale'], 'Mount & Blade: Warband',
                         ['warband'], text, 'Ben Coliez!', {'siradaki': 3})
-    assert tags[:2] == ['mount and blade warband', 'warband'] and tags[-1] == 'coliez'
+    assert tags[:2] == ['warband', 'mount and blade warband'] and tags[-1] == 'coliez'
     assert 'warband haydut saldırısı' in tags and 'warband kale' in tags and 'warband ok' in tags and 'warband bölüm 3' in tags
     assert not [t for t in tags if 'pvp' in t or 'rpg' in t] and len(tags) == len(set(tags))
+    assert tags[2:5] == ['warband türkçe', 'warband oynanış', 'warband türkçe oynanış']
     assert vm.make_tags(['patlama'], 'PUBG', [], 'patladı', '')[0] == 'pubg'
 
 
@@ -225,34 +222,21 @@ def test_unknown_game_leaves_no_trace():
     assert ep is None and m['basliklar'] == ['TOZLARI FIRLATTIK!'], m['basliklar']
     assert m['ilk_satir'].split('\n')[0] == 'Ben Ali! Bu videoda Samet ile ayı temizledik. Tozları kapsüle koyduk.', m['ilk_satir']
     everything = ' '.join(m['etiketler'] + m['hashtagler'])
-    assert 'oyun' not in everything and 'türkçe' not in everything and 'warband' not in everything and m['etiketler'][0] == 'toz kapsülü'
-    assert '#dişfırçası' in m['hashtagler'] and all(t == t.strip() for t in m['etiketler'])
+    assert 'warband' not in everything and 'gta' not in everything and m['etiketler'][0] == 'toz kapsülü'
+    assert m['hashtagler'] == ['#ali', '#türkçeoyun', '#oyunvideoları', '#gameplay'] and all(t == t.strip() for t in m['etiketler'])
     assert vm.first_line_start('', '') == 'Bu videoda'
 
 
 def test_doubtful_text_is_dropped_not_invented():
-    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 60, 'olay': 'Tozları fırlatıyoruz'}, {'t': 120, 'olay': 'Kapsülü alıyoruz'}, {'t': 180, 'olay': 'x' * 60}]
+    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 60, 'olay': 'Tozları fırlatıyoruz', 'ad': 'Kral Mesajı'}, {'t': 120, 'olay': 'Kapsülü alıyoruz', 'ad': 'Kapsül Alma'},
+              {'t': 180, 'olay': 'x' * 60, 'ad': 'Ejderha Savaşı'}]
     m, _ = unknown({'basliklar': ["Kral'dan gelen mesajı aldık!", 'Uzaylı ordusunu yendik!', 'Siktir et dedik!'],
                     'aciklama': 'Uzaylı ordusuyla savaşıyoruz. Kral bize görev veriyor.', 'soru': 'Kral haklı mıydı?',
-                    'bolumler': [{'zaman': '1:00', 'ad': 'Kral Mesajı'}, {'zaman': '2:00', 'ad': 'Kapsül Alma'}, {'zaman': '3:00', 'ad': 'Ejderha Savaşı'}],
                     'etiketler': ['kral']}, channel='', chosen=chosen)
-    assert [(c['t'], c['ad']) for c in m['bolumler']] == [(0, 'Giriş'), (60, 'Tozları fırlatıyoruz'), (120, 'Kapsül Alma')], m['bolumler']
+    assert [(c['t'], c['ad']) for c in m['bolumler']] == [(0, 'Giriş'), (60, 'Tozları fırlatıyoruz'), (120, 'Kapsülü alıyoruz')], m['bolumler']
     assert m['basliklar'][0] == 'TOZLARI FIRLATIYORUZ' and not any('KRAL' in t or 'UZAY' in t for t in m['basliklar']), m['basliklar']
     assert m['ilk_satir'].startswith('Bu videoda tozları fırlatıyoruz. Kapsülü alıyoruz.') and 'Kral' not in m['ilk_satir'], m['ilk_satir']
-    assert m['etiketler'] == []
-
-
-def test_missing_chapter_does_not_shift_names():
-    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 60, 'olay': 'Tozları fırlatıyoruz'}, {'t': 120, 'olay': 'Kapsülü alıyoruz'}]
-    m, _ = unknown({'bolumler': [{'zaman': '0:00', 'ad': 'Giriş'}, {'zaman': '2:00', 'ad': 'Kapsül Alma'}]}, chosen=chosen)
-    assert [c['ad'] for c in m['bolumler']] == ['Giriş', 'Tozları fırlatıyoruz', 'Kapsül Alma']
-
-
-def test_schema_fixes_chapter_times():
-    import compact_json
-    s = vm.meta_schema([{'t': 0}, {'t': 61.5}])['properties']['bolumler']
-    assert s['minItems'] == s['maxItems'] == 2 and s['items']['properties']['zaman']['enum'] == ['0:00', '1:01']
-    assert compact_json.grammar(vm.meta_schema([{'t': 0}, {'t': 61.5}])) and 'enum' not in vm.META_SCHEMA['properties']['bolumler']['items']['properties']['zaman']
+    assert not [t for t in m['etiketler'] if 'kral' in t] and m['hashtagler'] == ['#türkçeoyun', '#oyunvideoları', '#gameplay']
 
 
 def test_model_sees_only_events_of_old_titles():
@@ -274,8 +258,161 @@ def test_unknown_game_description_does_not_repeat_its_opening():
 
     text = "Ben Coliez! Bu videoda. " + ' '.join('Kapıyı %d kez açtık.' % i for i in range(9))
     out = vm.describe(text, 'Ben Coliez! Bu videoda', '', [], Guard())
-    assert out.lower().count('bu videoda') == 1 and out.count('açtık') == vm.DESC_SENTENCES
+    assert out.lower().count('bu videoda') == 1 and out.count('açtık') == vm.DESC_SENTENCES and len(out) <= vm.DESC_MAX
     assert vm.lower_start('Diş aldık.', 'bir Diş, sonra diş') == 'diş aldık.' and vm.lower_start('Samet geldi.', 'sonra Samet') == 'Samet geldi.'
+
+
+def meta_of(raw, channel='Ben Coliez!', game='Moon Sweepers', talk=TALK, chosen=None, **k):
+    a = SimpleNamespace(channel=channel, game=game, aliases='')
+    return vm.build(json.dumps(raw), chosen or [{'t': 0, 'olay': 'Giriş'}], a, None, [], talk, [], talk, **k)
+
+
+def test_description_is_short_and_whole():
+    long = ' '.join('Samet ile ayı temizledik ve tozları kapsüle koyup %d kez fırlattık.' % i for i in range(20))
+    text = meta_of({'aciklama': long, 'soru': 'Sen olsan tozları fırlatır mıydın?'})['ilk_satir']
+    para, calls = text.split('\n\n')
+    assert len(para) <= 350 and para.endswith('.'), para
+    assert para.startswith("Ben Coliez! Moon Sweepers'te ") and len(calls.split('\n')) == 2 and len(calls) <= 200, calls
+    # sigmayan ilk cumle yarida kesilmez, sigan cumle kullanilir
+    para = meta_of({'aciklama': 'Ayı temizledik ' * 40 + '. Tozları fırlattık.'})['ilk_satir'].split('\n\n')[0]
+    assert para == "Ben Coliez! Moon Sweepers'te tozları fırlattık.", para
+
+
+def test_tags_are_searches_not_silly_phrases():
+    talk = ' '.join(['kapsül doldu süpürge aldık robot çalışıyor bant taktık'] * 60) + ' fedorakçı falaka'
+    raw = ['kapsül', 'süpürge', 'süpürge robot', 'robot süpürge', 'süpürge alma', 'kapsül satışı', 'rakip oyuncu', 'fedorakçı', 'falaka', 'bant takıyoruz', 'ejderha', 'kapsüller',
+           'çok uzun saçma sapan bir cümle']
+    tags = vm.make_tags(raw, 'Moon Sweepers', [], talk, 'Ben Coliez!', None, True)
+    assert tags[:4] == ['moon sweepers', 'moon sweepers türkçe', 'moon sweepers oynanış', 'moon sweepers türkçe oynanış'], tags
+    assert [t for t in tags if 'süpürge' in t] == ['moon sweepers süpürge', 'moon sweepers süpürge robot']      # sozcuk sirasi degisik ikizi yok
+    assert not [t for t in tags if any(x in t for x in ('fedorakçı', 'falaka', 'takıyoruz', 'ejderha', 'alma', 'satış', 'oyuncu', 'kapsüller', 'saçma'))], tags
+    assert 'moon sweepers komik anlar' in tags and tags[-1] == 'coliez' and 'moon sweepers bölüm' not in ' '.join(tags)
+    kinds = vm.make_tags([], 'Moon Sweepers', [], 'ayı temizledik süpürge aldık', 'Ali', kinds=['temizlik oyunu', 'uzay oyunu', 'ay temizleme oyunu', 'temizledik'])
+    assert [t for t in kinds if t.endswith('oyunu')] == ['temizlik oyunu', 'ay temizleme oyunu'], kinds    # konusmada gecmeyen 'uzay' yazilmaz
+    many = vm.make_tags(['nesne%s kutu%s' % (c, c) for c in 'abcdefghijklmnop'], 'Mount & Blade: Warband', [],
+                        ' '.join('nesne%s kutu%s' % (c, c) for c in 'abcdefghijklmnop'), 'Ali')
+    assert len(many) <= vm.TAGS_MAX and vm.tag_cost(many) <= vm.TAGS_MAX_CHARS and many[-1] == 'ali'
+
+
+def test_channel_hashtag_is_the_linked_channel_never_another():
+    assert meta_of({}, 'Ben Coliez!')['hashtagler'] == ['#moonsweepers', '#coliez', '#moonsweeperstürkçe', '#türkçeoyun']
+    other = meta_of({}, 'Mehmet Oynuyor')
+    assert '#mehmetoynuyor' in other['hashtagler'] and 'coliez' not in json.dumps(other, ensure_ascii=False).lower()
+    none = meta_of({}, '')
+    assert none['hashtagler'] == ['#moonsweepers', '#moonsweeperstürkçe', '#türkçeoyun', '#oyunvideoları'] and 'coliez' not in json.dumps(none).lower()
+    assert '#ışıkoyunda' in vm.make_hashtags('2048', [], 'IŞIK Oyunda') and '#2048' not in vm.make_hashtags('2048', [], '')
+    assert vm.make_hashtags('It Takes Two', [], 'Игры')[:2] == ['#ittakestwo', '#игры']
+    assert vm.make_hashtags('Grand Theft Auto V', ['gta 5', 'gta v', 'gta5'], 'Ali') == ['#gta5', '#ali', '#grandtheftautov', '#türkçeoyun']
+
+
+def test_chapter_names_are_moments_not_reports():
+    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 60, 'olay': 'Tozları fırlatıyoruz', 'ad': 'Tozları Fırlatıyoruz'}, {'t': 120, 'olay': 'Kapsülü alıp uzun uzun bakıyoruz ve sonra yerine koyuyoruz', 'ad': 'Kapsül Kontrolü'},
+              {'t': 180, 'olay': 'Tozu fırlattık', 'ad': 'Tozu Fırlattık'}, {'t': 240, 'olay': 'Samet diş fırçası aldı', 'ad': 'Samet Diş Fırçası Aldı'}]
+    assert [c['ad'] for c in meta_of({}, chosen=chosen)['bolumler']] == ['Giriş', 'Tozları Fırlatıyoruz', 'Samet Diş Fırçası Aldı']
+    ev = [{'t': i * 10, 'olay': 'x', 'ad': 'x', 'tur': 'orta'} for i in range(60)] + [{'t': 305, 'olay': 'B', 'ad': 'B', 'tur': 'büyük'}]
+    ch = vm.pick_chapters(ev, 600)
+    assert len(ch) <= 13 and 'B' in [c['olay'] for c in ch]
+
+
+def test_moments_come_from_the_talk_and_survive_a_cut_answer():
+    talk = [{'s': i * 10, 'e': i * 10 + 9, 't': 'tozları fırlattık'} for i in range(30)]
+
+    class Llm:
+        def chat(self, prompt, temp, n, schema, **k):
+            times = schema['properties']['anlar']['items']['properties']['t']['enum']
+            assert '[0:00] tozları' in prompt and times[0] == '0:00'
+            return '{"anlar": [{"t": "0:40", "olay": "Tozları fırlattık", "ad": "Tozlar Uçtu", "tur": "büyük"},\n{"t": "1:00", "olay": "ya'
+    assert vm.find_moments(Llm(), talk, '', '') == [{'t': 40, 'olay': 'Tozları fırlattık', 'ad': 'Tozlar Uçtu', 'tur': 'büyük'}]
+    import compact_json
+    assert compact_json.grammar(vm.moment_schema(['[0:00] a'], 3)) and compact_json.grammar(vm.META_SCHEMA) and compact_json.grammar(vm.SPELL_SCHEMA)
+    assert vm.clean_speech('>> [kahkaha] geldim [ __ ] ya') == 'geldim ya'
+
+
+def test_dull_events_do_not_become_chapters():
+    ev = [{'t': i, 'olay': o, 'tur': 'normal'} for i, o in enumerate(['Kaleyi aldık', 'Köyü yaktık', 'Atı sattık', 'Krala gittik', 'Savaşı kazandık',
+                                                                       'Haritayı inceliyoruz.', 'Düşman topa (veya cana) vuruyor', 'Kapasiteyi kontrol ediyoruz.'])]
+    assert vm.strong_events(ev) == ev[:5] and vm.strong_events(ev[3:]) == ev[3:]
+
+
+def test_doubled_opening_is_removed():
+    text = "Ben Coliez! Moon Sweepers'te Moon Sweepers'te. Tozları fırlattık."
+    assert meta_of({'aciklama': text})['ilk_satir'].startswith("Ben Coliez! Moon Sweepers'te tozları fırlattık.\n")
+
+
+def test_known_short_name_and_online_are_used():
+    gta, al = 'Grand Theft Auto V', ['gta 5', 'gta v', 'gta5']
+    assert vm.first_line_start('Ali', vm.shown_name(gta, al, 'bugün GTA 5 online oynuyoruz')) == "Ben Ali! GTA 5 Online'da"
+    assert vm.shown_name(gta, al, 'online') == 'GTA 5' and vm.shown_name('Mount & Blade: Warband', ['warband']) == 'Mount & Blade: Warband'
+    assert vm.shown_name('Minecraft', ['mc']) == 'Minecraft' and vm.shown_name('', [], 'online') == ''
+    tags = vm.make_tags([], gta, al, 'gta 5 online oynuyoruz', 'Ali', funny=True)
+    assert {'gta 5', 'gta 5 online', 'gta 5 türkçe', 'gta 5 online türkçe', 'gta 5 komik anlar'} <= set(tags), tags
+    assert 'gta 5 online' not in vm.make_tags([], gta, al, 'gta 5 oynuyoruz', 'Ali')
+
+
+def test_channel_name_and_handle_are_always_in_tags_and_hashtags():
+    own = lambda ch, h: (vm.make_tags([], 'Oyun X', [], '', ch, handle=h), vm.make_hashtags('Oyun X', [], ch, handle=h))  # noqa: E731
+    tags, hashes = own('Ben Coliez!', '@imcoliez')
+    assert tags[-2:] == ['coliez', 'imcoliez'] and {'#coliez', '#imcoliez'} <= set(hashes)
+    tags, hashes = own('Mehmet Oynuyor', '@MehmetTV')
+    assert tags[-2:] == ['mehmet oynuyor', 'mehmettv'] and {'#mehmetoynuyor', '#mehmettv'} <= set(hashes) and 'coliez' not in ' '.join(tags + hashes)
+    tags, hashes = own('Mehmet Oynuyor', '@mehmetoynuyor')
+    assert sum('mehmet' in t for t in tags) == 1 and hashes.count('#mehmetoynuyor') == 1
+    tags, hashes = own('', '')
+    assert not [t for t in tags if t != 'türkçe oyun videoları' and not t.startswith('oyun x')] and '#' not in hashes
+    long = 'Cok Uzun Oyun Adi ' * 5
+    words = ' '.join('nesne%s kutu%s' % (c, c) for c in 'abcdefghijklmnop')
+    tags = vm.make_tags(['nesne%s kutu%s' % (c, c) for c in 'abcdefghijklmnop'], long, ['cok uzun oyun', 'uzun oyun adi', 'cuo oyunu'], words, 'Ben Coliez!', {'siradaki': 3}, True, handle='@imcoliez')
+    assert tags[-2:] == ['coliez', 'imcoliez'] and vm.tag_cost(tags) <= vm.TAGS_MAX_CHARS and len(tags) <= vm.TAGS_MAX and vm.tag_line(tags).endswith(', coliez, imcoliez')
+    wide = ['gta 5 online', 'gta 5 türkçe', 'gta 5 komik anlar']
+    hashes = vm.make_hashtags('Grand Theft Auto V', ['gta 5'], 'Ben Coliez!', wide, '@imcoliez')
+    assert hashes == ['#gta5', '#gta5online', '#coliez', '#imcoliez', '#gta5türkçe', '#komikanlar', '#grandtheftautov'] and len(hashes) <= vm.HASHTAGS_MAX
+
+
+def test_slang_for_a_person_is_not_written():
+    assert vm.no_slang('Lavuk kaçtı, lavuğun peşinden lavuktan kaçtık, lavuğu vurduk') == 'Adam kaçtı, adamın peşinden adamdan kaçtık, adamı vurduk'
+    assert vm.no_slang("Samet ile E'yi avlıyoruz ama E ışınlandı, E'nin peşindeyiz") == 'Samet ile adamı avlıyoruz ama adam ışınlandı, adamın peşindeyiz'
+    assert vm.no_slang('E tuşu, GTA E5, Emre') == 'E tuşu, GTA E5, Emre'
+
+
+def test_search_words_of_others_only_if_spoken_here():
+    seen = {'sozler': ['gameplay', 'tank', 'soygun', 'türkçe'], 'turler': ['araba oyunu', 'yarış oyunu']}
+    tags = vm.make_tags([], 'Oyun X', [], 'tank geldi tank patladı', 'Ali', seen=seen)
+    assert 'oyun x tank' in tags and 'araba oyunu' in tags and tags[1:3] == ['oyun x türkçe', 'oyun x gameplay'], tags
+    assert not [t for t in tags if 'soygun' in t or 'yarış' in t]
+    assert vm.start_trends('', 'x', [])() is None and vm.start_trends('Oyun', '', [])() is None
+
+
+def test_bare_links_become_clickable():
+    text = ('İnstagram: instagram.com/ad\nDiscord: https://discord.gg/a?u=x.com/b\nDonate: donate.bynogame.com/ad\nwww.youtube.com/@ad twitch.tv/ad, discord.gg/abc\n'
+            'reklam: ad.soyad@gmail.com\nANA KART: a520m-a pro (ms-7c96) 1.5 v2.0.0 3/4 olur.Sonra ve/veya')
+    out = vm.link_up(text)
+    assert out.split('\n')[0] == 'İnstagram: https://instagram.com/ad' and 'Discord: https://discord.gg/a?u=x.com/b\n' in out
+    assert 'https://donate.bynogame.com/ad\nhttps://www.youtube.com/@ad https://twitch.tv/ad, https://discord.gg/abc' in out, out
+    assert out.split('\n')[4:] == text.split('\n')[4:] and vm.link_up(out) == out
+
+
+def test_no_empty_chapter_heading_in_the_description():
+    out = vm.fill_template(vm.DEFAULT_TEMPLATE, 'A', '', '#x')
+    assert 'BÖLÜM' not in out and out.startswith('A\n---') and '#x' in out and 'ETİKETLER' in out
+    mine = 'Ben Coliez! -\n---\nBÖLÜMLER\n---\n-\n---\nSİSTEM\nRAM: 32 GB\n---\nETİKETLER\n---\n-'
+    out = vm.fill_template(mine, 'Ben Coliez! A.', '', '#x')
+    assert 'BÖLÜM' not in out and 'RAM: 32 GB' in out and out.endswith('#x')
+
+
+def test_editor_pass_removes_meaningless_lines():
+    raw = {'basliklar': ['Ayı temizledik'], 'aciklama': 'Ayı temizledik. Dünyar basır yoluna gittik.', 'soru': 'Sen?', 'etiketler': ['kapsül']}
+
+    class Llm:
+        def __init__(self, sil):
+            self.sil = sil
+
+        def chat(self, *a, **k):
+            return json.dumps({'satirlar': [], 'sil': self.sil})
+    chosen = [{'t': 0, 'olay': 'Giriş'}, {'t': 60, 'olay': 'a', 'ad': 'Tozları Attık'}, {'t': 90, 'olay': 'b', 'ad': 'Fedorakçı'}]
+    out = vm.spell_check(Llm([3, 7]), json.dumps(raw), chosen)
+    d = json.loads(out)
+    assert d['aciklama'] == 'Ayı temizledik.' and [c['t'] for c in vm.checked_names(out, chosen)] == [0, 60] and vm.checked_names('bozuk', chosen) == chosen and d['etiketler'] == ['kapsül']
+    assert json.loads(vm.spell_check(Llm([1, 2, 3, 4, 5, 6, 7]), json.dumps(raw), chosen))['aciklama'] == raw['aciklama']      # cogunu silmek isteyen cevap sayilmaz
 
 
 if __name__ == '__main__':

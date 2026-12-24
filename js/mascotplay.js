@@ -95,20 +95,31 @@
     if (mouth) mouth.setAttribute('d', MOUTH[name] || mouth.dataset.d);
   }
   const SAY_MS = 1300, OFFER_MS = 5000, LETTER_MS = 55;   // uzun laf daha uzun durur
+  // Balon figurun yanina konur; figur ekranda degilse balon da gorunmez
+  function place(s, b) {
+    const r = s.getBoundingClientRect(), above = r.top - b.offsetHeight - 6;
+    b.style.visibility = r.width && r.bottom > 0 && r.top < root.innerHeight ? '' : 'hidden';
+    b.style.left = clamp(r.left + r.width / 2 - b.offsetWidth / 2, 6, root.innerWidth - b.offsetWidth - 6) + 'px';
+    b.style.top = (above < 6 ? r.top + r.height / 2 - b.offsetHeight / 2 : above) + 'px';
+    if (above < 6 && s.closest('.bothead')) b.style.top = r.bottom + 6 + 'px';   // sohbet basligindaki adi kapatmasin
+    else if (above < 6) b.style.left = clamp(r.right + 6, 6, root.innerWidth - b.offsetWidth - 6) + 'px';   // ustte yer yoksa yanina: sekmeleri kapatmaz
+  }
   // go: balona tiklaninca yapilacak is (teklifler)
   function say(s, text, go) {
     document.querySelectorAll('.mk-say').forEach((x) => x.remove());
-    const r = s.getBoundingClientRect(), b = document.createElement('div');
+    const b = document.createElement('div');
     b.className = 'mk-say' + (go ? ' teklif' : ''); b.textContent = T(text);
     if (go) b.addEventListener('click', () => { b.remove(); go(); });
     document.body.appendChild(b);
-    b.style.left = clamp(r.left + r.width / 2 - b.offsetWidth / 2, 6, root.innerWidth - b.offsetWidth - 6) + 'px';
-    const above = r.top - b.offsetHeight - 6;
-    b.style.top = (above < 6 ? Math.max(6, r.top + r.height / 2 - b.offsetHeight / 2) : above) + 'px';
-    if (above < 6 && s.closest('.bothead')) b.style.top = r.bottom + 6 + 'px';   // sohbet basligindaki adi kapatmasin
-    else if (above < 6) b.style.left = clamp(r.right + 6, 6, root.innerWidth - b.offsetWidth - 6) + 'px';   // ustte yer yoksa yanina: sekmeleri kapatmaz
+    place(s, b);
+    // sayfa kayinca balon ekranda asili kalmaz, figurle birlikte gider
+    const follow = () => {
+      if (!b.isConnected) { root.removeEventListener('scroll', follow, true); root.removeEventListener('resize', follow); return; }
+      if (s.isConnected) place(s, b);
+    };
+    root.addEventListener('scroll', follow, true); root.addEventListener('resize', follow);
     const ms = (go ? OFFER_MS : SAY_MS) + b.textContent.length * LETTER_MS;
-    setTimeout(() => b.remove(), ms);
+    setTimeout(() => { b.remove(); follow(); }, ms);
     return ms;
   }
   const POKE = ['Gıdıklandım!', 'Buradayım!', 'Hop!', 'Efendim?', 'Dokunma, iş yapıyorum!', 'Tamam tamam, duydum!', 'Bir daha dürtsene!', 'Kulaklığım kaydı!'];

@@ -31,3 +31,19 @@ test('reminder: disappears only when both a Short and a saved cover exist', () =
   assert.ok(!drafts.shorts && drafts.cover && drafts.pick);
   assert.ok(!R.plan({ shorts: [], covers: ['kapak_1.jpg'] }, true).cover);
 });
+
+const N = require('../js/shortscore.js');
+test('Shorts title: Turkish capitals, one closing mark, no hashtag', () => {
+  assert.strictEqual(N.titleOf('ayağımın altında kapsülün ne işi var', true), 'AYAĞIMIN ALTINDA KAPSÜLÜN NE İŞİ VAR!');
+  assert.strictEqual(N.titleOf('ısı bitti mi', true), 'ISI BİTTİ Mİ?');
+  assert.strictEqual(N.titleOf('bak bak!!! #shorts', true), 'BAK BAK!');
+  assert.strictEqual(N.titleOf('...', true), '');
+});
+test('Shorts file base: valid on Windows, short enough in deep folders', () => {
+  for (const raw of ['CON', 'A: B/C\\D|E*F?"<>', '...NOKTA', '%50 MI?', 'X'.repeat(300), 'UZUN KELİMELER '.repeat(20)]) for (const dir of ['C:\\a', 'C:\\' + 'k'.repeat(190)]) {
+    const b = N.fileBase(raw, dir);
+    assert.ok(/ #shorts$/.test(b) && !/[<>:"/\\|?*%\u0000-\u001f]/.test(b) && !/^\./.test(b), b);
+    assert.ok((dir + '\\' + b + '_kapak_kare.jpg').length < 260, String(b.length));
+    assert.ok(!/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(b));
+  }
+});

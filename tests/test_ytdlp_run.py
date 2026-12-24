@@ -66,6 +66,25 @@ class Run(unittest.TestCase):
         self.assertEqual(self.go({'yt-dlp.exe': 'eski hata', y.NEW_NAME: {'a': 1}}, self.official('0' * 64))[0], 'eski hata')
         self.assertFalse(os.path.exists(self.new))
 
+    def test_earlier_download_survives_a_failed_renewal(self):
+        def put():
+            with open(self.new, 'wb') as f:
+                f.write(b'calisan')
+            if os.path.exists(os.path.join(self.tmp.name, y.MARK)):
+                os.remove(os.path.join(self.tmp.name, y.MARK))
+        ans = {'yt-dlp.exe': 'eski hata', y.NEW_NAME: 'Private video'}
+        for files in (None, self.official()):       # internet kesildi / yeni surum de ayni videoyu acamadi
+            put()
+            self.go(ans, files)
+            with open(self.new, 'rb') as f:
+                self.assertEqual(f.read(), b'calisan')
+            self.assertEqual(sorted(os.listdir(self.tmp.name)), sorted(['yt-dlp.exe', y.NEW_NAME, y.MARK]))
+
+    def test_personal_ytdlp_config_is_ignored(self):
+        with mock.patch.object(y, '_call', return_value={}) as c:
+            y.run(self.old, ['-J'])
+        self.assertEqual(c.call_args[0][1], ['--ignore-config', '-J'])
+
     def test_channel_page_is_read_when_ytdlp_is_dead(self):
         html = ('<meta property="og:title" content="Kanal &amp; Ben"><meta property="og:image" content="https://yt3.example/a=s900">'
                 '"externalId":"UC%s"' % ('a' * 22))

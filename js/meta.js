@@ -13,6 +13,9 @@
   const LA = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   const CHANNEL_DIR = path.join(LA, 'ColiezAutoCut', 'kanal');
   const TITLES = path.join(CHANNEL_DIR, 'basliklar.json');
+  const SEARCHES = path.join(CHANNEL_DIR, 'aramalar.json');   // oyunun YouTube'da aranan sozleri (scripts/trends.py)
+  // bagli kanalin kulpu (@ad): etiketlere ve hashtag'lere girer; kanal yoksa bos
+  const ownHandle = (st) => { const ch = st.channelArg(), c = ch && st.channelInfo && st.channelInfo(); return (c && c.kulp) || (/^@/.test(ch) ? ch : ''); };
   const TPL_KEY = 'coliez_meta_tpl';
   const DEFAULT_TPL = [
     '{ACIKLAMA}', '-------------------------------------', 'BÖLÜMLER', '-------------------------------------', '{BOLUMLER}',
@@ -62,7 +65,7 @@
 
   // Kanal basliklari: internet yoksa kayitli liste kalir, is durmaz. Donus { have, note }: note bos degilse kullaniciya gosterilir
   async function refreshTitles(st) {
-    const ch = window.ACSTUDIOCORE ? window.ACSTUDIOCORE.normalizeChannel(($('v_channel') && $('v_channel').value) || '') : '';
+    const ch = st.channelArg();
     if (!ch) return { have: false, note: '' };   // kanal bagli degil: eski kanalin basliklari ornek alinmaz
     fs.mkdirSync(CHANNEL_DIR, { recursive: true });
     let fresh = false;
@@ -72,6 +75,8 @@
       if (warns.length) log('⚠ ' + T('Kanal başlıkları') + ': ' + warns.join(' | '));
       fresh = !!src && src !== 'kayitli';
     } catch (e) { log('⚠ ' + T('Kanal başlıkları') + ': ' + e.message); }
+    // bu arada baska kanal baglandi: inen liste eski kanalindir, yenisine ornek olmaz
+    if (st.channelArg() !== ch) { try { fs.unlinkSync(TITLES); } catch (e) { /* yok */ } return { have: false, note: '' }; }
     const note = fresh ? '' : fs.existsSync(TITLES) ? T('Kanalın son başlıkları alınamadı, kayıtlı liste kullanılıyor.') : T('Kanalın son başlıkları alınamadı.');
     if (note) {
       log('⚠ ' + note);
@@ -80,6 +85,18 @@
     }
     return { have: fs.existsSync(TITLES), note };
   }
+  // Elle yazilan bolum numarasi sonraki videoya gecmez (js/thumb.js ownEpisode ile ayni kural); elle yeniden yazilan sayi gecerlidir
+  const EP_KEY = 'coliez_meta_epvideo';
+  function ownEpisode(key) {
+    const box = $('m_episode');
+    let was = null;
+    try { was = JSON.parse(localStorage.getItem(EP_KEY) || 'null'); } catch (e) { /* bozuk kayit */ }
+    const no = window.ACSTUDIOCORE.episodeFor(was, key, +box.value || 0);
+    if (no !== (+box.value || 0)) box.value = String(no);
+    try { localStorage.setItem(EP_KEY, JSON.stringify({ key, no })); } catch (e) { /* yok say */ }
+    return no;
+  }
+  $('m_episode').addEventListener('change', () => { try { localStorage.removeItem(EP_KEY); } catch (e) { /* yok say */ } });
   const checkCancel = () => { if (A.isCancelled && A.isCancelled()) throw new Error(T('İptal edildi.')); };
 
   // f: sourceJob'un kaynak bilgisi. o: { game, cover, name } (name: Hepsini yap'in sequence adi)
@@ -114,11 +131,18 @@
     // adsiz 'Video' klasorune yazip baska videonun dosyalarini ezmesin
     if (!name) throw new Error(T('Sequence adı okunamadı. Videonun sequence\'ini açıp tekrar dene.'));
     const dir = A.videoDir(name, 'Açıklama', (f.clips || []).map((c) => c.media).find(Boolean));
+    const episode = ownEpisode(A.baseVideoName(name));
     const tw = await A.timelineWords(f.clips, [], true, T('Açıklama için konuşma okunuyor'));
     if (!tw.words.length) throw new Error(T('Videoda konuşma bulunamadı.'));
     checkCancel();
     const lines = A.S.buildLines(tw.words, {});
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coliez-')); // ara dosyalar kullanicinin klasorune yazilmaz
+    try { return await writeMeta({ f, o, st, name, dir, episode, lines, tw, tmp }); } finally {   // iptal ve hatada da konusma dokumu diskte kalmaz
+      ['dokum.json', 'yukleme.json', 'sablon.txt'].forEach((n) => { try { fs.unlinkSync(path.join(tmp, n)); } catch (e) { /* yok */ } });
+      try { fs.rmdirSync(tmp); } catch (e) { /* sonraki temizlikte silinir */ }
+    }
+  }
+  async function writeMeta({ f, o, st, name, dir, episode, lines, tw, tmp }) {
     const tr = path.join(tmp, 'dokum.json'), out = path.join(tmp, 'yukleme.json'), tpl = path.join(tmp, 'sablon.txt');
     fs.writeFileSync(tr, JSON.stringify({ segs: lines.map((l) => ({ s: l.s, e: l.e, t: l.text })) }), 'utf8');
     fs.writeFileSync(tpl, tplText(), 'utf8');
@@ -129,20 +153,18 @@
     const src = (f.clips || []).map((c) => c.media).find(Boolean);
     const game = o.game || (window.ACTHUMB && window.ACTHUMB.gameOf(src, name, tw.words)) || '';   // bos: oyun kesin bilinmiyor, hicbir ad yazilmaz
     const args = [st.P.script('video_meta.py'), '--transcript', tr, '--out', out, '--llama', st.P.llama(), '--model', st.P.llm(),
-      '--game', game, '--channel', st.creator(), '--template', tpl]; // kanal yoksa bos: ilk satir isimsiz
+      '--game', game, '--channel', st.creator(), '--handle', ownHandle(st), '--template', tpl, '--searches', SEARCHES]; // kanal yoksa bos: ilk satir isimsiz
     if (haveTitles) args.push('--titles', TITLES);
     // kayit dosyasinin adi: 'Warband Native Bolum 1' gibi adlarda bolum numarasi ve seri buradan gelir
     if (src) args.push('--source', path.basename(src));
     const al = (game && window.ACLOGO && window.ACLOGO.shortNames(game)) || [];
     if (al.length) args.push('--aliases', al.join('|'));   // 'gta 5', 'warband': insanlarin arattigi kisa adlar (etiketler)
-    if (+$('m_episode').value > 0) args.push('--episode', String(+$('m_episode').value));
+    if (episode) args.push('--episode', String(episode));
     if (o.cover) args.push('--cover', o.cover);
     $('info').textContent = T('Başlık ve açıklama yazılıyor');
     await st.run(st.P.mainPy(), args, 'm_stat', null);
     checkCancel();
     const meta = JSON.parse(fs.readFileSync(out, 'utf8'));
-    [tr, out, tpl].forEach((p) => { try { fs.unlinkSync(p); } catch (e) { /* sonraki temizlikte silinir */ } });
-    try { fs.rmdirSync(tmp); } catch (e) { /* sonraki temizlikte silinir */ }
     saveAll(dir, meta);
     log(`✔ ${T('Başlık, açıklama, bölümler ve etiketler kaydedildi')}: ${dir}`);
     $('m_desc').value = meta.aciklama;
@@ -171,10 +193,12 @@
   };
 
   // Chat Coliez icin: kanalin son basliklari (10 dakikada bir yenilenir; internet yoksa kayitli liste). Donus: dosya yolu ya da ''
-  let titlesAt = 0;
+  let titlesAt = 0, titlesOf = '';
   async function titles() {
-    if (Date.now() - titlesAt > 600000) { titlesAt = Date.now(); if (!(await refreshTitles(window.ACSTUDIO)).have) return ''; }
+    const ch = window.ACSTUDIO.channelArg();
+    if (!ch) return '';   // kanal bagli degil: eski kanalin listesi kullanilmaz
+    if (ch !== titlesOf || Date.now() - titlesAt > 600000) { titlesOf = ch; titlesAt = Date.now(); if (!(await refreshTitles(window.ACSTUDIO)).have) return ''; }
     return fs.existsSync(TITLES) ? TITLES : '';
   }
-  window.ACMETA = { make, titles };
+  window.ACMETA = { make, titles, ownEpisode: (name) => ownEpisode(A.baseVideoName(name)) };
 })();

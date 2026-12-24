@@ -27,6 +27,12 @@ def test_parse_rss_titles():
     assert ci.parse_rss(xml) == ["GTA 5'TE BANKA #3", 'PUBG #40']
 
 
+def test_rss_shorts_without_hashtag_are_left_out():
+    xml = ('<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Kisa</title><link href="https://www.youtube.com/shorts/a"/></entry>'
+           '<entry><title>Uzun</title><link href="https://www.youtube.com/watch?v=b"/></entry></feed>')
+    assert ci.parse_rss(xml) == ['Uzun']
+
+
 def test_merge_titles_drops_shorts_and_duplicates():
     got = ci.merge_titles(['A #shorts', 'GTA 5 #3', 'B'], ['gta 5  #3', 'C'])
     assert got == ['GTA 5 #3', 'B', 'C']

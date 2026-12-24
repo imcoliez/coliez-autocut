@@ -78,6 +78,7 @@ scripts/
   channel_info.py        Kanal adı, resmi ve son başlıklar (anahtarsız)
   channel_stats.py       Kanal istatistikleri: kanal sayfası + RSS + yt-dlp (anahtarsız), panel tarafı js/chstats.js
   bot.py, bot_web.py     Chat Coliez'in cevabı ve izinli, anahtarsız kaynaklardan araştırma
+  trends.py              oyun için aranan sözler ve tür: YouTube -> Dailymotion, Steam -> Wikidata -> Vikipedi; internetsiz son bilinen
   dictate.py             Mikrofondaki konuşmayı canlı yazıya döker
   video_meta.py          Başlık, açıklama, bölüm ve etiket üretimi
   ai/                    manifest.json (model / araç listesi), core.json, fw-lock.txt

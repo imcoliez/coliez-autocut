@@ -5,7 +5,7 @@
 param([Parameter(Mandatory = $true)][string]$Hedef, [string]$Repo = 'imcoliez/coliez-studio')
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-New-Item -ItemType Directory -Force -Path $Hedef | Out-Null
+$Hedef = (New-Item -ItemType Directory -Force -Path $Hedef).FullName   # göreli yol verilse de aşağıdaki .NET yazımları doğru klasöre gider
 $ua = @{ 'User-Agent' = 'ColiezStudio' }
 $files = @()
 foreach ($r in @("https://api.github.com/repos/$Repo/releases/tags/ai-1", "https://api.github.com/repos/$Repo/releases/latest")) {
@@ -25,6 +25,7 @@ foreach ($f in $files) {
 }
 if ($bad.Count) { Write-Host "EKSİK: $($bad -join ', ')"; exit 1 }
 & curl.exe -L --fail -sS -o (Join-Path $Hedef 'kaynak-kod.zip') "https://github.com/$Repo/archive/refs/heads/main.zip"
+if ($LASTEXITCODE -ne 0) { Write-Host 'EKSİK: kaynak-kod.zip'; exit 1 }
 [IO.File]::WriteAllText((Join-Path $Hedef 'yedek.json'), (@{ tarih = (Get-Date).ToString('s'); dosyalar = $files } | ConvertTo-Json -Depth 4))
 [IO.File]::WriteAllText((Join-Path $Hedef 'BENİ OKU.txt'), "Coliez Studio taşınabilir yedeği.`r`nKurmak için bu klasördeki ColiezStudioKurulum.exe dosyasını çalıştır. İnternet gerekmez.`r`nKlasörün adını değiştirme.`r`n", (New-Object Text.UTF8Encoding $true))
 Write-Host "TAMAM: $($files.Count) dosya, $([math]::Round(($files | Measure-Object boy -Sum).Sum / 1GB, 1)) GB -> $Hedef"

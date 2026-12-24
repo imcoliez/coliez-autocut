@@ -91,6 +91,27 @@ def test_prompts_without_a_known_game():
     assert m.tidy([{'ilk': 0, 'vurus': 1, 'son': 2, 'olay': 'x', 'puan': 'iyi'}], lines(5), 0, 5) == []
 
 
+def test_titles_are_grounded_clean_and_short():
+    speech = 'aya güneş vurmuyor mu ya burada kapsül duruyor'
+    assert m.title_ok('aya güneş vurmuyor mu?', speech, '')
+    assert not m.title_ok('ejderha köyü tamamen yaktı!', speech, '')     # konusmada yok
+    assert not m.title_ok('kapsül burada ve!', speech, '')              # yarim
+    assert not m.title_ok('burada 500 kapsül duruyor!', speech, '')     # uydurma sayi
+    assert not m.title_ok('siktir kapsül burada duruyor!', speech + ' siktir', '')
+    assert m.title_text('aya güneş vurmuyor mu? #shorts') == 'aya güneş vurmuyor mu?'
+
+
+def test_broken_title_answer_keeps_every_moment():
+    class Fake:
+        def map(self, f, xs):
+            return [f(x) for x in xs]
+
+        def chat_words(self, *a, **k):
+            return '{yarim', {}
+    items = [{'ilk': 0, 'vurus': 0, 'son': 0, 'olay': 'o'}]
+    assert m.titles(Fake(), '', items, lines(2), 1) == items
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

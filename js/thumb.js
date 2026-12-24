@@ -120,7 +120,7 @@
   // Hicbir kaynakta logo yoksa: oyunun adindan yazi logosu (her zaman bir logo olur)
   function textLogo(game) {
     const cv = document.createElement('canvas');
-    const words = String(game).trim().toLocaleUpperCase('tr').split(/\s+/);
+    const name = String(game).trim(), words = (/[çğıöşüÇĞİÖŞÜ]/.test(name) ? name.toLocaleUpperCase('tr') : name.toUpperCase()).split(/\s+/);   // Minecraft -> MINECRAFT (noktali İ olmaz)
     const lines = words.length > 2 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [words.join(' ')];
     const size = 110, pad = 24, g0 = cv.getContext('2d');
     g0.font = `${size}px Impact, 'Arial Black', sans-serif`;
@@ -185,6 +185,7 @@
       const p = U.piecesOf(vr.pic || vr.f.clips, times[i], times[i] + 0.1)[0];
       if (!p) continue;
       const k = idx.length, file = `${base}_${i}.jpg`;
+      try { fs.unlinkSync(file); } catch (e) { /* yok: yarida kalan calismanin karesi bu kare sanilmasin */ }
       ins.push('-ss', p.m0.toFixed(3), '-i', p.media);
       fc.push(await frameFilter(p.media, `${k}:v`, `o${k}`));
       outs.push('-map', `[o${k}]`, '-frames:v', '1', '-q:v', '2', file);
@@ -250,6 +251,7 @@
     if (C && C.stillPenalties) {
       let calm = -1;   // kamerasi duran ilk aday (konusma ekrani): oyun surerken cekilmis kare yoksa o kullanilir
       for (const i of order.slice(0, PROBE_MAX)) {
+        checkCancel();
         const c = cands[i], file = `${base}_s.jpg`;
         let still1 = false;
         for (const sec of [PROBE_SEC, -PROBE_SEC]) {
@@ -291,6 +293,7 @@
     // menu / harita ekrani karakterin gorunusu sayilmaz
     const alive = [];
     for (const c of views) {
+      checkCancel();
       try { Object.assign(c, framePixels(c.img), { probe: framePixels(await loadImg(await grabFrame(vr, c.t, `${base}_p.jpg`, PROBE_SEC))).data }); } catch (e) { continue; }
       if (!(window.ACSHCOVER && window.ACSHCOVER.stillPenalties([c])[0])) alive.push(c);
     }
@@ -329,7 +332,7 @@
     }
     return { alts, views: alive };
   }
-  const VIEWS = 8;
+  const VIEWS = 8, SAME_GAP = 0.3;   // sn: bundan yakin iki kare ayni gorseldir
   // Baska andan gelen yuz, oyuncunun kendi karakteri mi: kiyafet renkleri videodaki karakterle karsilastirilir (konusulan kisi kapaga gecmesin)
   async function placeFaces(shots, { alts, views }) {
     const fronts = shots.map((s) => s.front).filter(Boolean), all = fronts.concat(alts), isFace = (c) => all.some((f) => Math.abs(f.t - c.t) < 0.3);
@@ -342,10 +345,12 @@
     if (SJ.ownLook(looks).length < Math.max(2, faceless.length)) { extra = views; await find(extra); looks = looks.concat(looksOf(extra)); }
     const me = SJ.ownLook(looks), own = SJ.judge(looks), ok = (c) => own(colorsOf(c.img));
     if (window.__ACF_DEBUG) window.__yuz = { faceless: faceless.concat(extra), all, me, colorsOf };
-    const put = (s, c) => Object.assign(s, { second: { img: s.img, t: s.t }, img: c.img, t: c.t, face: c.face, still: false });
+    // eski kare ikinci kapaga kalir; yeni kareyle ayni anin karesiyse kalmaz (ayni gorsel iki kapakta olmasin)
+    const far = (a, b) => Math.abs(a.t - b.t) > SECOND_GAP, taken = (c, s) => shots.some((o) => o !== s && [o, o.second].some((f) => f && !far(f, c)));
+    const put = (s, c) => Object.assign(s, { second: far(s, c) ? { img: s.img, t: s.t } : s.second && far(s.second, c) ? s.second : null, img: c.img, t: c.t, face: c.face, still: false });
     shots.forEach((s) => { if (s.front && ok(s.front)) put(s, s.front); });
     const rest = alts.filter(ok);
-    shots.filter((s) => !s.face).forEach((s) => { const c = rest.shift(); if (c) put(s, c); });
+    shots.filter((s) => !s.face).forEach((s) => { const k = rest.findIndex((c) => !taken(c, s)); if (k >= 0) put(s, rest.splice(k, 1)[0]); });
     // karakterin hic gorunmedigi kare (harita, manzara, baska biri): yerine karakterin gorundugu en yakin an
     if (me.length < 2) return;
     const seen = extra.filter(ok).filter((c) => !frames.some((f) => Math.abs(f.t - c.t) < SECOND_GAP));
@@ -623,6 +628,7 @@
     return n;
   }
   function writeThumb(d) {
+    fs.mkdirSync(d.dir, { recursive: true });   // klasor bu arada silinmis olabilir
     if (!d.no) d.no = numberOf(d);
     const jpg = $('th_fmt').value === 'jpg';
     const url = jpg ? d.cv.toDataURL('image/jpeg', JPG_QUALITY) : d.cv.toDataURL('image/png');
@@ -763,6 +769,35 @@
   let workDir = null;
   const dropFrames = () => { if (workDir && fs.existsSync(workDir)) for (const n of fs.readdirSync(workDir)) if (/^_kare_/.test(n)) { try { fs.unlinkSync(path.join(workDir, n)); } catch (e) { /* kalabilir */ } } };
   $('th_go').onclick = () => sourceJob(async (f) => { try { return await makeCovers(f); } finally { dropFrames(); } }, 'th_stat', null, T('Kapaklar hazırlanıyor'));
+  // Kapaklari guzellestiren ama sart olmayan adim: hata verirse eldeki karelerle devam edilir, kapaklar kaybolmaz
+  async function optional(step, none) {
+    try { return await step(); } catch (e) {
+      checkCancel();
+      if (e && e.cancelled) throw e;
+      log('⚠ ' + T('Ek kare aranırken sorun çıktı, alınan karelerle devam ediliyor: ') + e.message);
+      return none;
+    }
+  }
+  // Elle yazilan bolum numarasi yazildigi videonundur: ayni numara sonraki videonun kapaklarina gecmez
+  const EP_KEY = 'coliezautocut_epvideo';
+  let epFor = null, epAsk = 0;   // numara yazilirken acik olan video ('' = okunamadi); null = son kapaklardan beri yazilmadi
+  $('th_epno').addEventListener('input', async () => {
+    const my = ++epAsk;
+    epFor = num('th_epno', 0) > 0 ? '' : null;
+    if (epFor === null) return;
+    let name = '';
+    try { name = JSON.parse(String(await A.evalJSX('getSeqFormat()'))).name || ''; } catch (e) { /* okunamadi: numara oldugu gibi kalir */ }
+    if (my === epAsk && epFor !== null) epFor = A.baseVideoName(name);
+  });
+  function ownEpisode(key, name) {
+    let was = null;
+    try { was = JSON.parse(localStorage.getItem(EP_KEY) || 'null'); } catch (e) { /* bozuk kayit */ }
+    const box = $('th_epno'), no = num('th_epno', 0);
+    const other = epFor !== null ? epFor && epFor !== A.baseVideoName(name) : was && was.key !== key && was.no === no;
+    if (no > 0 && other) { box.value = '0'; box.dispatchEvent(new Event('input')); clearTimeout(restTimer); }
+    epFor = null; epAsk++;
+    try { localStorage.setItem(EP_KEY, JSON.stringify({ key, no: num('th_epno', 0) })); } catch (e) { /* dolu: kapaklar yine cikar */ }
+  }
   async function makeCovers(f) {
     const count = +$('th_n').value || N_DEF, N = count;   // her kapak ayri bir andan: ayni gorsel iki kapakta kullanilmaz
     // eski an listesi yalnizca ayni sequence, ayni klip uzunlugu (fragman 6 sn'lik anlarla arar), yeterli sayi ve
@@ -780,7 +815,7 @@
     readSettings();
     const game = gameOf(media, vr.name, vr.words);
     $('info').textContent = T('Oyun logosu aranıyor...');
-    const logo = game ? await setLogo(game, 0) : null;
+    const logo = game ? await setLogo(game, 0).catch((e) => { log('⚠ ' + T('Logo indirilemedi') + ': ' + e.message); return null; }) : null;
     // yeni kapaklar hazir olana kadar ekrandakilerin videosu, klasoru ve oyunu degismez (iptalde yarim durum kalmaz)
     const dir = workDir = A.videoDir(vr.name, 'Kapak', (f.clips || []).map((c) => c.media).find(Boolean));
     const next = [];   // hazir olana kadar ekrandaki eski kapaklar calismaya devam eder
@@ -801,14 +836,15 @@
     let spare = [];
     if (shots.some((s) => s.still || (count > shots.length && !s.second)) || count > shots.length * 2) {
       checkCancel();
-      spare = await spareFrames(vr, path.join(dir, '_kare_y'), shots.flatMap((s) => [s, s.second]).filter(Boolean).map((s) => s.t));
-      shots.filter((s) => s.still && spare.length).forEach((s) => { const x = spare.shift(); s.img = x.img; s.t = x.t; s.second = null; });
-      if (count > shots.length) shots.filter((s) => !s.second && spare.length).forEach((s) => { s.second = spare.shift(); });
+      spare = await optional(() => spareFrames(vr, path.join(dir, '_kare_y'), shots.flatMap((s) => [s, s.second]).filter(Boolean).map((s) => s.t)), []);
+      // yedek kare durgun anlardan az olabilir: yetmeyen an kendi karesiyle kalir
+      for (const s of shots) if (s.still && spare.length) { const x = spare.shift(); s.img = x.img; s.t = x.t; s.second = null; }
+      if (count > shots.length) for (const s of shots) if (!s.second && spare.length) s.second = spare.shift();
     }
     checkCancel();
     if ($('th_ai').checked && P.ready()) {
       $('info').textContent = T('Yüzün göründüğü anlar aranıyor');
-      await placeFaces(shots, await preferFaces(vr, shots, path.join(dir, '_kare_f')));
+      await optional(async () => placeFaces(shots, await preferFaces(vr, shots, path.join(dir, '_kare_f'))));
     }
     shots.forEach((s) => { delete s.cands; delete s.front; });
     checkCancel();
@@ -816,12 +852,16 @@
     // baska kare kalmadiysa ayni gorsel ikinci kez kullanilmaz, kapak sayisi az kalir
     const apart = (t) => shots.every((s) => [s, s.second].every((c) => !c || Math.abs(c.t - t) > SECOND_GAP));
     spare = spare.filter((c) => apart(c.t));
+    const used = [], free = (c) => !!c && used.every((t) => Math.abs(t - c.t) > SAME_GAP);
     for (let k = 0; k < count && shots.length; k++) {
-      const at = shots[k % shots.length], m = at.item, again = Math.floor(k / shots.length), s = !again ? at : (again === 1 && at.second) || spare.shift(), alts = opts ? opts.get(String(m)) || [] : [];
+      const at = shots[k % shots.length], m = at.item, again = Math.floor(k / shots.length), s = (again ? [again === 1 && at.second] : [at, at.second]).concat(spare).find(free), alts = opts ? opts.get(String(m)) || [] : [];
       if (!s) continue;
+      used.push(s.t);
       next.push(Object.assign({ dir, t: s.t, frame: s.img, face: s.face, pic: null, mask: null, logo, alts, text: alts.length ? alts[again % alts.length].slice() : textFor(items[m], vr), seed: 101 + k * 37, wide: true, tOff: zero(), lOff: zero(), mOff: zero() }, plan[k]));
     }
     if (!next.length) return false;
+    thumbs = []; ownEpisode(videoKey(media, vr.name), vr.name);
+    if (window.ACMETA && window.ACMETA.ownEpisode) window.ACMETA.ownEpisode(vr.name);   // Yayin sekmesindeki eski bolum numarasi da bu kapaga gecmesin
     thumbs = next; selected = 0; thDir = dir; lastVr = vr;
     curVideo = { name: vr.name, media, key: videoKey(media, vr.name), files: f.clips.map((c) => videoKey(c.media)), game };
     $('th_l1').value = thumbs[0].text[0]; $('th_l2').value = thumbs[0].text[1];
@@ -843,11 +883,13 @@
     if (!$('th_ai').checked || !list.length) return 0;
     if (!P.ready()) { log('ℹ ' + T('Kapak yapay zekâsı kurulu değil: kapaklar videodaki karelerle yapıldı.')); return 0; }
     const waiting = (d, on) => { const c = d.cv && d.cv.parentElement; if (c) { c.classList.toggle('wait', on); c.dataset.wait = T('Yapay zekâ çiziyor'); } };
+    const frames = list.map((d) => d.frame);
     list.forEach((d) => waiting(d, true));
     try {
       return await P.paint(list.map((d) => ({ img: d.frame, face: d.face, look: d.look, seed: d.seed })), { game, statId: 'th_stat', onDone: (i, pic, mask) => {
       const d = list[i];
       waiting(d, false);
+      if (d.frame !== frames[i]) return;   // cizilirken baska kareye gecildi: eski karenin resmi konmaz
       Object.assign(d, { pic, mask, subject: undefined });
       render(d.cv, d); saveThumb(d);
       if (thumbs[selected] === d) ed.sync();
@@ -903,15 +945,17 @@
     }
   };
   // Secili kapagin karesini ileri / geri al
+  let shifting = false;   // art arda basinca iki is ayni dosyaya yazmasin
   async function shiftFrame(dir) {
     const d = thumbs[selected];
-    if (!d || !lastVr || !thDir) return;
+    if (!d || !lastVr || !thDir || shifting) return;
+    shifting = true;
     const t = Math.max(0, d.t + dir * FRAME_STEP);
     const tmp = path.join(thDir, `_kare_kaydir_${selected + 1}.jpg`);
     try {
       const img = await loadImg(await grabFrame(lastVr, t, tmp));
       if (d.pic) d.past = (d.past || []).concat({ pic: d.pic, mask: d.mask, look: d.look }).slice(-6);
-      Object.assign(d, { frame: img, pic: null, mask: null, subject: undefined, grade: null });
+      Object.assign(d, { frame: img, face: null, pic: null, mask: null, subject: undefined, grade: null });   // yuzun yeri eski karenindi
       d.t = t;
       render(d.cv, d);
       saveThumb(d);
@@ -920,6 +964,7 @@
     } catch (e) {
       log('⚠ ' + e.message);
     } finally {
+      shifting = false;
       try { fs.unlinkSync(tmp); } catch (e) { /* yok */ }
     }
   }

@@ -24,6 +24,27 @@ with tempfile.TemporaryDirectory() as rt:
 assert G.ready('small') is None
 assert len(G.REFERENCE) == 88
 
+# olumsuz karar kalici degil: ayni gun tekrar denenmez, sonra denenir; olumlu karar kalir
+with tempfile.TemporaryDirectory() as rt:
+    tries, answer = [], {'code': 1}
+
+    class Done:
+        stdout, stderr = 'GPU_ENC 9.0 0.9', ''
+        returncode = property(lambda self: answer['code'])
+    G.folder, G.stamp = lambda: rt, lambda onnx: 'kart'
+    real_run, G.subprocess.run = G.subprocess.run, lambda *a, **k: tries.append(1) or Done()
+    now = G.time.time()
+    clock = {'t': now}
+    real_time, G.time.time = G.time.time, lambda: clock['t']
+    try:
+        assert not G.works('p', 'o') and not G.works('p', 'o') and len(tries) == 1
+        clock['t'], answer['code'] = now + G.RETRY_SEC + 5, 0
+        assert G.works('p', 'o') and len(tries) == 2
+        clock['t'] += 9 * G.RETRY_SEC
+        assert G.works('p', 'o') and len(tries) == 2
+    finally:
+        G.subprocess.run, G.time.time = real_run, real_time
+
 if np is not None:
     assert G.similarity(G.REFERENCE, G.REFERENCE) > 0.999
     assert G.similarity([float('nan')] * 88, G.REFERENCE) == 0.0

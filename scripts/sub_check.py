@@ -7,7 +7,7 @@ Model metni yeniden YAZMAZ, yalnizca "su kelime -> su kelime" onerir. Her oneri 
   - son soz seste: panel her oneriyi gercek ses kaydiyla karsilastirir (fw_transcribe.py score), sese uymayan atilir
 Yalnizca motorun emin olamadigi satirlara bakilir (geri kalani baglam olarak okunur): hizli ve az riskli.
 Kelime zamanlari hic degismez; kelime silinmez.
-istek: {"game", "names": [...], "bad": [kufurler], "segs": [{"words": [{"w", "p"}]}]}
+istek: {"game", "names": [...], "bad": [kufurler], "segs": [{"words": [{"w", "p"}]}], "choices": [iki dinleyisin ayrildigi yerler, bkz. pick]}
 sonuc (oneriler; ayni yere birden cok olabilir): {"fixes": [{"seg", "k", "n", "to", "from"}], "sure_sn"}   seg/k: ilk kelimenin yeri, n: birlesen kelime sayisi
 """
 import argparse
@@ -140,6 +140,8 @@ def accept(words, k, n, new, bad=()):
         return None  # kelime silinmez
     if ct.has_swear(a, bad) or ct.has_swear(b, bad) or foreign(new):
         return None
+    if tt.street(a) == tt.street(b):
+        return None  # yalnizca agiz farki ('sokuyodum' -> 'sokuyordum'): hata degil
     fa, fb = a.replace(' ', ''), b.replace(' ', '')
     if fa and fb.startswith(fa) and len(fb) - len(fa) > TAIL_MAX:
         return None
@@ -213,6 +215,35 @@ def check(llm, game, segs, names=(), bad=()):
     return [f for r in tt.each(llm, one, range(len(parts))) for f in r]
 
 
+PICK_BATCH = 12
+PICK_PROMPT = """Bir oyun videosundaki konuşma iki kez dinlendi. {GAME}{NAMES} İki dinleyişin ayrıldığı yerlerde A ve B yazıları var.
+Her numara için konuşmada gerçekten söylenmiş olması daha olası yazıyı seç: cümleye oturan, gerçek Türkçe kelimelerden oluşan, eki doğru olan. Günlük ağız ("geliyo", "napıyon", "bi") ve küfür hata değildir.
+"A" ya da "B" yaz; ikisi de eşit derecede olası ya da ikisi de anlamsızsa "?" yaz.
+
+{ITEMS}"""
+
+
+def pick(llm, game, names, choices):
+    """Iki dinleyisin ayrildigi yerler: [{"once", "a", "b", "sonra"}] -> ['a' | 'b' | '']. Hangi yazinin ilk dinleyisten
+    geldigi modele soylenmez, yerleri de degisir: hep ayni harfi secme egilimi sonucu bozmasin."""
+    who = (' Videoda geçebilecek özel adlar: %s.' % ', '.join(n for n in names if n)) if any(names) else ''
+
+    def one(k):
+        part = choices[k:k + PICK_BATCH]
+        rows, keys = [], [str(n + 1) for n in range(len(part))]
+        for n, c in enumerate(part):
+            x, y = (c['a'], c['b']) if (k + n) % 2 else (c['b'], c['a'])
+            rows.append('%d) %s [A: %s | B: %s] %s' % (n + 1, c.get('once', ''), x or '(yok)', y or '(yok)', c.get('sonra', '')))
+        schema = {'type': 'object', 'required': keys, 'properties': {x: {'type': 'string', 'enum': ['A', 'B', '?']} for x in keys}}
+        progress(asama='altyazi_denetim', sira=k // PICK_BATCH + 1, toplam=(len(choices) - 1) // PICK_BATCH + 1)
+        try:
+            got = json.loads(llm.chat(tt.fill(PICK_PROMPT, {'GAME': tt.game_line(tt.game_name(game)), 'NAMES': who, 'ITEMS': '\n'.join(rows)}), 0.0, 8 * len(part) + 40, schema, repeat=1.0))
+        except ValueError:
+            got = {}
+        return [{'A': 'ab', 'B': 'ba'}[got[x]][0 if (k + n) % 2 else 1] if got.get(x) in ('A', 'B') else '' for n, x in enumerate(keys)]
+    return [p for r in tt.each(llm, one, range(0, len(choices), PICK_BATCH)) for p in r]
+
+
 def main():
     ap = argparse.ArgumentParser()
     for k in ('input', 'out', 'llama', 'model'):
@@ -226,11 +257,12 @@ def main():
     progress(asama='model_yukleniyor')
     llm = Llm(a.llama, a.model, a.gpu_layers)
     try:
-        fixes = check(llm, req.get('game') or '', req['segs'], req.get('names') or [], req.get('bad') or [])
+        fixes = check(llm, req.get('game') or '', req.get('segs') or [], req.get('names') or [], req.get('bad') or [])
+        picks = pick(llm, req.get('game') or '', req.get('names') or [], req.get('choices') or [])
     finally:
         llm.close()
     with open(a.out, 'w', encoding='utf-8') as f:
-        json.dump({'fixes': fixes, 'sure_sn': round(time.time() - t0, 1)}, f, ensure_ascii=False)
+        json.dump({'fixes': fixes, 'picks': picks, 'sure_sn': round(time.time() - t0, 1)}, f, ensure_ascii=False)
     progress(asama='bitti')
 
 

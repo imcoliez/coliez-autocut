@@ -456,6 +456,7 @@ def run_refine(items, model_name, lang):
 
     workers = 3 if len(items) >= 3 and physical_cores() >= 4 else 1
     model = make_model(model_name, workers)
+    release = gpu_encoder.attach(model, CARD) if CARD and model_name in (gpu_encoder.MODEL, "turbo") and model.model.device == "cpu" else None
     lock = threading.Lock()
     count = [0]
 
@@ -474,8 +475,12 @@ def run_refine(items, model_name, lang):
             print(f"P {count[0]}", flush=True)
         return {"lo": it["lo"], "words": ws}
 
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        windows = list(ex.map(one, items))  # sira korunur
+    try:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            windows = list(ex.map(one, items))  # sira korunur
+    finally:
+        if release:
+            release()  # kart bellegi siradaki yazi modeline kalsin
     return windows, main_language(langs)
 
 
@@ -538,7 +543,7 @@ def serve():
 def main():
     global CARD
     mode = sys.argv[1]
-    if mode == "full" and not SERVING:
+    if mode in ("full", "refine") and not SERVING:
         CARD = gpu_encoder.ready(sys.argv[4])
     if mode == "score":
         with open(sys.argv[2], encoding="utf-8") as fh:

@@ -16,7 +16,7 @@ NESTED = ('import subprocess, sys; p = subprocess.Popen([sys.executable, "-I", "
           'open(sys.argv[1], "w").write(str(p.pid)); p.wait()' % SLEEP)
 # paint.py gibi: programi baslatir ve bekler
 SCRIPT = ('import subprocess, sys; sys.path.insert(0, sys.argv[1]); import job_object; '
-          'p = subprocess.Popen([sys.executable, "-I", "-c", sys.argv[2], sys.argv[3]]); job = job_object.kill_with_parent(p); p.wait()')
+          'p, job = job_object.start([sys.executable, "-I", "-c", sys.argv[2], sys.argv[3]]); p.wait()')
 
 
 def alive(pid):

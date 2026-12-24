@@ -470,14 +470,24 @@ function Test-WhisperPinned([string]$Hub) {
   }
   return $true
 }
-function Test-WhisperModels([string]$Hub) {
-  if (-not $Hub -or -not (Test-Path $Hub)) { return $false }
+function Get-WhisperHave([string]$Hub) {
   $got = @{}
+  if (-not $Hub -or -not (Test-Path $Hub)) { return $got }
   foreach ($d in @(Get-ChildItem $Hub -Directory -ErrorAction SilentlyContinue)) {
     if ($d.Name -match 'faster-whisper-(small|medium|large-v3-turbo)$' -and
         @(Get-ChildItem (Join-Path $d.FullName 'snapshots') -Recurse -Filter 'model.bin' -ErrorAction SilentlyContinue).Count) { $got[$Matches[1]] = 1 }
   }
-  return ($got.Count -ge 3)
+  return $got
+}
+function Test-WhisperModels([string]$Hub) { return ((Get-WhisperHave $Hub).Count -ge 3) }
+# Eksik konuşma modellerinin yeri (GB; üçü birden ~3.5): inmiş olanlar bir daha sayılmaz
+function Get-WhisperNeed([string]$Hub) {
+  $have = Get-WhisperHave $Hub; $miss = 0.0; $all = 0.0
+  foreach ($p in (Get-Core).whisper_models.PSObject.Properties) {
+    $n = [double]$p.Value.size; $all += $n
+    if (-not $have.ContainsKey(($p.Value.repo -replace '^.*faster-whisper-', ''))) { $miss += $n }
+  }
+  return $(if ($all) { 3.5 * $miss / $all } else { 3.5 })
 }
 
 # ---------------------------------------------------------------- disk ön kontrolü (setup-runtime kısmı)
@@ -590,10 +600,11 @@ function Get-CoreNeed {
   $ff = Read-Ptr 'ffmpeg.txt'; if (-not $ff -or -not (Test-Path $ff)) { $a += 0.4 }
   $need[$rtd] = $a
   $hf = Get-HfHub
-  if (-not (Test-WhisperModels $hf)) {
+  $wn = Get-WhisperNeed $hf
+  if ($wn -gt 0) {
     $hd = Get-DriveKey $hf
     if (-not $hd) { return $need }
-    if ($need.ContainsKey($hd)) { $need[$hd] += 3.5 } else { $need[$hd] = 3.5 }
+    if ($need.ContainsKey($hd)) { $need[$hd] += $wn } else { $need[$hd] = $wn }
   }
   return $need
 }

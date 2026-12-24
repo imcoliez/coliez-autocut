@@ -104,6 +104,31 @@ def test_unknown_game_prompt():
     assert 'bilinmiyor' in seen[0] and 'Oyun: ' not in seen[0]
 
 
+def test_everyday_speech_is_not_corrected():
+    import text_tools as tt
+    for a, b in (('sokuyodum', 'sokuyordum'), ('geliyon', 'geliyorsun'), ('bir şey', 'bi şey'), ('napıyon', 'ne yapıyorsun')):
+        assert tt.street(a) == tt.street(b), a
+
+
+def test_pick_hides_which_hearing_is_first_and_survives_rubbish():
+    import json
+    import sub_check as sc
+
+    class Fake:
+        def __init__(self, ans):
+            self.ans = ans
+
+        def map(self, f, xs):
+            return [f(x) for x in xs]
+
+        def chat(self, *a, **k):
+            return self.ans
+    ch = [{'a': 'x', 'b': 'y'}, {'a': 'x', 'b': 'y'}, {'a': 'x', 'b': 'y'}]
+    assert sc.pick(Fake(json.dumps({'1': 'A', '2': 'A', '3': '?'})), '', [], ch) == ['b', 'a', '']
+    assert sc.pick(Fake('{yarim'), '', [], ch) == ['', '', '']
+    assert sc.pick(Fake('{}'), '', [], []) == []
+
+
 if __name__ == '__main__':
     t = [v for k, v in list(globals().items()) if k.startswith('test_')]
     for f in t:

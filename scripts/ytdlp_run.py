@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -32,12 +33,11 @@ class YtdlpError(RuntimeError):
 
 def _call(exe, args, timeout):
     try:
-        p = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        p, job = job_object.start([exe] + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     except OSError as e:
         raise YtdlpError('%s: %s' % (NO_START, e)) from None
     # yt-dlp.exe asil isi bir alt surecte yapar: yalnizca kendisi kapatilirsa sure dolsa da alt surec bitene kadar beklenirdi
-    job = job_object.kill_with_parent(p)
     try:
         out, err = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -91,8 +91,11 @@ def _download(folder):
 
 
 def _renew(folder, args, timeout, before):
-    """Yeni surumu indirip dener; calismazsa siler ve None doner. Ayni anda tek is parcacigi indirir."""
+    """Yeni surumu indirip dener; calismazsa eski haline doner ve None verir. Ayni anda tek is parcacigi indirir.
+
+    Daha once inmis calisan surum hata yuzunden kaybolmaz: hata tek bir videoya ozel ya da internet kesik olabilir."""
     new = os.path.join(folder, NEW_NAME)
+    keep, swapped = new + '.eski', False
     with _lock:
         if not before and os.path.exists(new):      # bu arada baska is parcacigi indirdi
             return _call(new, args, timeout)
@@ -101,14 +104,22 @@ def _renew(folder, args, timeout, before):
         try:
             with open(os.path.join(folder, MARK), 'w', encoding='ascii') as f:
                 f.write(time.strftime('%Y-%m-%d'))
+            if before:
+                shutil.copyfile(new, keep)
             _download(folder)
-            return _call(new, args, timeout)
+            swapped = True
+            got = _call(new, args, timeout)
         except (OSError, YtdlpError):
-            try:
-                os.remove(new)
-            except OSError:
-                pass
-            return None
+            got = None
+        try:
+            if got is None and before and swapped:
+                os.replace(keep, new)
+            for f in ([keep] if before else []) + ([new] if got is None and not before else []) + [new + '.tmp']:
+                if os.path.exists(f):
+                    os.remove(f)
+        except OSError:
+            pass
+        return got
 
 
 def home():
@@ -119,7 +130,7 @@ def home():
 
 def run(ytdlp, args, timeout=60):
     """yt-dlp ciktisi (JSON). Hata: YtdlpError. ytdlp bos olabilir (antivirus sildiyse): kurulum klasorune yenisi iner."""
-    ytdlp = ytdlp or home()
+    ytdlp, args = ytdlp or home(), ['--ignore-config'] + args      # kisinin kendi yt-dlp ayarlari ciktiyi bozmasin
     folder = os.path.dirname(os.path.abspath(ytdlp))
     new = os.path.join(folder, NEW_NAME)
     before = os.path.exists(new)

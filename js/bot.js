@@ -171,8 +171,9 @@
   // ---------- kenardaki sohbet listesi: gruplar (kisinin kendi actigi), sonra gune gore; her baslik daraltilabilir ----------
   let shut = load(SHUT), menuFor = '', typing = '';   // daraltilan basliklar; menusu acik sohbet; yazi kutusu acik is ('ad' | 'grup')
   const saveChats = () => { save(CHATS, chats); drawChats(); };
-  const wipeFiles = () => { if (!running && !listening && window.ACCLEAN) window.ACCLEAN.chats(); };
-  function removeChat(c) { wipeFiles(); chats = chats.filter((x) => x.id !== c.id); save(CHATS, chats); if (chat.id === c.id) newChat(); else drawChats(); }
+  // Cevap yazan betik hala aciksa 'dur' isareti ve soru dosyasi silinmez; betik kapaninca temizlenir
+  const wipeFiles = () => { if (talks || listening) { wipeLater = true; return; } wipeLater = false; if (window.ACCLEAN) window.ACCLEAN.chats(); };
+  function removeChat(c) { if (running && c === chat) running.stop(); wipeFiles(); chats = chats.filter((x) => x.id !== c.id); save(CHATS, chats); if (chat.id === c.id) newChat(); else drawChats(); }
   // Tek tikla silinir; yanlis basilirsa birkac saniye geri alinabilir
   const UNDO_MS = 8000;
   let undoTimer = 0;
@@ -184,6 +185,7 @@
   }
   function removeAll() {
     if (!chats.length) return;
+    if (running) running.stop();   // once durur: yarim cevap silinen sohbeti geri getirmesin
     const old = chats;
     wipeFiles();
     chats = []; save(CHATS, chats); newChat();
@@ -303,7 +305,8 @@
     if (!r) state();
   }
   const dirOf = () => path.join(A.outDir(), 'bot');
-  const talkTo = (inp, onEvent) => st.run(st.P.mainPy(), [st.P.script('bot.py'), '--input', inp, '--llama', st.P.llama(), '--model', st.P.llm()], null, null, onEvent);
+  let talks = 0, wipeLater = false;   // acik bot.py sayisi
+  const talkTo = (inp, onEvent) => { talks++; return st.run(st.P.mainPy(), [st.P.script('bot.py'), '--input', inp, '--llama', st.P.llama(), '--model', st.P.llm()], null, null, onEvent).finally(() => { talks--; if (wipeLater) wipeFiles(); }); };
   const write = (file, o) => { fs.mkdirSync(dirOf(), { recursive: true }); fs.writeFileSync(file, JSON.stringify(o), 'utf8'); };
   // Sohbet acilir acilmaz model yuklenir ve rehberi okur: ilk soru beklemesin
   function prepare() {
@@ -330,7 +333,11 @@
     }   // acik komut: model beklenmez
     const hi = idea ? '' : window.ACQUICK.reply(q, window.ACI18N ? window.ACI18N.lang : 'tr');
     if (hi) { const m = { role: 'assistant', content: hi }; add(c, m); bubble(m); atEnd(true); return; }   // selam, tesekkur: hemen
-    const live = idea ? null : await window.ACPRE.state(), said = live && window.ACPRE.answer(q, live);
+    let left = false;   // Premiere'e bakilirken de "cevap yaziliyor" sayilir: ikinci mesaj ikinci cevabi baslatmaz, sohbet degisirse vazgecilir
+    if (!idea) setRunning({ stop: () => { left = true; const m = { role: 'assistant', content: T('Durduruldu.') }; add(c, m); if (c === chat) { bubble(m); atEnd(true); } setRunning(null); } });
+    const live = idea ? null : await window.ACPRE.state().catch(() => null), said = !left && live && window.ACPRE.answer(q, live);
+    if (left) return;
+    if (!idea) setRunning(null);
     if (said) { const m = { role: 'assistant', content: said }; add(c, m); bubble(m); atEnd(true); return; }   // proje sorusu: Premiere'den okunan bilgi yeter
     if (!st.hasModel()) { const m = { role: 'assistant', content: T('Yazı modeli kurulu değil. Kurulumu çalıştır.') }; add(c, m); bubble(m); atEnd(true); return; }
     const { row, box, p } = bubble({ role: 'assistant', content: '' }), id = Date.now().toString(36), inp = path.join(dirOf(), `soru_${id}.json`), stop = path.join(dirOf(), `dur_${id}`);
@@ -355,7 +362,7 @@
       if (idea && !done) {
         say(T('Kanalının başlıklarına bakıyorum'));
         const v = info(), named = (v.video && v.video.game) || attempt(() => window.ACTHUMB.gameOf('', v.video.name, v.words), '') || '', titles = await Promise.race([window.ACMETA.titles().catch(() => ''), new Promise((r) => setTimeout(r, TITLES_MS, ''))]);
-        more = { idea, titles, spoken: !!(v.words || []).length, speech: (v.words || []).map((w) => w.text || w.w || '').join(' ').slice(0, 120000), game: named, aliases: (window.ACLOGO && named && window.ACLOGO.shortNames(named)) || [], source: (v.video && v.video.name) || '', episode: +$('m_episode').value || 0 };
+        more = { idea, titles, spoken: !!(v.words || []).length, speech: (v.words || []).map((w) => w.text || w.w || '').join(' ').slice(0, 120000), game: named, aliases: (window.ACLOGO && named && window.ACLOGO.shortNames(named)) || [], source: A.baseVideoName((v.video && v.video.name) || ''), episode: (v.video && v.video.name && window.ACMETA.ownEpisode(v.video.name)) || 0 };
       }
       if (done) return;
       const items = idea ? [] : X.related(q, X.collect());
@@ -406,6 +413,7 @@
     const good = m.acts.filter((a) => a.st === 'ok').length;
     m.content = p.textContent = T(good === m.acts.length ? 'Tamamdır, hallettim.' : good ? 'Bir kısmı oldu, kalanına bak.' : m.acts.every((a) => a.text === T('İptal edildi.')) ? 'Tamam, durdurdum.' : 'Bu sefer olmadı, sebebi aşağıda.');
     add(c, m);
+    if (c === chat && !box.isConnected && !running) draw();   // is surerken sohbetten cikilip donuldu: kart yeniden cizilir
     if (hidden()) peek(`${m.content} ${m.acts.map((a) => (a.text && a.st === 'bad' ? `${a.name}: ${a.text}` : a.name)).join(', ')}`, c);
   }
 

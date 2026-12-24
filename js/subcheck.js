@@ -17,7 +17,7 @@
         const f = at.get(k), n = f ? Math.max(1, f.n | 0) : 1;
         if (!f || !f.to || k + n > sg.words.length) { words.push(sg.words[k]); continue; }
         const parts = String(f.to).trim().split(/\s+/), src = sg.words.slice(k, k + n);
-        if (parts.length === n) src.forEach((w, j) => words.push(Object.assign({}, w, { w: parts[j] })));
+        if (parts.length === n) src.forEach((w, j) => words.push(Object.assign({}, w, { w: parts[j] }, f.broken ? { p: 0 } : null)));
         else words.push(Object.assign({}, src[0], { e: src[n - 1].e, w: parts.join(' ') }));
         k += n - 1;
       }
@@ -61,9 +61,11 @@
     const tail = (s.match(/[.,!?…]+$/) || [''])[0];
     return best ? (best.endsWith(tail) ? best : best + tail) : '(?)' + tail;
   }
+  // Harfi karismis soz: geriye kalan parca ('guligעל' -> 'gulig') kelime degildir. Guveni 0 yazilir: Shorts ve fragman onu ikinci dinleyisten alir, yoksa yazmaz
+  const broken = (word) => FOREIGN.test(String(word).replace(/[\u0400-\u04FF]/g, (c) => LOOKALIKE[c] || c));
   function foreignFixes(segs) {
     const out = [];
-    segs.forEach((s, seg) => (s.words || []).forEach((w, k) => { const to = latinOnly(w.w); if (to !== String(w.w)) out.push({ seg, k, n: 1, to, from: w.w }); }));
+    segs.forEach((s, seg) => (s.words || []).forEach((w, k) => { const to = latinOnly(w.w); if (to !== String(w.w)) out.push({ seg, k, n: 1, to, from: w.w, broken: broken(w.w) }); }));
     return out;
   }
 
@@ -136,7 +138,111 @@
     });
   }
 
-  const api = { applyFixes, pickByAudio, lineTexts, latinOnly, foreignFixes, nameFixes, soundDiff, readings, preFix, keepIn, VERSION };
+  // ---------- iki bagimsiz dinleyis (Shorts ve fragman satirlari) ----------
+  // Ilk dokum esastir: kelime ve zaman kaybolmaz. Ikinci dinleyis yalnizca ilkinin emin olmadigi yerde, kendisi daha eminse
+  // ve cumleye oturuyorsa (yazi modeli secer) onun yerine gecer. Ikinci dinleyisin duymadigi sozler oldugu gibi kalir.
+  const STREET = [[/y([oö])r/g, 'y$1'], [/yoru/g, 'yo'], [/you(?=[mz])/g, 'yo'], [/yosun(?!uz)/g, 'yon'], [/acağ?[ıi]?(?=[mz])/g, 'ıca'], [/eceğ?[ıi]?(?=[mz])/g, 'ice'], [/yeyi(?=[mn])/g, 'yi'],
+    [/([uo])radan/g, '$1rdan'], [/([uo])rada/g, '$1rda'], [/neo(?=lu|ld)/g, 'no'], [/neya(?=p)/g, 'na'], [/oğlu(?=m)/g, 'olu'], [/değilmi/g, 'dimi']];
+  // Yalnizca agiz farki olan yazilar ('geliyor' / 'geliyo') ayni cikar (scripts/text_tools.py street ile ayni)
+  function street(text) {
+    const ws = String(text).replace(/['’]/g, '').toLocaleLowerCase('tr').match(/[\p{L}\p{N}]+/gu) || [];
+    return STREET.reduce((s, r) => s.replace(r[0], r[1]), ws.map((w) => (w === 'bir' ? 'bi' : w)).join(''));
+  }
+  const SURE = 0.9, GARBAGE = 0.05, NOTHING = 0.02, PICK_MIN = 0.45, ALONE_MIN = 0.8, ALONE_OLD = 0.5, AS_SURE = 0.95, SHORT_WORD = 3, FAR_SEC = 0.6, BLOCK_MAX = 10;
+  const CREDIT = /altyaz|^m\.?$|^\.?k\.?$|abone|izledi/i;   // sessizlikte uydurulan kaliplar
+  const mid = (ws) => Math.exp(ws.reduce((a, w) => a + Math.log(Math.max(1e-4, w.p === undefined ? 1 : w.p)), 0) / ws.length);
+  // Ayni sesin iki yazisi birbirine benzer ('koydu' / 'koydum'). Benzemiyorsa ikinci dinleyis baska bir sozu duymustur
+  const ALIKE = 0.6, LOOP_MIN = 6;
+  function likeness(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row = next;
+    }
+    return 1 - row[b.length] / Math.max(1, a.length, b.length);
+  }
+  // Ses tanimanin takilmasi ('nın nın nın nın...'): ayni ses defalarca, ikinci dinleyiste hic yok
+  function stuck(a, b) {
+    const n = {}, ks = a.map((w) => street(w.text));
+    ks.forEach((k) => { n[k] = (n[k] || 0) + 1; });
+    const top = Object.keys(n).reduce((x, y) => (n[y] > n[x] ? y : x), ks[0]);
+    return a.length >= LOOP_MIN && n[top] >= a.length / 2 && !b.some((w) => street(w.w) === top);
+  }
+  // first: [{text, p, ms, me}], second: [{w, p, s, e}] (ikisi de medya zamani) -> ayrilan yerler [{i, n, b: [kelime]}]
+  function differences(first, second) {
+    const a = first.map((w) => street(w.text)), b = second.map((w) => street(w.w)), N = a.length, M = b.length;
+    const near = (i, j) => Math.abs(first[i].ms - second[j].s) < 1.5;
+    const L = Array.from({ length: N + 1 }, () => new Uint16Array(M + 1));
+    for (let i = N - 1; i >= 0; i--) for (let j = M - 1; j >= 0; j--) L[i][j] = a[i] && a[i] === b[j] && near(i, j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0, i0 = 0, j0 = 0;
+    const cut = () => {
+      if (i > i0) {
+        const lo = first[i0].ms - FAR_SEC, hi = first[i - 1].me + FAR_SEC;
+        const b = second.slice(j0, j).filter((w) => w.s >= lo && w.e <= hi);
+        while (b.length && i0 && street(b[0].w) === a[i0 - 1]) b.shift();   // komsu soz iki kez yazilmasin ('Kaleci kaleci')
+        while (b.length && i < N && street(b[b.length - 1].w) === a[i]) b.pop();
+        out.push({ i: i0, n: i - i0, b });
+      }
+    };
+    while (i < N && j < M) {
+      if (a[i] && a[i] === b[j] && near(i, j)) { cut(); i++; j++; i0 = i; j0 = j; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+    }
+    i = N; j = M;
+    cut();
+    return out;
+  }
+  // Sorulmaya deger mi. bad(yazi): kufur (sansur kelimeleri degismez)
+  function askable(first, d, bad) {
+    const a = first.slice(d.i, d.i + d.n), ta = a.map((w) => w.text).join(' '), tb = d.b.map((w) => w.w).join(' ');
+    if (!d.b.length || d.b.length > BLOCK_MAX || street(ta) === street(tb)) return false;
+    const loop = stuck(a, d.b);
+    if (d.n > BLOCK_MAX && !loop) return false;
+    if (a.every((w) => (w.p === undefined ? 1 : w.p) >= SURE) || a.some((w) => w.fixed) || /[\d*]/.test(ta + tb) || bad(ta) || bad(tb)) return false;
+    if (FOREIGN.test(tb) || d.b.some((w) => CREDIT.test(w.w))) return false;
+    return loop || mid(a) < GARBAGE || likeness(street(ta), street(tb)) >= ALIKE;
+  }
+  // pick: 'a' | 'b' | '' (yazi modeli kararsiz ya da yok)
+  function takeSecond(first, d, pick) {
+    const a = first.slice(d.i, d.i + d.n), pa = mid(a), pb = mid(d.b);
+    if ((pa < GARBAGE || stuck(a, d.b)) && pb >= ALONE_OLD) return true;
+    // Anlamli duran ilk yazi kolay degismez: kelime eksilmez, tek kelimede ikinci dinleyis en az ilki kadar emin olur
+    // ('Hormon' / 'sormon'), cok kisa kelime ('yan' / 'yal') ancak cok eminse degisir
+    if (d.b.length < d.n) return false;
+    if (d.n === 1 && d.b.length === 1) {
+      if (pb < pa * AS_SURE || (street(d.b[0].w).length <= SHORT_WORD && pb < ALONE_MIN)) return false;
+    }
+    if (pick === 'b') return pb >= PICK_MIN && pb >= pa * 0.6;
+    return pick !== 'a' && pb >= ALONE_MIN && pa < ALONE_OLD;
+  }
+  // Secilenler yazilir: yeni kelimeler eskilerin tam yerine (ayni baslangic ve bitis) oturur
+  function mergeSecond(first, diffs) {
+    const at = new Map(diffs.map((d) => [d.i, d])), out = [];
+    for (let i = 0; i < first.length; i++) {
+      const d = at.get(i);
+      if (!d) { out.push(first[i]); continue; }
+      const old = first.slice(i, i + d.n), a = old[0], z = old[d.n - 1];
+      i += d.n - 1;
+      if (!d.b.length) continue;
+      const tail = (String(z.text).match(/[.,!?…]+$/) || [''])[0], texts = d.b.map((w) => String(w.w));
+      texts[texts.length - 1] = texts[texts.length - 1].replace(/[.,!?…]+$/, '') + tail;
+      if (/^\p{Ll}/u.test(a.text) && /^\p{Lu}/u.test(texts[0])) texts[0] = texts[0].charAt(0).toLocaleLowerCase('tr') + texts[0].slice(1);
+      else if (/^\p{Lu}/u.test(a.text)) texts[0] = texts[0].charAt(0).toLocaleUpperCase('tr') + texts[0].slice(1);
+      if (texts.length === d.n) { texts.forEach((t, k) => out.push(Object.assign({}, old[k], { text: t, p: d.b[k].p }))); continue; }
+      const all = texts.reduce((n, t) => n + t.length, 0);
+      let done = 0;
+      texts.forEach((t, k) => {
+        const f0 = done / all, f1 = (done += t.length) / all, on = (x, y, f) => x + (y - x) * f;
+        out.push(Object.assign({}, a, { text: t, p: d.b[k].p, s: on(a.s, z.e, f0), e: on(a.s, z.e, f1), ms: on(a.ms, z.me, f0), me: on(a.ms, z.me, f1) }));
+      });
+    }
+    return out;
+  }
+  // Ses tanimanin sifir guvenle yazdigi ve ikinci dinleyisin hic duymadigi sozler uydurmadir ('successes', 'circulating')
+  const invented = (first, d) => !d.b.length && first.slice(d.i, d.i + d.n).every((w) => w.p !== undefined && w.p < NOTHING);
+
+  const api = { street, differences, askable, takeSecond, mergeSecond, invented, applyFixes, pickByAudio, lineTexts, latinOnly, broken, foreignFixes, nameFixes, soundDiff, readings, preFix, keepIn, VERSION };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window === 'undefined' || !window.ACF) return;
 
@@ -187,7 +293,41 @@
       return null;
     }
   }
+  // Iki dinleyisi birlestirir. groups: [{first: [kelime], second: [kelime]}] -> [yeni first] (kelime sayisi / yeri disinda alanlar korunur)
+  const CTX = 7;
+  async function second(groups, media, label, tr) {
+    const rules = A.curseRules(), bad = (t) => A.S.findProfane(String(t).split(/\s+/).map((x, i) => ({ text: x, s: i, e: i + 1 })), rules).some(Boolean);
+    const asks = [], drop = groups.map(() => []);
+    groups.forEach((g, gi) => {
+      for (const d of differences(g.first, g.second)) {
+        if (invented(g.first, d)) drop[gi].push(d);
+        else if (askable(g.first, d, bad)) asks.push({ gi, d });
+      }
+    });
+    let picks = null;
+    const st = window.ACSTUDIO, llama = st && st.P.llama(), model = st && st.P.llm(), py = st && st.P.mainPy();
+    if (tr && asks.length && enabled() && llama && model && py) {
+      const dir = path.join(A.outDir(), 'altyazi_denetim'), inp = path.join(dir, 'secim.json'), out = path.join(dir, 'secim_sonuc.json');
+      const cut = (ws) => ws.map((w) => w.text).join(' ');
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        try { fs.unlinkSync(out); } catch (e) { /* yok */ }
+        fs.writeFileSync(inp, JSON.stringify({ game: gameOf(media, groups.map((g) => ({ words: g.first.map((w) => ({ w: w.text })) }))), names: [st.creator()].filter(Boolean),
+          choices: asks.map(({ gi, d }) => { const f = groups[gi].first; return { once: cut(f.slice(Math.max(0, d.i - CTX), d.i)), a: cut(f.slice(d.i, d.i + d.n)), b: d.b.map((w) => w.w).join(' '), sonra: cut(f.slice(d.i + d.n, d.i + d.n + CTX)) }; }) }), 'utf8');
+        $('info').textContent = `${label}: ${T('altyazı yapay zekâyla denetleniyor')}`;
+        await st.run(py, [st.P.script('sub_check.py'), '--input', inp, '--out', out, '--llama', llama, '--model', model], 'info', null);
+        picks = JSON.parse(fs.readFileSync(out, 'utf8')).picks || null;
+      } catch (e) {
+        if (A.isCancelled && A.isCancelled()) throw e;
+        A.log('⚠ ' + T('Altyazı denetlenemedi, ilk döküm kullanılıyor: ') + e.message);
+      }
+    }
+    const took = asks.filter(({ gi, d }, i) => takeSecond(groups[gi].first, d, picks ? picks[i] : ''));
+    A.log(`✔ ${label}: ${T('Altyazı yapay zekâyla denetlendi')}: ${took.length} ${T('kelime düzeltildi')}` +
+      (took.length ? ' (' + took.slice(0, 8).map(({ gi, d }) => `${groups[gi].first.slice(d.i, d.i + d.n).map((w) => w.text).join(' ')} → ${d.b.map((w) => w.w).join(' ')}`).join(', ') + (took.length > 8 ? '...' : '') + ')' : ''));
+    return groups.map((g, gi) => mergeSecond(g.first, took.filter((x) => x.gi === gi).map((x) => x.d).concat(drop[gi])));
+  }
   // Kurallar Turkce icin: baska dildeki dokume dokunulmaz
   const wants = (tr, lang) => enabled() && tr.chk !== VERSION && A.S.resolveLang(lang, tr.lang) === 'tr';
-  window.ACSUBCHECK = { run, wants, enabled, VERSION };
+  window.ACSUBCHECK = { run, second, latinOnly, broken, wants, enabled, VERSION };
 })();

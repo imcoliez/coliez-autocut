@@ -21,7 +21,9 @@
   console.error = (...a) => { keep('console', a.map(String).join(' ')); origErr(...a); };
 
   const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
-  const LONG_KEYS = /dict|curses|insults|learn|history|logocands|cands/i;
+  const LONG_KEYS = /dict|curses|insults|learn|history|logocands|cands|channel|coliez_sub|_tpl/i;   // kanal ve sablon: kisiyi tanitir
+  const WAIT_MS = 15000, PROC_MS = 20000;   // Premiere ya da bir arac takiliyken de rapor cikar
+  const within = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('cevap vermedi')), WAIT_MS))]);
   function settingsDump() {
     const out = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -40,18 +42,18 @@
     return out.sort().join('\n');
   }
   async function cmdLine(exe, args) {
-    try { const r = await A.runProc(exe, args); return String(r.text || '').split(/\r?\n/).filter(Boolean).slice(0, 3).join(' | '); } catch (e) { return 'çalışmadı: ' + e.message; }
+    try { const r = await A.runProc(exe, args, { timeout: PROC_MS }); return String(r.text || '').split(/\r?\n/).filter(Boolean).slice(0, 3).join(' | '); } catch (e) { return 'çalışmadı: ' + e.message; }
   }
   // Windows kullanici adi hicbir yazimda kalmaz: C:\\Users\\Ad, C:/Users/Ad, ayarlardaki cift ters bolu, file:/// adresi, kisa ad (ELIFYI~1)
   const USER_DIR = /([a-z]:[\\/]+(?:Users|Kullan[ıi]c[ıi]lar)[\\/]+)[^\\/"'<>|:*?\r\n]+/gi;
-  const maskHome = (s) => s.replace(new RegExp(os.homedir().replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'gi'), '%USERPROFILE%').replace(USER_DIR, '$1<kullanici>');
+  const maskHome = (s) => s.replace(new RegExp(os.homedir().split(/[\\/]+/).map((x) => x.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('[\\\\/]+'), 'gi'), '%USERPROFILE%').replace(USER_DIR, '$1<kullanici>');
   async function build() {
     const rt = path.join(process.env.LOCALAPPDATA || os.homedir(), 'ColiezAutoCut', 'runtime');
     const read = (f) => { try { return fs.readFileSync(path.join(rt, f), 'utf8').trim(); } catch (e) { return '(yok)'; } };
     let pr = '?';
-    try { pr = String(await A.evalJSX('app.version + " (" + app.build + ")"')); } catch (e) { /* yok */ }
+    try { pr = String(await within(A.evalJSX('app.version + " (" + app.build + ")"'))); } catch (e) { /* yok */ }
     let eng = null;
-    try { eng = await A.detectEngine(); } catch (e) { /* yok */ }
+    try { eng = await within(A.detectEngine()); } catch (e) { /* yok */ }
     const py = eng && eng.py;
     const parts = [
       '# Coliez Studio hata kaydı',

@@ -93,6 +93,21 @@
       cep.evalScript(jsxSafe(code), (r) => { clearTimeout(t); resolve(hostReply(r)); });
     });
   }
+  // Uzun is surerken baska sequence acilmis olabilir (kullanici, yedek, alt sequence): islenen sequence kimligiyle
+  // yeniden acilir ve dogrulanir. Acilamazsa hata: baska videoya ASLA dokunulmaz.
+  const OPEN_TRIES = 5, OPEN_WAIT_MS = 400;
+  async function ensureSeq(id) {
+    if (!id) return;
+    for (let i = 0; i < OPEN_TRIES; i++) {
+      if (i) await sleep(OPEN_WAIT_MS);
+      const r = String(await evalJSX(`openSeq(${JSON.stringify(id)})`));
+      if (r === 'OK|1') log('ℹ ' + T('Başka bir sequence açılmıştı, işlenen sequence geri açıldı.'));
+      if (r.indexOf('OK') === 0) return;
+    }
+    throw new Error(T('Başka bir sequence açılmış, işlenen sequence geri açılamadı: kalan adımlar yapılmadı.'));
+  }
+  let jobSeq = '';   // suren isin (sourceJob) klipleri hangi sequence'ten okundu
+  const holdSeq = () => ensureSeq(jobSeq);
   function setProgress(x) { $('prog').style.width = Math.round(100 * x) + '%'; }
   function fmt(sec) {
     sec = Math.max(0, Math.round(sec));
@@ -801,6 +816,7 @@
       let info;
       try { info = JSON.parse(raw); } catch (e) { fetchErr = 'Premiere yanıtı okunamadı: ' + String(raw).slice(0, 200); log('⚠ ' + fetchErr); return null; }
       if (info.error) { fetchErr = info.error; log('⚠ ' + info.error); return null; }
+      if (seqId && info.seqId !== seqId) { fetchErr = I18N.tx('Aktif sequence değişti, işlem durduruldu. Doğru sequence\'i açıp tekrar analiz et.'); log('⚠ ' + fetchErr); return null; }
       total = info.total; seqId = info.seqId; fps = info.fps; skipped += info.skipped;
       if (info.skip) for (const k of Object.keys(skip)) skip[k] += info.skip[k] || 0;
       for (const c of info.clips) all.push(c);
@@ -874,7 +890,7 @@
     const anT0 = Date.now();
     try {
       const f = await fetchClips();
-      if (!f) return;
+      if (!f) { lastOutcome = { type: 'fail', msg: fetchErr || T('Kaynak okunamadı, Kayıt sekmesine bak.') }; return; }
       const { info, clips } = f;
       // eski analizlerin belegini bosalt (uzun videolarda bellek)
       const keep = new Set(clips.map((c) => c.key));
@@ -910,6 +926,7 @@
           log('⚠ Konuşma koruması çalışmadı: ' + e.message + ' — koruma OLMADAN devam ediliyor, kesimleri kontrol et.');
         }
       }
+      await ensureSeq(info.seqId);
       const endAt = parseFloat(await evalJSX('getSeqEnd()'));
       state = { seqId: info.seqId, fps: info.fps, clips: usable, endAt, tracks: f.tracks, analyzeMs: Date.now() - anT0 };
       log(`${usable.length} klip analiz edildi.`);
@@ -918,6 +935,7 @@
       setStage(2);
     } catch (e) {
       log('⚠ ' + e.message);
+      lastOutcome = { type: 'fail', msg: e.message };
     } finally {
       busy = false;
       $('stop').style.display = 'none';
@@ -934,6 +952,7 @@
       job.dropped.push(c); job.doneCount--; job.savedDone -= c[1] - c[0];
     }
   }
+  const REOPEN_MAX = 5;
   async function runCutJob(job) {
     let chunkSize = job.chunkSize || 8, fails = 0;
     const total = job.allCuts.length, startDone = job.doneCount, t0 = Date.now();
@@ -967,6 +986,7 @@
         job.razorMiss = (job.razorMiss || 0) + (parseInt(parts[5] || '0', 10) || 0);
         if (parts[7]) job.razorErr = parts.slice(7).join('|');
         fails = 0;
+        job.reopened = 0;
         job.consecBad = [];
         const dt = Date.now() - ts;
         job.activeMs = (job.activeMs || 0) + dt;
@@ -981,7 +1001,12 @@
         renderModal();
       } else {
         const msg = parts[1] || r;
-        if (/sequence (degisti|değişti|changed)/i.test(msg)) { log('⚠ ' + msg); job.fatal = true; break; }
+        if (/sequence (degisti|değişti|changed)/i.test(msg)) {
+          // applyChunk hicbir seye dokunmadan dondu: dogru sequence geri acilip ayni kesimlerden surer
+          const back = (job.reopened = (job.reopened || 0) + 1) <= REOPEN_MAX && await ensureSeq(job.seqId).then(() => true, () => false);
+          if (back) continue;
+          log('⚠ ' + msg); job.fatal = true; break;
+        }
         // hatadan once biten kesimler listeden duser: saglari kaydi, bir daha uygulanirsa konusma silinir
         const did = Math.min(n, parseInt(parts[2], 10) || 0);
         if (did) {
@@ -1163,8 +1188,17 @@
   }
 
   // ---------- hizli mod: yeni sequence (XML) ----------
+  // Kesilmis sequence'in adi: "<ad> (kesilmiş)" / "(cut)". Eski surumun "(Coliez)" eki de taninir; ek ust uste binmez (jsx/tools.jsx toolWorkInfo ile ayni)
+  const CUT_TAG = '\\((?:Coliez|kesilmiş|cut)\\)';
+  function cutName(name) {
+    const base = String(name || '').replace(new RegExp(`(?:\\s*${CUT_TAG})+\\s*$`), '').trim() || 'Video';
+    return `${base} (${I18N.lang === 'en' ? 'cut' : 'kesilmiş'})`;
+  }
   // Premiere'de binlerce razor/ripple yerine tek bir iceri aktarma. Orijinal sequence'e dokunmaz.
-  async function buildAndImportXml(clips, cuts, fps) {
+  // Donus: {ok, name, seqId, end (beklenen uzunluk)} | {ok: false} (sequence olusmadi) | {ok: false, stop: mesaj} (olustu ya da
+  // olusmus olabilir: orijinali yerinde kesmeye GECILMEZ)
+  async function buildAndImportXml(clips, cuts, fps, seqId) {
+    await ensureSeq(seqId);
     const fmtInfo = JSON.parse(await evalJSX('getSeqFormat()'));
     if (fmtInfo.error) { log('⚠ ' + fmtInfo.error); return { ok: false }; }
     const pieces = D.postCutPieces(clips, cuts, true);
@@ -1179,21 +1213,39 @@
       });
     }
     const xml = D.buildXmeml({
-      name: `${fmtInfo.name} (Coliez)`, fps, width: fmtInfo.w, height: fmtInfo.h,
+      name: cutName(fmtInfo.name), fps, width: fmtInfo.w, height: fmtInfo.h,
       audioRate: fmtInfo.audioRate || 48000, media
     });
     const file = path.join(outDir(), `sequence_${stamp()}.xml`);
     fs.writeFileSync(file, xml, 'utf8');
     log(`XML yazıldı (${pieces.length} parça): ${file}`);
     log('Premiere XML\'i içeri alıyor, çok kesimde bu birkaç dakika sürebilir...');
-    const r = String(await evalJSXTimeout('importXml(' + JSON.stringify({ path: file }) + ')', 1800000));
-    const q = r.split('|');
-    if (q[0] === 'OK') {
-      log(`✔ Yeni sequence oluşturuldu: "${q[1]}". Orijinal sequence'e dokunulmadı. (Müzik / B-roll / efektler taşınmaz.)`);
-      return { ok: true, name: q[1], seqId: q[2] };
+    let r = '';
+    try { r = String(await evalJSXTimeout('importXml(' + JSON.stringify({ path: file, name: cutName(fmtInfo.name) }) + ')', 1800000)); }
+    catch (e) { log('⚠ ' + e.message); }
+    const q = r.split('|'), name = q.slice(2).join('|');
+    let opened = q[0] === 'OK';
+    if (q[0] === 'NOACT') opened = await ensureSeq(q[1]).then(() => true, () => false);
+    if (opened) {
+      log(`✔ Yeni sequence oluşturuldu: "${name}". Orijinal sequence'e dokunulmadı. (Müzik / B-roll / efektler taşınmaz.)`);
+      return { ok: true, name, seqId: q[1], end: pieces.reduce((a, p) => Math.max(a, p.tStart + p.mEnd - p.mStart), 0) };
+    }
+    if (q[0] !== 'ERR') {
+      const stop = q[0] === 'NOACT' ? `${T('Kesilmiş sequence oluşturuldu ama açılamadı. Orijinal videona dokunulmadı. Project panelinden şu sequence\'i çift tıklayıp aç')}: ${name}`
+        : T('Premiere kesilmiş sequence\'i oluştururken cevap vermedi. Orijinal videona dokunulmadı. Premiere\'i kontrol edip tekrar dene.');
+      log('⚠ ' + stop);
+      return { ok: false, stop };
     }
     log('⚠ Premiere XML\'i içeri alamadı: ' + (q[1] || r) + '\n  XML dosyasını File > Import ile elle içeri alabilirsin: ' + file);
     return { ok: false };
+  }
+
+  // Calisilan sequence gercekten kesilmis olan mi: uzunlugu kesimden sonra beklenenle tutmali (yanlis videoya islenmesin)
+  const LEN_TOL_SEC = 3, LEN_TOL_SHARE = 0.01;
+  async function checkCutLength(want) {
+    const end = parseFloat(await evalJSX('getSeqEnd()'));
+    if (!(want > 0) || !(end > 0) || Math.abs(end - want) <= Math.max(LEN_TOL_SEC, want * LEN_TOL_SHARE)) return;
+    throw new Error(`${T('Açık sequence kesilmiş video değil: başka bir videoya dokunulmasın diye durduruldu.')} (${fmt(end)}, ${T('beklenen')} ${fmt(want)})`);
   }
 
   let LASTREPORT = null;
@@ -1404,7 +1456,10 @@
   $('mreport').onclick = async () => { await evalJSX('openFolder(' + JSON.stringify(outDir()) + ')'); };
 
   // kesimden sonraki adimlar: ses gecisi, altyazi (seqId: son halini tasiyan sequence)
+  // Donus: yapilamayan adimlar ('fade' | 'tlsubs' | 'cens')
   async function postSteps(seqId, job, applied) {
+    const missed = [];
+    await ensureSeq(seqId);
     if (job.ripple && $('fade').checked) {
       const joints = [];
       let rem = 0;
@@ -1420,23 +1475,25 @@
       }) + ')', 900000));
       const q = r2.split('|');
       if (q[0] === 'OK') log(`Geçiş: ${q[1]} eklendi, ${q[2]} atlandı, ${q[3]} başarısız.`);
-      else log('⚠ ' + (q[1] || r2));
+      else { missed.push('fade'); log('⚠ ' + (q[1] || r2)); }
     }
     const wantSubs = $('subs').checked, wantCens = $('cens').checked;
-    if (!wantSubs && !wantCens) return;
+    if (!wantSubs && !wantCens) return missed;
     let tw = null;
     mStepTo(wantSubs ? 'Altyazı' : 'Sansür');
     try { tw = await timelineWords(job.clips, applied, job.ripple, wantSubs ? T('Altyazı') : T('Sansür'), wantSubs); }
-    catch (e) { log('⚠ Konuşma tanınamadı: ' + e.message); return; }
+    catch (e) { log('⚠ Konuşma tanınamadı: ' + e.message); return missed.concat(wantSubs ? 'tlsubs' : [], wantCens ? 'cens' : []); }
     if (wantSubs) {
-      try { await generateSubtitles(job.clips, applied, job.ripple, seqId, tw.words, job.fps, $('subedit').checked); } catch (e) { log('⚠ Altyazı: ' + e.message); }
+      try { await generateSubtitles(job.clips, applied, job.ripple, seqId, tw.words, job.fps, $('subedit').checked); } catch (e) { missed.push('tlsubs'); log('⚠ Altyazı: ' + e.message); }
     }
     if (wantCens) {
       mStepTo('Sansür');
       // hizli modda (yeni sequence) ses farkli track'lere dagilir: tum track'lerde ayni medyayi sustur
       const tracks = seqId === job.seqId ? job.tracks : [];
-      try { await censorFlow(seqId, job.fps, job.clips, tracks, tw); } catch (e) { log('⚠ Sansür: ' + e.message); }
+      try { if (!(await censorFlow(seqId, job.fps, job.clips, tracks, tw)) || (censorState && censorState.missed)) missed.push('cens'); }
+      catch (e) { missed.push('cens'); log('⚠ Sansür: ' + e.message); }
     }
+    return missed;
   }
 
   $('apply').onclick = async () => {
@@ -1467,6 +1524,13 @@
     busy = true; cancel = false; setStage(3);
     $('analyze').disabled = true; $('stop').style.display = 'block'; setProgress(0);
     resume = null; setButtons();
+    try { await ensureSeq(job.seqId); } catch (e) {
+      log('⚠ ' + e.message);
+      lastOutcome = { type: 'fail', msg: e.message };
+      if (!job.fresh) resume = job;   // sequence acilinca kaldigi yerden surer
+      busy = false; $('analyze').disabled = false; $('stop').style.display = 'none'; setStage(2); setButtons();
+      return;
+    }
     const method = $('method').value;
     let wantFast = job.fresh && job.ripple && (method === 'fast' || (method === 'auto' && job.allCuts.length > FAST_AUTO));
     // hizli mod yalnizca analiz edilen medyayi tasir: sequence'te baska icerik varsa bu calisma icin yerinde kesilir
@@ -1491,8 +1555,12 @@
     let finished = false, outcome = { type: 'fail', msg: 'İşlem tamamlanamadı.' };
     try {
       mStepTo('Hazırlık');
+      await ensureSeq(job.seqId);
       const endBefore = parseFloat(await evalJSX('getSeqEnd()'));
-      if (job.expectedEnd >= 0 && endBefore >= 0 && Math.abs(endBefore - job.expectedEnd) > 0.001) {
+      // durunca uzunluk olculemediyse (baska sequence acikti) beklenen uzunluk hesaplanir: kare yuvarlamasi kadar pay
+      const known = job.expectedEnd >= 0, guess = !known && job.cutFrom ? job.cutFrom.end - (job.ripple ? job.savedDone - job.cutFrom.saved : 0) : -1;
+      const wantEnd = known ? job.expectedEnd : guess, slack = known ? 0.001 : 0.5 + job.doneCount / (job.fps || 25);
+      if (wantEnd >= 0 && endBefore >= 0 && Math.abs(endBefore - wantEnd) > slack) {
         if (!job.fresh) resume = job;   // yanlis sequence acikti: dogrusu acilinca kaldigi yerden surer
         log('⚠ Timeline analizden / önceki işlemden sonra değişmiş. Tekrar analiz et.');
         outcome = { type: 'fail', msg: 'Timeline analizden / önceki işlemden sonra değişmiş. Panelde tekrar "Analiz et".' };
@@ -1504,17 +1572,20 @@
         if (method === 'auto') log(`ℹ ${job.allCuts.length} kesim: hızlı mod (yeni sequence) kullanılıyor. Yerinde kesmek için "Kesme yöntemi"ni değiştir.`);
         mStepTo('Yeni sequence');
         let r = { ok: false };
-        try { r = await buildAndImportXml(job.clips, job.allCuts, job.fps); } catch (e) { log('⚠ Hızlı mod hatası: ' + e.message); }
+        try { r = await buildAndImportXml(job.clips, job.allCuts, job.fps, job.seqId); } catch (e) { log('⚠ Hızlı mod hatası: ' + e.message); }
+        if (r.stop || (cancel && !r.ok)) { outcome = { type: 'fail', msg: r.stop || T('İptal edildi.') }; return; }
         if (r.ok) {
           job.fresh = false; job.remaining = []; job.doneCount = job.allCuts.length;
           job.savedDone = job.allCuts.reduce((a, [x, y]) => a + (y - x), 0);
           M.done = job.doneCount; M.saved = job.savedDone;
           finished = true;
-          await postSteps(r.seqId || job.seqId, job, job.allCuts);
+          await ensureSeq(r.seqId);
+          await checkCutLength(r.end);
+          const missed = await postSteps(r.seqId, job, job.allCuts);
           mStepTo('Rapor');
           const stats = writeReport(job);
           log('✔ Bitti.');
-          outcome = { type: 'ok', stats, dropped: 0 };
+          outcome = { type: 'ok', stats, dropped: 0, seqId: r.seqId, end: r.end, missed };
           return;
         }
         log('ℹ Hızlı mod olmadı, Premiere\'de yerinde kesmeye geçiliyor.');
@@ -1533,11 +1604,15 @@
             return;
           }
         }
+        await ensureSeq(job.seqId);   // yedek (kopya) acik kalmis olabilir
         job.fresh = false;
       }
       M.note = ''; mStepTo('Kesim');
       log(job.doneCount ? `Devam ediliyor (${job.remaining.length} kesim kaldı)...` : `Kesiliyor (${job.allCuts.length} kesim)...`);
+      job.cutFrom = endBefore >= 0 ? { end: endBefore, saved: job.savedDone } : null;
+      job.expectedEnd = -1;   // kesim surerken uzunluk degisir; sonunda yeniden olculur
       await runCutJob(job);
+      if (!job.fatal) await ensureSeq(job.seqId);
       const endAfter = parseFloat(await evalJSX('getSeqEnd()'));
       job.expectedEnd = endAfter;
       log(`${job.doneCount}/${job.allCuts.length} kesim yapıldı, ~${job.savedDone.toFixed(1)} sn ${job.ripple ? 'kısaldı' : 'boşluk bırakıldı'}${job.dropped.length ? `, ${job.dropped.length} atlandı` : ''}.`);
@@ -1574,15 +1649,15 @@
 
       finished = true;
       const droppedSet = new Set(job.dropped);
-      await postSteps(job.seqId, job, job.allCuts.filter((c) => !droppedSet.has(c)));
+      const missed = await postSteps(job.seqId, job, job.allCuts.filter((c) => !droppedSet.has(c)));
       mStepTo('Rapor');
       const stats = writeReport(job);
       log('✔ Bitti.');
-      outcome = { type: 'ok', stats, dropped: job.dropped.length, perCut };
+      outcome = { type: 'ok', stats, dropped: job.dropped.length, perCut, seqId: job.seqId, end: endAfter, missed };
     } catch (e) {
       log('⚠ ' + e.message);
       outcome = { type: 'fail', msg: e.message };
-      if (job.remaining && job.remaining.length && !finished && !job.fatal) {
+      if (job.remaining && job.remaining.length && !finished && !job.fatal && !job.fresh) {
         resume = job;
         log(`${job.remaining.length} kesim kaldı. "Devam et" ile sürdürebilirsin.`);
         outcome = { type: 'paused', remaining: job.remaining.length };
@@ -1611,10 +1686,11 @@
     busy = true; busyTitle = T('Yeni sequence oluşturuluyor'); cancel = false; setButtons();
     try {
       log(`Yeni sequence hazırlanıyor (${plan.cuts.length} kesim)...`);
+      await ensureSeq(state.seqId);
       // elle secildi: engellenmez ama yeni sequence'e tasinmayacak icerik acikca soylenir
       const cx = await complexReasons();
       if (cx.list.length) log(`⚠ ${T('Yeni sequence\'e taşınmayacak içerik')}: ${cx.list.join(', ')}.`);
-      await buildAndImportXml(state.clips, plan.cuts, state.fps);
+      await buildAndImportXml(state.clips, plan.cuts, state.fps, state.seqId);
     } catch (e) { log('⚠ ' + e.message); }
     finally { busy = false; updateInfo(); setButtons(); }
   };
@@ -2110,6 +2186,7 @@
     fs.writeFileSync(file, D.buildSrt(items), 'utf8');
     log(`${items.length} altyazı satırı üretildi: ${file}`);
     if (style === 'track' || style === 'both') {
+      await ensureSeq(seqId);
       const r = String(await evalJSX('importSubtitles(' + JSON.stringify({ seqId, path: file, name: path.basename(file) }) + ')'));
       const q = r.split('|');
       if (q[0] !== 'OK') log('⚠ Projeye aktarılamadı: ' + (q[1] || r) + '\n  SRT dosyasını Project paneline elle sürükleyebilirsin.');
@@ -2129,6 +2206,7 @@
   const OVERLAY_MAX_H = 1080;
   // Vurgulu / animasyonlu altyazi: ASS -> libass ile seffaf (alfa) MOV -> en ustteki video track'i
   async function styledSubtitles(lines, seqId, st, fpsIn, durIn) {
+    await ensureSeq(seqId);
     const fmtInfo = JSON.parse(String(await evalJSX('getSeqFormat()')));
     if (fmtInfo.error) throw new Error(fmtInfo.error);
     const fps = fpsIn || (state && state.fps) || 30;
@@ -2157,6 +2235,7 @@
     });
     if (cancel) throw new Error(T('İptal edildi.'));
     if (r.code !== 0 || !fs.existsSync(mov)) throw new Error(T('Katman çizilemedi: ') + r.text.slice(-300));
+    await ensureSeq(seqId);
     const q = String(await evalJSX('placeOverlay(' + JSON.stringify({ seqId, path: mov, scale: down < 1 ? 100 / down : 0 }) + ')')).split('|');
     if (q[0] !== 'OK') throw new Error(q[1] || q[0]);
     log(`✔ ${T('Vurgulu altyazı katmanı eklendi')}: V${q[1]} (${fmt((Date.now() - t0) / 1000)}). ${T('Rengi/boyutu değiştirmek için Altyazı sekmesinden tekrar üret.')}`);
@@ -2245,6 +2324,7 @@
     for (let o = 0; o < merged.length; o += CH) {
       if (cancel) { log('⚠ Sansür yarıda durduruldu.'); return false; }
       const part = merged.slice(o, o + CH);
+      await ensureSeq(st.seqId);
       const r = String(await evalJSXTimeout('censorChunk(' + JSON.stringify({
         seqId: st.seqId, fps: st.fps, ranges: part.map((x) => x.r), labels: part.map((x) => x.label),
         tracks: st.tracks, media: st.media, fade: 0.012, mute, mark, ducks, duckTrack, duckRanges: duckTrack < 0 ? merged.map((x) => x.r) : []
@@ -2257,6 +2337,7 @@
       await tick();
     }
     st.applied = true;
+    st.missed = nf;   // sesi kisilamayan aralik: "Hepsini yap" raporu sansuru tamam saymaz
     if (mute && !nm && nf) {
       // ordek konup kufur kisilmadiysa sonuc yanlis: basari gibi gosterme
       log(`⚠ Sansür yarım kaldı: ${nf} aralıkta küfrün sesi kısılamadı (konuşma klibi bulunamadı). Ördek sesleri A${duckTrack + 1} track'inde; o track'i silip sansürü tekrar dene.`);
@@ -2272,6 +2353,7 @@
   async function censorFlow(seqId, fps, clips, tracks, tw) {
     const items = await findCurses(tw, T('Sansür'));
     const media = [...new Set(clips.map((c) => c.media))];
+    await ensureSeq(seqId);
     censorState = { seqId, fps, items, tracks: tracks || [], media, applied: false, endAt: parseFloat(await evalJSX('getSeqEnd()')) };
     renderCensorList();
     if (!items.length) { log('ℹ Küfür bulunamadı, sansür gerekmedi.'); return true; }
@@ -2379,6 +2461,7 @@
     const js = statId ? jobStatus(statId) : null;
     try {
       const f = noFetch ? null : await fetchClips();
+      jobSeq = f ? f.info.seqId : '';
       if (!f && !noFetch) { if (js) js.end(false, fetchErr || T('Kaynak okunamadı, Kayıt sekmesine bak.')); return; }
       const r = await fn(f);
       if (js) js.end(r !== false, r === false ? T('Konuşma bulunamadı.') : (typeof r === 'string' ? r : okMsg || T('Bitti.')));
@@ -2388,7 +2471,7 @@
       log((cancel ? 'ℹ ' : '⚠ ') + msg);
       if (js) js.end(false, msg);
     } finally {
-      busy = false; $('analyze').disabled = false; $('stop').style.display = 'none';
+      busy = false; jobSeq = ''; $('analyze').disabled = false; $('stop').style.display = 'none';
       if (window.ACREMIND) window.ACREMIND.refresh();
       if (window.ACTOOLS_UI && window.ACTOOLS_UI.idle) window.ACTOOLS_UI.idle();   // Shorts onizlemeleri
       $('info').textContent = ''; setButtons(); renderCensorList();
@@ -2417,6 +2500,7 @@
     const text = [`# ${T('Video altyazısı')} (${T('süre')} ${ytTime(end)}) — ${T('zamanlar kesilmiş videoya göredir')}`, '']
       .concat(lines.map((l) => `[${ytTime(l.s)}] ${l.text}`)).join('\r\n') + '\r\n';
     let seqName = '';
+    await holdSeq();
     try { seqName = JSON.parse(String(await evalJSX('getSeqFormat()'))).name || ''; } catch (e) { /* adsiz devam */ }
     const dir = videoDir(seqName, 'Altyazı', (f.clips || []).map((c) => c.media).find(Boolean));
     const file = path.join(dir, `altyazi_metni_${stamp()}.txt`);
@@ -2455,7 +2539,8 @@
     return d;
   }
   // Ayni videonun ciktilari tek klasorde: kesim/yedek/fragman sequence adlarina eklenen ekler atilir
-  const baseVideoName = (name) => String(name || '').replace(/(\s*(\(Coliez\)|Kopya|Copy|kopya|copy|\d{0,2}\s*-\s*Fragman( \d+)?))+\s*$/g, '').trim();
+  const NAME_TAIL = new RegExp(`(\\s*(${CUT_TAG}|Kopya|Copy|kopya|copy|\\d{0,2}\\s*-\\s*Fragman( \\d+)?))+\\s*$`);
+  const baseVideoName = (name) => String(name || '').replace(NAME_TAIL, '').trim();
   // Ayni adli iki farkli kayit (ör. iki "Sequence 01") ciktilarini birbirinin uzerine yazmasin: video klasorunde kaynak
   // medyanin yolu (kaynak.json) tutulur; baska kaynaga aitse " (2)", " (3)"... kullanilir. source verilmezse bu oturumda
   // o ad icin son secilen klasor kullanilir.
@@ -2526,6 +2611,7 @@
   $('censfind').onclick = () => sourceJob(async (f) => {
     const tw = await timelineWords(f.clips, [], true, T('Sansür'), false);
     const items = await findCurses(tw, T('Sansür'));
+    await holdSeq();
     censorState = { seqId: f.info.seqId, fps: f.info.fps, items, tracks: f.tracks, media: [...new Set(f.clips.map((c) => c.media))], applied: false, endAt: parseFloat(await evalJSX('getSeqEnd()')) };
     log(items.length ? `${items.length} küfür bulundu. Listeyi kontrol et, sonra "Seçilenleri sansürle".` : 'Küfür bulunamadı.');
     return items.length ? `${items.length} ${T('küfür bulundu')}` : T('Küfür bulunamadı.');
@@ -2535,6 +2621,7 @@
     busy = true; cancel = false; busyTitle = T('Sansür uygulanıyor'); setButtons(); $('stop').style.display = 'block';
     const js = jobStatus('censstat');
     try {
+      await ensureSeq(censorState.seqId);
       const endNow = parseFloat(await evalJSX('getSeqEnd()'));
       if (Math.abs(endNow - censorState.endAt) > 0.02) { censorState = null; throw new Error(T('Timeline küfürler bulunduktan sonra değişmiş: yanlış yer susmasın diye "Küfürleri bul"a yeniden bas.')); }
       const ok = await applyCensor(censorState);
@@ -2829,13 +2916,19 @@
   }
   $('oneclick').onclick = async () => {
     if (busy) return;
-    if (resume) { await $('apply').onclick(); return; }
+    if (resume) {
+      // yarim kalan kesim baska bir videonunsa ona dokunulmaz, acik olan video bastan analiz edilir
+      let cur = '';
+      try { cur = JSON.parse(String(await evalJSX('toolSeqInfo()'))).seqId || ''; } catch (e) { cur = ''; }
+      if (!cur || cur === resume.seqId) { await $('apply').onclick(); return; }
+      resume = null;
+    }
     await $('analyze').onclick();
     if (state && plan && plan.cuts.length && !busy) await $('apply').onclick();
     else if (state && plan && !plan.cuts.length && !busy) {
       // sessizligi olmayan temiz video kesim hatasi degildir
       log('✔ ' + T('Kesilecek yer yok: videoda sessizlik bulunmadı.'));
-      lastOutcome = { type: 'ok', none: true, msg: T('Kesilecek yer yok') };
+      lastOutcome = { type: 'ok', none: true, msg: T('Kesilecek yer yok'), seqId: state.seqId };
     }
   };
 
@@ -3086,7 +3179,7 @@
   window.ACF = {
     $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
     evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
-    generateSubtitles, styledSubtitles, relisten, scoreTexts, transcriptModel, detectedLang, D, S, WIN,
+    ensureSeq, holdSeq, checkCutLength, generateSubtitles, styledSubtitles, relisten, scoreTexts, transcriptModel, detectedLang, D, S, WIN,
     VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, videoFound, rootDir, runPs, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),
     aiSoon: (on) => { aiAhead = !!on; if (window.ACSTUDIO && window.ACSTUDIO.hold) window.ACSTUDIO.hold(aiAhead); }, isBusy: () => busy, isCancelled: () => cancel, resetCancel: () => { cancel = false; }, baseVideoName, preflight, setAutoStreams, backupOnce, procs, killAll

@@ -94,6 +94,9 @@
     return s;
   }
 
+  // Elle yazilan bolum numarasi yazildigi videonundur. was: son kullanildigi video {key, no}; ayni sayi baska videoda 0 (otomatik) olur.
+  const episodeFor = (was, key, no) => (no > 0 && !(was && was.key !== key && was.no === no) ? Math.floor(no) : 0);
+
   // Hugging Face 'internetsiz' / 'onbellekte yok' hatalari: konusma/ses modelleri hic inmemis demektir
   const HF_MISSING = /LocalEntryNotFoundError|HF_HUB_OFFLINE|offline mode is enabled|outgoing traffic has been disabled|cannot find the requested files in the (local |disk )?cache|Cannot find an appropriate cached snapshot|couldn't connect to 'https:\/\/huggingface\.co'/i;
   const isModelMissing = (text) => HF_MISSING.test(String(text || ''));
@@ -295,7 +298,7 @@
     return null;
   }
 
-  const api = { findCalls, groupCalls, panelSpots, shortPanelSpot, parseProgress, errorText, describe, normalizeChannel, creatorName, isModelMissing, withPcInfo };
+  const api = { findCalls, groupCalls, panelSpots, shortPanelSpot, parseProgress, errorText, describe, normalizeChannel, creatorName, isModelMissing, withPcInfo, episodeFor };
   // CEP panelinde Node acik: 'module' de tanimli. Bu yuzden panele HER ZAMAN yazilir (else degil).
   root.ACSTUDIOCORE = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

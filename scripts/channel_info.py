@@ -277,7 +277,9 @@ def channel_id_from_page(ch):
 
 def parse_rss(xml_text):
     root = ET.fromstring(xml_text)
-    return [e.findtext(ATOM + 'title') for e in root.findall(ATOM + 'entry') if e.findtext(ATOM + 'title')]
+    # '#shorts' yazilmamis Shorts de linkinden taninir: uzun video baslik kalibini bozmasin
+    links = lambda e: ' '.join(x.get('href') or '' for x in e.findall(ATOM + 'link'))  # noqa: E731
+    return [e.findtext(ATOM + 'title') for e in root.findall(ATOM + 'entry') if e.findtext(ATOM + 'title') and '/shorts/' not in links(e)]
 
 
 def titles_rss(ch, cid=''):

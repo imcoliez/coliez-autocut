@@ -103,3 +103,48 @@ test('extension folder with # in its path: main.js and boot.js decode it fully',
     assert.doesNotMatch(s, /decodeURI\(/, f);
   }
 });
+
+test('yarım inen dosya boş yer hesabına ikinci kez sayılmaz', WIN, () => {
+  const out = runPs(`
+    Invoke-Expression (Get-AiFunction 'Get-PartBytes')
+    New-Item -ItemType Directory -Force -Path (Join-Path $RT 'm') | Out-Null
+    $f = [pscustomobject]@{ dest = 'm/x.gguf'; size = 1000 }
+    "YOK=$(Get-PartBytes $f)"
+    [IO.File]::WriteAllText((Join-Path $RT 'm\\x.gguf.s0.p1'), 'x' * 300); [IO.File]::WriteAllText((Join-Path $RT 'm\\x.gguf.s0.p2.tmp'), 'x' * 100); [IO.File]::WriteAllText((Join-Path $RT 'm\\y.gguf.s0.p1'), 'x' * 50)
+    "VAR=$(Get-PartBytes $f)"
+    [IO.File]::WriteAllText((Join-Path $RT 'm\\x.gguf.s1.p1'), 'x' * 900)
+    "UST=$(Get-PartBytes $f)"`);
+  assert.match(out, /YOK=0\b/); assert.match(out, /VAR=400\b/); assert.match(out, /UST=1000\b/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'scripts', 'setup-ai.ps1'), 'utf8'), /\$room = .*Get-PartBytes \$f/);
+});
+
+test('"Tekrar dene": reddedilen VC++ izni yeni kurulumda yeniden sorulur', WIN, () => {
+  const src = fs.readFileSync(path.join(ROOT, 'scripts', 'setup-runtime.ps1'), 'utf8'), a = src.indexOf("Remove-Item -LiteralPath (Join-Path $RT 'vc_declined.txt')"), b = src.indexOf('if (-not (Install-Vc))');
+  assert.ok(a > 0 && a < b);
+  const out = runPs(`
+    function Test-Vc { return $false }
+    $script:Asked = 0
+    function Get-Url { $script:Asked++; return $false }
+    Write-Ptr 'vc_declined.txt' 'x'
+    [void](Install-Vc); "ONCE=$($script:Asked)"
+    ${src.slice(a, src.indexOf('\n', a)).trim()}
+    [void](Install-Vc); "SONRA=$($script:Asked)"`);
+  assert.match(out, /ONCE=0\b/); assert.match(out, /SONRA=2\b/);
+});
+
+test('disk space: only the speech models that are missing are counted', WIN, () => {
+  const out = runPs(`
+    $script:Hub = Join-Path $RT 'hub'
+    function Get-HfHub { return $script:Hub }
+    function Show-Need($n) { "$n=$([math]::Round((@((Get-CoreNeed).Values) | Measure-Object -Sum).Sum, 1).ToString([Globalization.CultureInfo]::InvariantCulture))" }
+    Show-Need 'HIC'
+    foreach ($m in 'small', 'large-v3-turbo', 'medium') {
+      $d = Join-Path $script:Hub "models--x--faster-whisper-$m\\snapshots\\1"; New-Item -ItemType Directory -Force -Path $d | Out-Null
+      [IO.File]::WriteAllText((Join-Path $d 'model.bin'), 'x')
+      Show-Need $m
+    }`), n = (k) => +new RegExp(`^${k}=(.+)$`, 'm').exec(out)[1];
+  const all = n('HIC'), none = n('medium');
+  assert.ok(Math.abs(all - none - 3.5) < 0.11, out);
+  assert.ok(n('small') < all - 0.3 && n('small') > none + 2.5, out);
+  assert.ok(n('large-v3-turbo') < none + 1.7 && n('large-v3-turbo') > none + 1.2, out);
+});

@@ -89,6 +89,21 @@
     const rest = s.replace(/^.*?kapa(?:k|g)\S*/, '').replace(FILLER, ' ').trim().split(/\s+/);
     return WISH.test(s) && !SETTING.test(s) && !ASK.test(s) && !/\btane\b/.test(s) && rest.length > 1 && !/^\d+$/.test(rest[0]) ? { id: 'kapak_degistir', deger: text.trim() } : null;
   }
+  // "Shorts kapağı yap" anahtari: "shortslara kapak yapma", "shorts kapaklarını aç", "5 shorts çıkar kapaksız". Uzun videonun kapagiyla karismaz
+  const COVER = 'kapa(?:k|g)(?:i|ini|lar|lari|larini)?', SC_OFF = 'yapma|yapmasin|yapilmasin|cizme|cikarma|uretme|ekleme|koyma|olmasin|istemiyorum|istemem|kapat|kapali olsun|kaldir|gerek yok', SC_ON = 'yap|ciz|ekle|koy|olsun|istiyorum|ac|acik olsun';
+  const SC = new RegExp(`\\b${COVER}(?: (?:yapmayi|cizmeyi|yapma ozelligini|yapma ayarini|ozelligini|ayarini))? (?:(${SC_OFF})|(${SC_ON}))\\b`), BARE = /\b(?:kapaksiz|kapak olmadan)\b/;
+  const SC_EN = /^(?:please )?(?:(turn off|disable|dont make|do not make|no)|turn on|enable) (?:the )?(?:shorts? (?:covers?|thumbnails?)|(?:covers?|thumbnails?) (?:for|on) (?:the |my )?shorts?)(?: please)?$/;
+  // near: ayni mesajin onceki parcasinda Shorts gecti ("5 shorts çıkar, kapak yapma"). Donus: isler ya da null
+  function shortsCover(raw, near) {
+    const s = fold(String(raw).replace(/['’]/g, '')), en = SC_EN.exec(s), set = (off) => ({ id: 'vr_cover', deger: off ? 'kapat' : 'aç' });
+    if (en) return [set(en[1])];
+    const m = SC.exec(s), off = m ? !!m[1] : BARE.test(s);
+    if (!m && !off || !(/\bshort/.test(s) || near && off)) return null;
+    const left = s.replace(m ? m[0] : BARE, ' ').replace(/\s+/g, ' ').trim();
+    if (!left.replace(/\bshort\S*/, ' ').replace(FILLER, ' ').replace(/\b(?:da|de|artik|olan|kendi)\b/g, ' ').trim()) return [set(off)];
+    const job = off && clause(left);   // "5 shorts çıkar kapak yapma": hem ayar hem is
+    return job && job.id === 'shorts_yap' ? [set(true), job] : null;
+  }
   // Donus: [{id, deger}] ya da null (model karar versin)
   function parse(text) {
     const s = fold(text);
@@ -98,8 +113,11 @@
     if (/\?/.test(text)) return null;
     const one = direct(s) || link(text) || gameName(text) || premiere(text) || wish(text, s);
     if (one) return [one];
-    const got = String(text).split(/[,;.\n]+|\s+(?:ve|sonra|ardından|and|then)\s+/i).map(clause).filter((x) => x !== null);
-    return got.length && got.every(Boolean) ? got : null;
+    let near = false;
+    const got = String(text).split(/[,;.\n]+|\s+(?:ve|sonra|ardından|and|then)\s+/i).map((p) => { const c = shortsCover(p, near) || clause(p); near = near || /\bshort/.test(fold(p)); return c; }).filter((x) => x !== null);
+    if (!got.length || !got.every(Boolean)) return null;
+    const jobs = [].concat(...got), set = (j) => !coreOf(j.id);
+    return jobs.filter(set).concat(jobs.filter((j) => !set(j)));   // ayar once: cikarilan Shorts'lara yetissin
   }
 
   // Model bazen ayar degisikliginin yanina istenmeyen buyuk isi de ekler ("sureyi 45 yap" -> Shorts cikarma): acikca istenmediyse atilir
@@ -108,11 +126,12 @@
     const big = (j) => coreOf(j.id) && NOUN.some((n) => n[0] === j.id);
     if (!query || jobs.every(big) || !jobs.some(big)) return jobs;
     const parts = String(query).split(/[,;.\n]+|\s+(?:ve|sonra|ardından|and|then)\s+/i);
-    return jobs.filter((j) => !big(j) || parts.some((p) => { const c = clause(p), s = fold(p); return (c && c.id === j.id) || (NOUN.find((n) => n[0] === j.id)[1].test(s) && START.test(s)); }));
+    return jobs.filter((j) => !big(j) || parts.some((p) => { const c = clause(p), s = fold(p); return (c && c.id === j.id) || (shortsCover(p) || []).some((x) => x.id === j.id) || (NOUN.find((n) => n[0] === j.id)[1].test(s) && START.test(s)); }));
   }
 
   // ---------- paneldeki ayarlar ----------
-  const SKIP = /^(?:all_go|all_game|th_game|all_stop|all_pause|stop|m(?:stop|report|close)|bstop|viewall|censfilein|th_go|vr_auto|vr_find|oneclick|analyze|subonly|m_go|th_save|th_wishgo|vr_cwishgo|th_wish|vr_cwish|v_channel|ch2_find|th_n|vr_n|m_desc|m_tags|diagsave2|censfind|censapply)$/;
+  // all_shcover: Shorts sekmesindeki vr_cover'in ana sekmedeki esi, ayar bir kez sunulur
+  const SKIP = /^(?:all_go|all_game|all_shcover|th_game|all_stop|all_pause|stop|m(?:stop|report|close)|bstop|viewall|censfilein|th_go|vr_auto|vr_find|oneclick|analyze|subonly|m_go|th_save|th_wishgo|vr_cwishgo|th_wish|vr_cwish|v_channel|ch2_find|th_n|vr_n|m_desc|m_tags|diagsave2|censfind|censapply)$/;
   // Ekranda yan yana duran, tek basina adi belli olmayan ayarlar
   const NAMES = { vr_cl1: 'Birinci satırın yazısı', vr_cl2: 'İkinci satırın yazısı', th_l1: 'Birinci satırın yazısı', th_l2: 'İkinci satırın yazısı', vr_csize: 'Kapak yazısının boyutu', th_size: 'Kapak yazısının boyutu', vr_clogosize: 'Oyun logosunun boyutu', vr_barcol: 'İlerleme çubuğunun rengi', vr_hooktxt: 'Üst başlık metni', vr_hookdur: 'Üst başlığın süresi', vr_hookcol: 'Üst başlığın rengi', vr_endpre: 'Hazır bitiş yazısı', vr_end: 'Bitiş yazısının metni', vr_endsec: 'Bitiş yazısının süresi', vr_endcol: 'Bitiş yazısının rengi', vr_endstyle: 'Bitiş yazısının görünümü', vr_endboxcol: 'Bitiş yazısının kutu rengi', th_owncol: 'Kapak yazısının kendi rengi', th_glowcol: 'Karakter ışığının rengi', th_mark: 'İşaretin şekli', th_mcol: 'İşaretin rengi', th_eppos: 'Bölüm numarasının köşesi', subcolor: 'Altyazı vurgu rengi', subsize: 'Altyazı boyutu', subpreset: 'Altyazı stili', vr_len: 'Shorts klip uzunluğu (süre)' };
   const area = (id, tab) => (/^th_/.test(id) ? 'Kapak' : /^vr_c(?!over|lean)/.test(id) ? 'Shorts kapağı' : /^vr_/.test(id) ? 'Shorts' : tab);
@@ -163,7 +182,7 @@
 
   const NOW = ['durdur', 'duraklat', 'sekme_ac'];   // surmekte olan isi beklemez
   const instant = (jobs) => !!jobs && jobs.length > 0 && jobs.every((j) => NOW.indexOf(j.id) >= 0);
-  const api = { fold, parse, instant, related, line, fit, trim, wants, CORE, coreOf, RISKY };
+  const api = { fold, SKIP, parse, instant, related, line, fit, trim, wants, CORE, coreOf, RISKY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window === 'undefined' || !window.ACF) return;
 

@@ -245,3 +245,28 @@ test('pictureChains: inputs start at base, gaps use no input, different sizes ar
   assert.match(g[2], /^\[4:v:0\]/);
   assert.match(g[3], /concat=n=3/);
 });
+
+test('isSlang: clean words that only start like slang are allowed', () => {
+  for (const w of ['lazım', 'laf', 'langırt', 'götürüyorum', 'sikke', 'sıçradı', 'boks', 'ulandı', 'Sgr']) assert.ok(!X.isSlang(w), w);
+  for (const w of ['lan', 'Ulan!', 'la', 'lannn', 'amk', 'aq', 'mk', 'oç', 'siktir', 'hassiktir', 'sıçtım', 'göte', 'boktan', 'piç', 'laan', 'ulaan', 'oçlar']) assert.ok(X.isSlang(w), w);
+});
+test('punchLine: English speech keeps its own capital I', () => {
+  assert.strictEqual(X.punchLine([{ text: 'this is insane' }], 40, 'en'), 'THIS IS INSANE!');
+  assert.strictEqual(X.punchLine([{ text: 'bu inanılmaz bir iş' }], 40), 'BU İNANILMAZ BİR İŞ!');
+});
+test('cameraPlan: wide shots never leave a flash of a shot behind', () => {
+  for (let len = 100; len < 400; len += 3) {
+    const p = X.cameraPlan([new Array(len).fill(-20), new Array(len).fill(-60)], 0.1, { minShot: 2.5, maxShot: 10, wide: true });
+    assert.ok(p.every((g) => g.e - g.s >= 2.49), len + ': ' + JSON.stringify(p));
+    assert.ok(Math.abs(p[p.length - 1].e - len * 0.1) < 1e-6);
+  }
+});
+test('decodeText: UTF-8, UTF-16 and old Turkish Windows files all read correctly', () => {
+  const s = 'şığ İÖÜ';
+  assert.strictEqual(X.decodeText(Buffer.from(s, 'utf8')), s);
+  assert.strictEqual(X.decodeText(Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from(s, 'utf16le')])), s);
+  assert.strictEqual(X.decodeText(Buffer.from([0xFE, 0xFD, 0xF0, 0x20, 0xDD, 0xD6, 0xDC])), s);
+});
+test('parseSrt: position codes do not end up in the text', () => {
+  assert.strictEqual(X.parseSrt('1\n00:00:01,000 --> 00:00:02,000\n{\\an8}Selam')[0].text, 'Selam');
+});

@@ -20,6 +20,7 @@
     const st = window.ACSTUDIO, C = window.ACSTUDIOCORE;
     if (!st || !C || !window.ACSUBPANEL) throw new Error(T('Eklentinin bir parçası yüklenmedi. Paneli kapatıp aç.'));
     const tw = await A.timelineWords(f.clips, [], true, T('Abone çağrıları aranıyor'));
+    await A.holdSeq();   // dinleme surerken baska sequence acildiysa paneller ona konmasin
     const info = JSON.parse(String(await A.evalJSX('toolPanelTimes()')));
     if (info.error) throw new Error(info.error);
     const found = C.findCalls(tw.words);
@@ -34,6 +35,7 @@
       if (A.isCancelled()) throw new Error(T('İptal edildi.'));
       $('info').textContent = T('Abone paneli hazırlanıyor');
       const p = await st.makePanel(s.clicks);
+      await A.holdSeq();
       const r = String(await A.evalJSXTimeout('toolPlace(' + JSON.stringify({ seqId: info.seqId, path: p.path, kind: 'video', dur: p.dur, at: s.at }) + ')', 120000));
       if (r.indexOf('OK') !== 0) throw new Error(r.split('|').slice(1).join('|') || r);
     }

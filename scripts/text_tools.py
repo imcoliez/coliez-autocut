@@ -124,6 +124,22 @@ def lev(a, b):
     return d[len(b)]
 
 
+# ---------- gunluk agiz ----------
+# Ayni sozun yazi dili ve gunluk hali: 'geliyorsun' / 'geliyosun' / 'geliyon', 'yapacağım' / 'yapıcam', 'bir' / 'bi'
+STREET = [(re.compile(a), b) for a, b in (
+    (r'y([oö])r', r'y\1'), (r'yoru', 'yo'), (r'you(?=[mz])', 'yo'), (r'yosun(?!uz)', 'yon'), (r'acağ?[ıi]?(?=[mz])', 'ıca'), (r'eceğ?[ıi]?(?=[mz])', 'ice'), (r'yeyi(?=[mn])', 'yi'),
+    (r'([uo])radan', r'\1rdan'), (r'([uo])rada', r'\1rda'), (r'neo(?=lu|ld)', 'no'), (r'neya(?=p)', 'na'), (r'oğlu(?=m)', 'olu'), (r'değilmi', 'dimi'))]
+
+
+def street(text):
+    """Karsilastirma bicimi: yalnizca agiz farki olan iki yazi ayni cikar (hata degildir, duzeltilmez)."""
+    ws = ['bi' if w == 'bir' else w for w in re.findall(r'[^\W_]+', re.sub(r"['’]", '', lower_tr(text)))]
+    s = ''.join(ws)
+    for rx, to in STREET:
+        s = rx.sub(to, s)
+    return s
+
+
 # ---------- oyun adi bilinmeyebilir ----------
 NO_GAME = {'oyun', 'game', 'bilinmiyor', 'unknown'}   # eski paneller ad bulamayinca 'oyun' yolluyordu
 NO_GAME_LINE = 'Oyunun adı bilinmiyor: tahmin etme, hiçbir oyun adı yazma.'

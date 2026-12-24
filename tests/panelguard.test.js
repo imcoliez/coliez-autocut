@@ -48,6 +48,36 @@ test('diag: user name never reaches the report, however the path is written', as
   } finally { done(); }
 });
 
+test('diag: channel is not written, and a stuck Premiere does not block the report', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { box, done } = load('../js/diag.js', {
+    localStorage: { length: 1, key: () => 'coliez_channel_info', getItem: () => '{"ad":"GizliKanal"}' },
+    ACF: { $: () => el(), T: (s) => s, log() {}, evalJSX: () => new Promise(() => {}), detectEngine: () => new Promise(() => {}), ffmpegPath: () => 'x', runProc: async () => ({ text: '' }) }
+  });
+  try {
+    let text = null;
+    box.ACDIAG.build().then((r) => { text = r; });
+    for (let i = 0; i < 40 && !text; i++) { t.mock.timers.tick(20000); await new Promise((r) => setImmediate(r)); }
+    assert.ok(text && !text.includes('GizliKanal'));
+  } finally { done(); }
+});
+
+test('power: jobs started together share one helper process', { skip: process.platform !== 'win32' }, (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const real = cp.spawn, runs = [];
+  cp.spawn = (exe, args) => { runs.push(args[args.length - 1]); return new EventEmitter(); };
+  const { box, done } = load('../js/power.js');
+  try {
+    const kid = (pid, exitCode) => ({ pid, exitCode, killed: false });
+    [kid(11, null), kid(12, null), kid(13, 0)].forEach(box.ACPOWER.track);
+    t.mock.timers.tick(1500); t.mock.timers.tick(300);
+    assert.equal(runs.length, 1);
+    assert.ok(runs[0].includes('@(11,12)'));
+    box.ACPOWER.track(kid(14, null)); t.mock.timers.tick(1500); t.mock.timers.tick(300);
+    assert.ok(runs.length === 2 && runs[1].includes('@(14)'));
+  } finally { cp.spawn = real; done(); }
+});
+
 test('power: full mode uses every core, gentle mode the upper half', { skip: process.platform !== 'win32' }, () => {
   const { box, done } = load('../js/power.js');
   done();

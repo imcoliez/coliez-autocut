@@ -16,7 +16,9 @@
     return q.slice(1);
   }
   const I18N = (m) => (window.ACI18N ? window.ACI18N.tx(m) : m);
+  // Is surerken (dinleme, an secimi dakikalar surer) baska sequence acildiysa once isin kendi sequence'i geri acilir
   async function seqInfo() {
+    await A.holdSeq();
     const o = JSON.parse(String(await A.evalJSX('toolSeqInfo()')));
     if (o.error) throw new Error(I18N(o.error));
     return o;
@@ -30,7 +32,8 @@
   async function backupIfWanted(seqId) {
     if (!$('backup').checked) return;
     const r = String(await A.evalJSX('backupSequence(' + JSON.stringify(seqId) + ')'));
-    if (r.indexOf('OK') === 0) log('ℹ ' + T('Sequence yedeği alındı (Project panelinde "Copy").'));
+    if (r.indexOf('OK') !== 0) throw new Error(T('Yedek sequence alınamadı') + ': ' + r.replace(/^ERR\|/, ''));
+    log('ℹ ' + T('Sequence yedeği alındı (Project panelinde "Copy").'));
   }
   const goTo = (seqId, t) => A.evalJSX('goTo(' + JSON.stringify({ seqId, t }) + ')');
   async function sourceLines(f, label, opts) {
@@ -51,9 +54,7 @@
     return b;
   }
   const timeCell = (seqId, t) => { const s = el('span', 'tm', ytTime(t)); s.title = T('Oynatma kafasını buraya götür'); s.onclick = () => goTo(seqId, t); return s; };
-  const saveText = async (prefix, text, sub) => {
-    let name = '';
-    try { name = JSON.parse(String(await A.evalJSX('getSeqFormat()'))).name || ''; } catch (e) { /* adsiz */ }
+  const saveText = async (prefix, text, sub, name) => {
     const dir = A.videoDir(name, sub);
     const file = path.join(dir, `${prefix}_${A.stamp()}.txt`);
     fs.writeFileSync(file, text.replace(/\n/g, '\r\n') + '\r\n', 'utf8');
@@ -118,7 +119,7 @@
     const info = await seqInfo();
     const list = X.chapters(r.lines, info.end, $('ch_den').value);
     if (!list.length) throw new Error(T('Video bölüm için çok kısa (YouTube en az 3 bölüm ve her biri 10 sn ister).'));
-    chState = { seqId: f.info.seqId, list };
+    chState = { seqId: f.info.seqId, name: info.name, list };
     renderCh();
     log(`✔ ${list.length} ${T('bölüm bulundu')}:\n${X.chaptersText(list)}`);
     return `${list.length} ${T('bölüm bulundu')} · ${T('başlıkları düzenleyebilirsin')}`;
@@ -130,7 +131,7 @@
   };
   $('ch_save').onclick = async () => {
     if (!chState) return;
-    log('✔ ' + T('Bölümler kaydedildi') + ': ' + await saveText('bolumler', X.chaptersText(chState.list), 'Bölümler'));
+    log('✔ ' + T('Bölümler kaydedildi') + ': ' + await saveText('bolumler', X.chaptersText(chState.list), 'Bölümler', chState.name));
   };
   $('ch_mark').onclick = () => sourceJob(async () => {
     if (!chState) return false;
@@ -260,7 +261,7 @@
     const info = await seqInfo();
     const useInOut = $('sh_inout').checked;
     if (useInOut && !(info.out > info.in + 0.5)) throw new Error(T('In/Out ayarlı değil.'));
-    const q = await makeVertical(info, useInOut, `${info.name} - ${T('Dikey')}`);
+    const q = await makeVertical(info, useInOut, `${A.baseVideoName(info.name) || info.name} - ${T('Dikey')}`);
     log(`✔ ${T('Dikey sequence oluşturuldu')}: ${q[0]} (${q[1]} ${T('klip yeniden çerçevelendi')}). ${T('Yazı/grafik katmanlarını kontrol et.')}`);
     return `${T('Dikey sequence oluşturuldu')}: ${q[0]}`;
   }, 'sh_stat', null, T('Dikey kopya oluşturuluyor'), true);
@@ -618,7 +619,7 @@
     if (!r || !r.data || !r.data[0]) return;
     const file = r.data[0];
     sourceJob(async () => {
-      const items = X.parseSrt(fs.readFileSync(file, 'utf8'));
+      const items = X.parseSrt(X.decodeText(fs.readFileSync(file)));
       if (!items.length) throw new Error(T('SRT dosyasında altyazı bulunamadı.'));
       const info = await seqInfo();
       const style = $('substyle').value;

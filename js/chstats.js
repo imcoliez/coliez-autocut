@@ -34,7 +34,9 @@
       games: byGame(longs, gameOf), growth: growth(d.gecmis)
     };
   }
-  const api = { growth, byGame, summary };
+  // Kayitli sayilar bagli kanalin mi: kanal yoksa ya da baska kanala gecildiyse eski kanalin sayilari kullanilmaz
+  const ofChannel = (d, c) => (d && c && !(c.id && d.id && c.id !== d.id) ? d : null);
+  const api = { ofChannel, growth, byGame, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;   // test: panelde node da acik oldugu icin 'module' olmasi yetmez
 
@@ -138,11 +140,10 @@
   }
 
   function show() {
-    const box = $('cs_box'), d = st.channelInfo() ? read() : null, c = st.channelInfo();
+    const box = $('cs_box'), c = st.channelInfo(), d = ofChannel(read(), c);
     box.textContent = '';
     if (c && c.id) linkCard(c.id);
-    // baska kanala gecildiyse eski kanalin sayilari gosterilmez
-    if (!d || (c.id && d.id && c.id !== d.id)) return;
+    if (!d) return;
     const s = summary(d, Date.now() / 1000, gameOf), g = s.growth;
     const span = g && g.days ? (n) => (n == null ? '' : `${sign(n)} · ${T('son')} ${g.days} ${T('gün')}`) : () => '';
     const tiles = el('div', 'cs-tiles');
@@ -199,7 +200,7 @@
   }
   // Coliez Bot icin ozet (kayitli son bilgi)
   function brief() {
-    const d = read();
+    const d = ofChannel(read(), st.channelInfo());
     if (!d) return null;
     const s = summary(d, Date.now() / 1000, gameOf), row = (v) => ({ title: v.baslik, views: v.izlenme, when: v.t ? ago(v.t) : '' });
     return { total: d.izlenme, avgLong: s.avgLong, avgShort: s.avgShort, growth: s.growth, recent: s.recent.map(row), top: s.top.map(row), games: s.games };

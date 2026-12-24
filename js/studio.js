@@ -58,14 +58,17 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   const queues = { llm: Promise.resolve(), talk: Promise.resolve(), net: Promise.resolve(), mic: Promise.resolve() };   // mic: sesle yazma, kanal bilgisi gibi islerin bitmesini beklemez
   // onEvent: her ilerleme olayi (istege bagli)
   const cancelled = () => Object.assign(new Error(T('İptal edildi.')), { cancelled: true });   // cagiran bunu gorunce yeni is baslatmaz
-  let painting = '';   // suren kapak ciziminin 'ara ver' dosyasi
+  let painting = '', asked = 0;   // suren kapak ciziminin 'ara ver' dosyasi; model acilmadan sorulmus, sirada bekleyen sohbet sayisi
   let closing = false;   // panel yenilenirken baslatilan is sahipsiz kalir ve ekran kartini tutar
   function run(py, args, statId, barId, onEvent) {
     const name = path.basename(String(args[0] || '')), isPaint = name === PAINT, isLlm = LLM_SCRIPTS.indexOf(name) >= 0, isTalk = name === 'bot.py', at = stops;
     // Sohbet siradaki islerin bitmesini beklemez: model aciksa ayni modele sorar; kapak ciziliyorsa cizim birakilir, cevap yazilir, kalan kapaklar sonra surer
     if (isTalk && painting) { try { fs.writeFileSync(painting, ''); } catch (e) { /* cizim o anda bitti */ } }
     const q = isTalk && host && host.isOpen() ? 'talk' : isLlm || isPaint ? 'llm' : name === 'dictate.py' ? 'mic' : 'net';
+    const late = isTalk && q === 'llm';
+    if (late) asked++;
     const p = queues[q].then(async () => {
+      if (late) asked--;
       if (at !== stops) throw cancelled();
       if (isPaint) {
         // acik modelle yazilan sohbet cevabi bitmeden model kapatilmaz: cevap kesilir, ikinci bir model karta sigmazdi
@@ -74,6 +77,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
         if (host && host.isOpen()) { host.close(); args = args.concat('--freed'); }
         const arg = (k) => String(args[args.indexOf(k) + 1]);
         painting = path.join(arg('--root'), arg('--work'), 'ara');
+        if (asked) { try { fs.writeFileSync(painting, ''); } catch (e) { /* klasor yok: cizim zaten baslamaz */ } }   // cizimden once sorulan soru da butun kapaklari beklemez
         return start(py, args, statId, barId, false, '', onEvent, true).finally(() => { painting = ''; });
       }
       return isLlm ? withModel(py, args, statId, barId, at, onEvent, isTalk) : start(py, args, statId, barId, false, '', onEvent);

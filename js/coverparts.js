@@ -29,7 +29,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   // Duzenleyicinin "hangi yazi" satiri. h: {cur, redraw, save, tall}
   api.ui = function (box, h, FXS) {
-    let part = 'all', timer = null;
+    let part = 'all', timer = null, waits = null;
     const names = [['all', 'Hepsi'], ['0', '1. satır'], ['1', '2. satır']].concat(h.tall ? [] : [['no', 'Numara']], [['logo', 'Logo']]);
     const seg = el('div', 'seg partseg'), body = el('div', 'partbody'), chips = {};
     const hint = el('div', 'hint', T('Bir yazıyı seç: boyunu, rengini, eğimini ve yerini yalnızca onun için değiştir. Kapakta sürükleyince yalnızca o oynar.'));
@@ -44,7 +44,7 @@
     off.type = 'button';
     const m = el('div', 'mini'); m.appendChild(off); body.appendChild(m);
     box.append(el('div', 'partttl', T('Hangi yazıyı düzenliyorsun?')), seg, hint, body);
-    const later = (d) => { clearTimeout(timer); timer = setTimeout(() => h.save(d), 500); };
+    const later = (d) => { clearTimeout(timer); if (waits && waits !== d) h.save(waits); waits = d; timer = setTimeout(() => { waits = null; h.save(d); }, 500); };   // baska kapaga gecilince oncekinin kaydi kaybolmaz
     const put = (change) => { const d = h.cur(); if (!d || part === 'all') return; set(d, part, change); h.redraw(d); later(d); show(); };
     text.oninput = () => put({ t: text.value });
     size.oninput = () => put({ s: size.value / 100 });

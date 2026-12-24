@@ -39,10 +39,11 @@
     for (const v of b.values()) nb += v * v;
     return na && nb ? dot / Math.sqrt(na * nb) : 0;
   }
-  function bag(lines, i0, i1) {
+  // words: her satirin content() listesi (satir basina bir kez hesaplanir)
+  function bag(words, i0, i1) {
     const m = new Map();
-    for (let i = Math.max(0, i0); i < Math.min(lines.length, i1); i++) {
-      for (const w of content(lines[i].text)) m.set(w, (m.get(w) || 0) + 1);
+    for (let i = Math.max(0, i0); i < Math.min(words.length, i1); i++) {
+      for (const w of words[i]) m.set(w, (m.get(w) || 0) + 1);
     }
     return m;
   }
@@ -57,10 +58,10 @@
     if (dur < YT_MIN_CHAPTERS * YT_MIN_LEN * 2 || lines.length < YT_MIN_CHAPTERS * 2) return [];
     const want = Math.max(YT_MIN_CHAPTERS, Math.min(40, Math.round(dur / (CH_TARGET_SEC[density] || CH_TARGET_SEC.normal))));
     const minLen = Math.max(YT_MIN_LEN, dur / (want * 2.5));
-    const cands = [];
+    const cands = [], words = lines.map((l) => content(l.text));
     for (let i = 1; i < lines.length; i++) {
       const gap = Math.max(0, lines[i].s - lines[i - 1].e);
-      const lex = 1 - cosine(bag(lines, i - CH_WINDOW, i), bag(lines, i, i + CH_WINDOW));
+      const lex = 1 - cosine(bag(words, i - CH_WINDOW, i), bag(words, i, i + CH_WINDOW));
       cands.push({ t: lines[i].s, i, score: 0.6 * lex + 0.4 * Math.min(1, gap / 3) });
     }
     cands.sort((a, b) => b.score - a.score);
@@ -74,7 +75,7 @@
     picked.sort((a, b) => a.t - b.t);
     const starts = [{ t: 0, i: 0 }].concat(picked);
     // basliklar: bolumde sik, diger bolumlerde seyrek gecen kelimeler (tf-idf)
-    const bags = starts.map((st, k) => bag(lines, st.i, k + 1 < starts.length ? starts[k + 1].i : lines.length));
+    const bags = starts.map((st, k) => bag(words, st.i, k + 1 < starts.length ? starts[k + 1].i : lines.length));
     const df = new Map();
     for (const b of bags) for (const w of b.keys()) df.set(w, (df.get(w) || 0) + 1);
     return starts.map((st, k) => {
@@ -270,7 +271,7 @@
       e = Math.min(e, Math.max(m.hitEnd, s + len * MR_OVER));
     }
     const lack = len * MR_MIN - (e - s);
-    if (lack > 0) { s = Math.max(0, s - lack * 0.6); e = Math.min(total, Math.max(e, s + len * MR_MIN)); }
+    if (lack > 0) { s = Math.max(0, s - lack * 0.6); e = Math.min(total, Math.max(e, s + len * MR_MIN)); s = Math.max(0, Math.min(s, e - len * MR_MIN)); }   // videonun sonunda eksik kalan sure bastan tamamlanir
     return { s, e };
   }
   // Fragman parcasi: vurucu cumle, sigdigi kadar oncesindeki kurulum ve sonrasindaki tepki
@@ -392,9 +393,10 @@
       for (const g of segs) {
         if (g.cam < 0 || g.e - g.s <= o.maxShot) { out.push(g); continue; }
         let t = g.s;
-        while (g.e - t > o.maxShot) {
+        while (g.e - t >= o.maxShot + o.minShot) {   // araya giren genis aci da kisa kalmasin
           out.push({ s: t, e: t + o.maxShot, cam: g.cam });
-          const w = Math.min(g.e, t + o.maxShot + o.minShot);
+          let w = t + o.maxShot + o.minShot;
+          if (g.e - w < o.minShot) w = g.e;   // sonda bir anlik kamera parlamasi olmasin
           out.push({ s: t + o.maxShot, e: w, cam: -1 });
           t = w;
         }
@@ -412,11 +414,17 @@
     for (const block of String(text).replace(/^﻿/, '').replace(/\r/g, '').split(/\n\s*\n/)) {
       const m = /(\d+):(\d\d):(\d\d)[,.](\d{1,3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{1,3})/.exec(block);
       if (!m) continue;
-      const body = block.slice(block.indexOf(m[0]) + m[0].length).trim().replace(/<[^>]+>/g, '').replace(/\n+/g, ' ');
+      const body = block.slice(block.indexOf(m[0]) + m[0].length).replace(/<[^>]+>|\{\\[^}]*\}/g, '').trim().replace(/\n+/g, ' ');
       if (!body) continue;
       out.push({ s: toSec(m[1], m[2], m[3], m[4].padEnd(3, '0')), e: toSec(m[5], m[6], m[7], m[8].padEnd(3, '0')), text: body });
     }
     return out.sort((a, b) => a.s - b.s);
+  }
+  // Metin dosyasi (Buffer) -> yazi: UTF-8, UTF-16 ya da eski Turkce Windows kodlamasi (ı, ş, ğ bozulmasin)
+  function decodeText(buf) {
+    if (buf[0] === 0xFF && buf[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf);
+    if (buf[0] === 0xFE && buf[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1254').decode(buf); }
   }
   // Kelime zamani olmayan satira (SRT / elle duzeltilmis) kelimeleri esit dagitir: vurgulu altyazi icin
   function spreadWords(line) {
@@ -441,7 +449,8 @@
 
   // ---------- vurucu cumle (kapak yazisi, Shorts basligi) ----------
   // Kufur listesi disinda kalan argo; hitaplar ve dolgu kelimeleri satir basindan atilir
-  const SLANG_RE = /^(lan|ulan|la|sıç|sıçt|sıçar|sik|amk|aq|amq|mk|oç|piç|yarr|göt|bok|sg|siktir|hassiktir)/;
+  // Kisa olanlar tam kelime aranir; digerlerinde ayni harflerle baslayan temiz kelimeler haric: lazim, gotur, sikke, sicra, boks
+  const SLANG_RE = /^(?:(?:u?la+n+|la+|am[kq]+|a?q+|mk|oç(?:lar.*)?|sg)$|sıç(?!ra)|sik(?!ke|let|lon)|hassikt|piç|yarr|göt(?!ür)|bok(?!s))/;
   const LEAD_RE = /^((oğlum|olum|lan|ulan|ya|yaa|aga|abi|kanka|şey|ee+|hadi|tamam|evet|hayır|ama|ve|bir)\s+)+/i;
   const HYPE_RE = /(^|\s)(oha|vay|yok artık|olamaz|efsane|inanılmaz|nasıl|kaç|öldü|öldüm|gel|helal|eyvah|aman|yuh)(\s|$|[!?.,])/i;
   const isSlang = (w) => SLANG_RE.test(String(w).toLocaleLowerCase('tr').replace(/[^\p{L}]/gu, ''));
@@ -452,7 +461,8 @@
     return out || ws[0].slice(0, max);
   }
   // lines: [{text, bad}] (bad: kufur/argo iceriyor). Kisa, tam ve heyecanli satiri secer; BUYUK HARF, sonu ! ya da ?
-  function punchLine(lines, maxLen) {
+  // lang: konusmanin dili; Turkce degilse i harfi İ yapilmaz (THIS IS)
+  function punchLine(lines, maxLen, lang) {
     let best = null, bs = -Infinity;
     for (const l of lines) {
       if (l.bad) continue;
@@ -464,7 +474,8 @@
       if (sc > bs) { bs = sc; best = text; }
     }
     if (!best) return null;
-    let out = (best.length <= maxLen ? best : trimWords(best, maxLen)).toLocaleUpperCase('tr');
+    const short = best.length <= maxLen ? best : trimWords(best, maxLen);
+    let out = !lang || lang === 'tr' ? short.toLocaleUpperCase('tr') : short.toUpperCase();
     if (!/[!?]$/.test(out)) out += '!';
     return out;
   }
@@ -693,7 +704,7 @@
     return { dur, at };
   }
 
-  const api = { timeMap, picturePieces, pictureChains, tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, momentLines, momentRange, teaserCut, hookFirst, punchMoments, zoomPlan, zoomFilter };
+  const api = { timeMap, picturePieces, pictureChains, tokens, content, ytTime, chapters, chaptersText, repeats, highlights, zoomMoments, cameraPlan, parseSrt, decodeText, spreadWords, fillFrame, lcs, isSlang, trimWords, punchLine, overlayAss, shortsFilter, viralScore, snapClip, teaserRange, teaserPicks, momentLines, momentRange, teaserCut, hookFirst, punchMoments, zoomPlan, zoomFilter };
   root.ACTOOLS = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

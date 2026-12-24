@@ -161,8 +161,8 @@ def test_slots_follow_the_free_room_on_the_card():
         def __init__(self, cmd, **kw):
             super().__init__(False)
             seen.append(cmd)
-    keep = sw.vram.plan, sw.subprocess.Popen, sw.kill_with_parent, sw.Llm._wait
-    sw.subprocess.Popen, sw.kill_with_parent, sw.Llm._wait = Proc, lambda p: None, lambda self, limit: None
+    keep = sw.vram.plan, sw.start, sw.Llm._wait
+    sw.start, sw.Llm._wait = lambda cmd, **kw: (Proc(cmd, **kw), None), lambda self, limit: None
     try:
         for room, slots in ((None, 3), (6000, 3), (3400, 1)):
             sw.vram.plan = lambda exe, r=room: ([], r)
@@ -171,7 +171,24 @@ def test_slots_follow_the_free_room_on_the_card():
             assert cmd[cmd.index('-np') + 1] == str(slots + 1) and llm.slots() == slots
             assert llm.map(lambda x: x * 2, [1, 2, 3, 4]) == [2, 4, 6, 8]
     finally:
-        sw.vram.plan, sw.subprocess.Popen, sw.kill_with_parent, sw.Llm._wait = keep
+        sw.vram.plan, sw.start, sw.Llm._wait = keep
+
+
+def test_serve_ends_when_the_model_server_dies():
+    """Model sunucusu cokunce --serve sureci de biter: panel olu kapiyi kullanmaya devam etmez."""
+    import subprocess, sys
+    code = ("import sys, subprocess; sys.path.insert(0, %r); import llm\n"
+            "class F:\n"
+            "    port, cpu, tight = 5, False, False\n"
+            "    def __init__(self, *a): self.proc = subprocess.Popen([sys.executable, '-c', 'pass'], stdin=subprocess.DEVNULL)\n"
+            "    def close(self): pass\n"
+            "llm.Llm = F; llm.serve(['x', 'y'])") % os.path.dirname(os.path.abspath(sw.__file__))
+    p = subprocess.Popen([sys.executable, '-I', '-c', code], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        assert p.stdout.readline().strip() == b'PORT 5'
+        assert p.wait(20) == 1
+    finally:
+        p.kill()
 
 
 def test_unknown_game_and_address_events():

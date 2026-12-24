@@ -160,7 +160,7 @@ Fragmanla aynı seçimi kullanır: yapay zekânın bulduğu en iyi anlara 100 ü
 - Her Shorts'ta kanalının adı ve resmiyle abone paneli: konuşmada istediysen tam o anda, istemediysen klibin ortasında çıkar. İstemezsen kapatırsın.
 - Instagram Reels ile uyumlu: yazılar, panel ve kapak iki uygulamanın da düğmelerinin altında kalmaz. Panel düğmesinde "Abone ol" ya da "Takip et" seçersin.
 - Konuşmayı netleştirme ve sesi -14 LUFS'a eşitleme.
-- Her Shorts için oyun logolu 1080x1920 kapak. Uzun videonun kapağıyla aynı yapay zekâ çizer; yazıyı sonradan değiştirir, yazının ve logonun yerini sürükleyerek ayarlarsın.
+- Her Shorts için oyun logolu 1080x1920 kapak; istemezsen tek anahtarla kapatırsın. Uzun videonun kapağıyla aynı yapay zekâ çizer; yazıyı sonradan değiştirir, yazının ve logonun yerini sürükleyerek ayarlarsın.
 
 <br clear="both">
 
@@ -209,7 +209,8 @@ YouTube'a yüklerken yazman gerekenleri hazırlar.
 - **Başlık:** Chat Coliez'e "bu videoya başlık öner" yaz ya da düğmesine bas. Öneriler kanalının düzeninde gelir, dosyaya da kaydedilir.
 - **Açıklama:** kendi şablonunu bir kez yapıştırırsın, yalnızca değişen yerler doldurulur. Videoda olanları sırasıyla anlatır, sonunda videoyla ilgili bir soru sorar, beğeni ve abone ister. **Sistem bilgilerimi ekle** bilgisayarının özelliklerini kendisi yazar.
 - **Bölümler:** yaklaşık dakikada bir, zaman damgalı.
-- **Etiketler:** oyunun aranan adları ve yalnızca videoda gerçekten geçen olaylar.
+- **Etiketler:** oyunun aranan adları, videoda gerçekten geçen olaylar ve kanalının adı. İnternet varsa Türkiye'deki izleyicilerin o oyun için kullandığı sözlere de bakar.
+- **Linkler:** şablonundaki adresler YouTube'da tıklanabilir çıkar; başında `https://` yoksa kendisi ekler.
 - Hepsi videonun klasörüne ayrı metin dosyaları olarak da kaydedilir.
 
 <br clear="both">
@@ -275,7 +276,7 @@ macOS, Premiere Elements ve Premiere Rush desteklenmiyor.
 ## Gizlilik ve güvenlik
 
 - **Videon, sesin, yazıların ve kapakların hiçbir yere gönderilmez.** Konuşma tanıma ve yapay zekâ bilgisayarında çalışır. Kullanım takibi yoktur.
-- **İnternet yalnızca** kurulum, güncelleme kontrolü, herkese açık kanal bilgisi ve oyunun logosu için kullanılır. Chat Coliez'e güncel bir şey sorarsan yalnızca kısa bir arama sözü Vikipedi, Steam, YouTube ya da GDELT haber arşivine gider; sohbetin kendisi bilgisayarında kalır. Kurulumdan sonra internetsiz de çalışır.
+- **İnternet yalnızca** kurulum, güncelleme kontrolü, herkese açık kanal bilgisi, oyunun logosu ve etiketler için kullanılır. Etiket hazırlanırken yalnızca oyunun adı YouTube ve Steam'e (açılmazsa Dailymotion, Wikidata ya da Vikipedi'ye) sorulur; videon ve konuşman gönderilmez. Chat Coliez'e güncel bir şey sorarsan yalnızca kısa bir arama sözü Vikipedi, Steam, YouTube ya da GDELT haber arşivine gider; sohbetin kendisi bilgisayarında kalır. Kurulumdan sonra internetsiz de çalışır.
 - **Güncellemeler imzalıdır.** İmzası tutmayan ya da eski bir sürüm kurulmaz.
 - **İndirilen dosyalar SHA256 ile doğrulanır** ve sürümleri sabittir. Önce resmi kaynağından iner; oraya ulaşılamazsa aynı dosya bu deponun kendi yedeğinden alınır.
 - **Kod açıktır.** Gizlenmiş ya da şifrelenmiş bölüm yoktur.

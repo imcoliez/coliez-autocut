@@ -18,6 +18,7 @@ MODEL = 'large-v3-turbo'
 ONNX = 'encoder_turbo_fp16.onnx'
 PROBE_FILE = 'speech_gpu.json'
 PROBE_TIMEOUT = 120
+RETRY_SEC = 24 * 3600   # 'olmadi' karari kalici degil: deneme aninda oyun acik ya da kart bellegi dolu olabilir
 SLOW_SEC = 1.2          # denemede parca basina bundan yavas kart (tumlesik) islemciden iyi degil
 STALL_SEC = 4.0         # is sirasinda art arda STALL_MAX parca bu kadar surerse kart bellegi dolu demektir
 STALL_MAX = 3
@@ -129,9 +130,9 @@ def works(pkg, onnx):
     try:
         with open(path, encoding='utf-8') as f:
             d = json.load(f)
-        if d.get('stamp') == st:
+        if d.get('stamp') == st and (d.get('ok') or abs(time.time() - float(d.get('at') or 0)) < RETRY_SEC):
             return bool(d.get('ok'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError, AttributeError):
         pass
     try:
         r = subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.abspath(__file__), '--probe', pkg, onnx], capture_output=True, text=True,
@@ -142,7 +143,7 @@ def works(pkg, onnx):
     print('ekran karti konusma denemesi:', 'oldu' if ok else 'olmadi', note, file=sys.stderr, flush=True)
     try:
         with open(path + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump({'stamp': st, 'ok': ok, 'note': note}, f, ensure_ascii=False)
+            json.dump({'stamp': st, 'ok': ok, 'note': note, 'at': int(time.time())}, f, ensure_ascii=False)
         os.replace(path + '.tmp', path)
     except OSError:
         pass

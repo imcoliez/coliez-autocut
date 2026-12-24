@@ -5,6 +5,9 @@
         ColiezAutoCut-update.zip   panelin / Kur.bat'ın kendini güncellerken indirdiği küçük paket
         version.json               panelin "güncelleme var mı" diye baktığı dosya
 
+Paketlemeden once butun testler calisir (tests/*.test.js ve tests/test_*.py); biri bile kalirsa ya da node bulunamazsa
+dist/ klasorune dokunulmadan durulur. Atlama secenegi bilerek yoktur. Node: NODE ortam degiskeni ya da PATH.
+
 Guncelleme imzasi: version.json, update zip'inin SHA256'si + surum + tarih iceren imzali bir JSON tasir
 (RSA-3072, gizli anahtar deponun disinda: tools/sign_key.py). Anahtar yoksa paket uretilmez.
 Panel/Kur.bat imzayi, ozeti ve surumu dogrulamadan hicbir guncellemeyi kurmaz.
@@ -14,13 +17,18 @@ release.py --sums), ardindan gh release create v<sürüm> dist/* --title ... --n
 Sürüm numarası CSXS/manifest.xml'den okunur; main.js ve index.html ile aynı olmalı.
 """
 import base64
+import glob
 import hashlib
 import importlib.util
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -81,6 +89,67 @@ def version():
     return v
 
 
+TEST_TIMEOUT = 600
+JS_TIMEOUT_MS = 180000   # takilan js testini node kendisi durdurur ve adini yazar
+TEST_PARALLEL = 3
+
+
+def find_node():
+    env = os.environ.get("NODE")
+    if env:
+        return env if os.path.isfile(env) else shutil.which(env)
+    return shutil.which("node")
+
+
+def run_test(cmd):
+    """(gecti mi, cikti). Klavye kapali; suresi dolan ya da baslamayan test kalmis sayilir."""
+    # cikti dosyaya: boru olsaydi testten geride kalan bir alt surec sure dolsa da bekletirdi
+    with tempfile.TemporaryFile() as out:
+        try:
+            p = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        except OSError as e:
+            return False, str(e)
+        try:
+            ok, note = p.wait(TEST_TIMEOUT) == 0, ""
+        except subprocess.TimeoutExpired:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, check=False)
+            p.kill()
+            p.wait()
+            ok, note = False, "\nsure doldu (%d sn)" % TEST_TIMEOUT
+        out.seek(0)
+        return ok, out.read().decode("utf-8", "replace") + note
+
+
+def failed_tests():
+    """Kalan testlerin adlari; hepsi gectiyse bos liste."""
+    node = find_node()
+    if not node:
+        sys.exit("node bulunamadi: testler calistirilamadi, paket uretilmedi. node'u PATH'e ekle ya da NODE degiskenine yolunu yaz.")
+    js = sorted(glob.glob(os.path.join(glob.escape(ROOT), "tests", "*.test.js")))
+    py = sorted(glob.glob(os.path.join(glob.escape(ROOT), "tests", "test_*.py")))
+    if not js or not py:
+        sys.exit("tests/ klasorunde test bulunamadi: paket uretilmedi.")
+    bad = []
+    ok, out = run_test([node, "--test", "--test-reporter=tap", "--test-timeout=%d" % JS_TIMEOUT_MS] + js)
+    if not ok:
+        names = re.findall(r"^\s*not ok \d+ - (.+?)\s*$", out, re.M)
+        bad += ["js: " + n for n in names] or ["js: node --test: " + out.strip()[-500:]]
+    with ThreadPoolExecutor(TEST_PARALLEL) as pool:
+        for path, (ok, out) in zip(py, pool.map(lambda p: run_test([sys.executable, "-X", "utf8", "-I", p]), py)):
+            if not ok:
+                bad.append("%s: %s" % (os.path.basename(path), (out.strip().splitlines() or ["(cikti yok)"])[-1]))
+    return bad
+
+
+def require_tests():
+    print("Testler calisiyor...", flush=True)
+    bad = failed_tests()
+    if bad:
+        sys.exit("PAKET URETILMEDI, kalan testler (%d):\n  %s" % (len(bad), "\n  ".join(bad)))
+    print("Butun testler gecti.", flush=True)
+
+
 def files(skip_extra=()):
     for base, dirs, names in os.walk(ROOT):
         rel_base = os.path.relpath(base, ROOT)
@@ -129,6 +198,7 @@ def main():
         write_sums()
         return
     v = version()
+    require_tests()
     signer = load_signer()
     try:
         key = signer.load_private()

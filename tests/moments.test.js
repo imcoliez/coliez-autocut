@@ -17,6 +17,8 @@ test('momentRange: short event gains context, long event keeps its punch line', 
   assert.ok(b.s <= 150 && b.e >= 154 && b.e - b.s <= 26);
   const c = X.momentRange({ s: 1, hit: 2, hitEnd: 3, e: 4 }, 30, 10);
   assert.ok(c.s >= 0 && c.e <= 10);
+  const d = X.momentRange({ s: 596, hit: 597, hitEnd: 599, e: 600 }, 30, 600);   // videonun son saniyeleri
+  assert.ok(d.e === 600 && d.e - d.s >= 17.9);
 });
 test('teaserCut: contains the punch line start, brings the setup and stays within the limits', () => {
   const ws = mk(50, ['Şu', 'adama', 'bak.']).concat(mk(52, ['Atımı', 'durdurdu', 'ya!']), mk(70, ['sonra']));

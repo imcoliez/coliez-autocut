@@ -266,6 +266,33 @@ function goTo(plan) {
   } catch (e) { return "ERR|" + e.toString(); }
 }
 
+// Kimligi verilen sequence'i acar ve GERCEKTEN acildigini dogrular (openSequence hata vermeden etkisiz kalabiliyor)
+function activeIs(id) {
+  var a = app.project.activeSequence;
+  return !!a && String(a.sequenceID) === String(id);
+}
+function activateSeq(id) {
+  if (activeIs(id)) return true;
+  var list = app.project.sequences, s = null, i;
+  for (i = 0; i < list.numSequences; i++) if (String(list[i].sequenceID) === String(id)) s = list[i];
+  if (!s) return false;
+  for (i = 0; i < 3; i++) {
+    try { app.project.openSequence(s.sequenceID); } catch (e1) {}
+    if (activeIs(id)) return true;
+    try { app.project.activeSequence = s; } catch (e2) {}
+    if (activeIs(id)) return true;
+    $.sleep(200);
+  }
+  return activeIs(id);
+}
+// Donus: OK|0 (zaten acikti) | OK|1 (yeniden acildi) | ERR
+function openSeq(id) {
+  try {
+    if (activeIs(id)) return "OK|0";
+    return activateSeq(id) ? "OK|1" : "ERR|Aktif sequence degisti.";
+  } catch (e) { return "ERR|" + e.toString(); }
+}
+
 function backupSequence(seqId) {
   try {
     var seq = app.project.activeSequence;
@@ -273,10 +300,7 @@ function backupSequence(seqId) {
     if (typeof seq.clone !== "function") return "ERR|Bu surumde sequence.clone() yok.";
     seq.clone();
     // clone sonrasi aktif sequence degistiyse orijinale don
-    var cur = app.project.activeSequence;
-    if (!cur || cur.sequenceID !== seqId) { app.project.openSequence(seqId); }
-    cur = app.project.activeSequence;
-    if (!cur || cur.sequenceID !== seqId) return "ERR|Yedekten sonra asil sequence'e donulemedi; islem durduruldu.";
+    if (!activateSeq(seqId)) return "ERR|Yedekten sonra asil sequence'e donulemedi; islem durduruldu.";
     return "OK";
   } catch (e) { return "ERR|" + e.toString(); }
 }
@@ -562,19 +586,25 @@ function importSubtitles(plan) {
 }
 
 // XML'i (xmeml) iceri aktarir; Premiere yeni sequence olusturur ve acilir
-// plan: {path}
+// plan: {path, name}. Donus: OK|kimlik|ad, NOACT|kimlik|ad (olustu ama acilamadi: panel yeniden dener, yerinde kesime ASLA gecmez), ERR|mesaj (olusmadi), UNK|mesaj (olustu mu bilinmiyor: yerinde kesilmez)
 function importXml(plan) {
+  var s = null, asked = false;
   try {
     var f = new File(plan.path);
     if (!f.exists) return "ERR|XML dosyasi bulunamadi.";
-    var before = app.project.sequences.numSequences;
-    app.project.importFiles([plan.path], true, app.project.rootItem, false);
-    var after = app.project.sequences.numSequences;
-    if (after <= before) return "ERR|Premiere XML'den sequence olusturmadi.";
-    var s = app.project.sequences[after - 1];
-    try { app.project.openSequence(s.sequenceID); } catch (e1) {}
-    return "OK|" + s.name + "|" + s.sequenceID;
-  } catch (e) { return "ERR|" + e.toString(); }
+    // Yeni sequence listenin sonunda olmayabilir (Premiere sirayi degistiriyor): kimliginden bulunur
+    var list = app.project.sequences, old = {}, i, bad = null;
+    for (i = 0; i < list.numSequences; i++) old[String(list[i].sequenceID)] = 1;
+    asked = true;
+    try { app.project.importFiles([plan.path], true, app.project.rootItem, false); } catch (e1) { bad = e1; }
+    list = app.project.sequences;
+    for (i = 0; i < list.numSequences; i++) { if (old[String(list[i].sequenceID)] !== 1 && (!s || String(list[i].name) === plan.name)) s = list[i]; }
+    if (!s) {
+      if (bad) return "ERR|" + bad.toString();
+      return "ERR|Premiere XML'den sequence olusturmadi.";
+    }
+    return (activateSeq(s.sequenceID) ? "OK|" : "NOACT|") + s.sequenceID + "|" + s.name;
+  } catch (e) { return s ? "NOACT|" + s.sequenceID + "|" + s.name : (asked ? "UNK|" : "ERR|") + e.toString(); }
 }
 
 // ================= KUFUR SANSURU =================
