@@ -95,12 +95,12 @@ class Run(unittest.TestCase):
     def test_bad_sentence_is_read_again_with_other_seeds(self):
         best, seeds, ev, d = self.go([2, 0, 1, 0])
         self.assertEqual(best, {0: 0, 1: 0})
-        self.assertEqual(seeds, [1, 1, 1001, 2001, 3001])
+        self.assertEqual(seeds, [1, 1, 1001, 2001])
         self.assertTrue(os.path.exists(os.path.join(d, 'c0.wav')))
         self.assertEqual([e['fark'] for e in ev if e['asama'] == 'dinlendi'], [2, 0, 1, 0])
 
     def test_worse_reading_never_replaces_a_better_one(self):
-        self.assertEqual(self.go([1, 0, 3, 2, 4])[0][0], 1)
+        self.assertEqual(self.go([1, 0, 3, 2])[0][0], 1)
 
     def test_unheard_sentence_is_kept(self):
         best, seeds, _, _ = self.go([-1, -1])
@@ -111,6 +111,38 @@ class Run(unittest.TestCase):
         self.assertEqual((best, [e['i'] for e in ev]), ({}, [0]))
         best, seeds, _, _ = self.go([0, 0], done=(0,))
         self.assertEqual((best, len(seeds)), ({0: 0, 1: 0}, 1))
+
+
+class Tone(unittest.TestCase):
+    def wave(self, hz, sec=3):
+        t = np.arange(tts.RATE * sec) / tts.RATE
+        return sum(np.sin(2 * np.pi * hz * k * t) / k for k in (1, 2, 3)).astype(np.float32) * 0.2
+
+    def test_tone_is_the_pitch(self):
+        self.assertAlmostEqual(tts.tone(self.wave(200)), 12, delta=0.5)
+        self.assertIsNone(tts.tone(self.wave(200, 1)))
+        self.assertIsNone(tts.tone(np.zeros(tts.RATE * 3, np.float32)))
+
+    def test_a_drifted_part_is_read_again_and_the_closest_kept(self):
+        d, said, me = tempfile.mkdtemp(), [], self
+
+        class Fake:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                pass
+
+            def say(self, text, voice, seed):
+                said.append((text, seed))
+                return me.wave(260 if text == 'b' and seed < 2000 else 200)
+
+            def misses(self, text, x):
+                return 0
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(tts, 'odd_length', return_value=False):
+            tts.run([{'i': i, 's': s, 'tohum': 1, 'okundu': False} for i, s in enumerate('abcd')], 'v', d, Fake, Fake)
+        self.assertEqual([s for s in said if s[1] > 1], [('b', 1001), ('b', 2001)])
+        self.assertAlmostEqual(tts.tone(tts.read_wav(os.path.join(d, 'c1.wav'))[0]), 12, delta=0.5)
 
 
 class Voices(unittest.TestCase):

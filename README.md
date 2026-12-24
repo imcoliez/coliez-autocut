@@ -235,7 +235,7 @@ Birden fazla kanalın varsa hepsini bağlayabilirsin. Üstteki kanal resmine bas
 | **Başta ve sonda karartma** | Görüntüyü ve sesi yumuşakça açar, kapatır |
 | **Tekrar çekilen cümleler** | Aynı cümleyi iki kez söylediğin yerleri bulur, son denemeni bırakır |
 | **Shorts / Reels'e çevir** | Sequence'in 9:16, 4:5 ya da 1:1 kopyasını oluşturur, orijinale dokunmaz |
-| **Metni sese çevir** | Yazdığın metni hazır bir kadın ya da erkek sesiyle Türkçe okur. Sayı, tarih ve kısaltmaları doğru okur; her cümleyi dinleyip düzeltebilir, yeniden okutabilir, dosyaya ya da timeline'a alabilirsin. Ses yapaydır ve ticari kullanıma açıktır |
+| **Metni sese çevir** | Yazdığın metni hazır bir kadın ya da erkek sesiyle Türkçe okur. İki okuyuş tarzı vardır: **Tempolu** (canlı, hızlı) ve **Hikâye** (sakin, masal anlatır gibi). Sayı, tarih ve kısaltmaları doğru okur; her parçayı dinleyip düzeltebilir, yeniden okutabilir, dosyaya ya da timeline'a alabilirsin. Ses yapaydır ve ticari kullanıma açıktır |
 | **Konuşana göre kamera** | Çok kameralı çekimde konuşanın kamerasını açar |
 | **Kesimlere video geçişi** | Seçtiğin geçişi bütün kesimlere ekler |
 | **Efekt kütüphanem** | Kendi ses, video ve görsel klasörünü bağlar, tek tıkla timeline'a koyar |

@@ -76,7 +76,7 @@ scripts/
   text_tools.py          Türkçe metin yardımcıları
   cover_text.py          Kapak yazısı seçenekleri ve denetimi
   paint.py               Kapak resmini çizer (stable-diffusion.cpp + FLUX.2 klein 4B); kaynağı her zaman videonun karesidir
-  tts.py                 Metni sese çevir: VoxCPM2 (llama-server /tts), her cümle konuşma tanımayla dinlenip denetlenir; panel tarafı js/tts.js
+  tts.py                 Metni sese çevir: VoxCPM2 (llama-server /tts), cümleler paragraf içinde ~300 harflik parçalar hâlinde birlikte okunur (tek tek okununca ton zıplıyor), konuşma tanımayla dinlenir, yanlış okunan ya da tonu kayan parça yeniden okunur; panel tarafı js/tts.js
   trnorm/                Türkçe yazıyı okunuşuna çeviren kitaplık (Apache-2.0, değiştirilmedi)
   people.py              Karede insan var mı (YOLOX-S, işlemcide): eşya insan sanılmaz, boş sahneye insan çizilmez
   cover_wish.py          Panele yazılan kapak isteğini ayırır: görüntü, yazı, görünüm, yer
@@ -91,7 +91,7 @@ img/logo.svg             Tek logo kaynağı; değiştirince python installer/log
 installer/               Kurulum sihirbazı (Kurulum.cs, build.ps1, app.manifest, logo.*, icons/)
 tools/                   release.py, ai_backup.py, core_backup.py, offline_backup.py
 tests/                   Node ve Python testleri
-sounds/                  Bitiş sesi, ördek sesi, metni sese çevirmenin iki yapay sesi (ses_kadin.wav, ses_erkek.wav)
+sounds/                  Bitiş sesi, ördek sesi, metni sese çevirmenin yapay sesleri (ses_kadin.wav, ses_erkek.wav tempolu; ses_*_hikaye.wav sakin anlatım)
 bin/ffmpeg.exe           Yedek ffmpeg (tam pakette gelir)
 dist/                    Sürüm çıktıları (git'e girmez)
 docs/                    Bu kılavuz ve medya

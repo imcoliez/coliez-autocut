@@ -114,7 +114,7 @@
   // Donus: [{id, deger}] ya da null (model karar versin)
   function parse(text) {
     const s = fold(text), read = root.ACTTSCORE && root.ACTTSCORE.command(text);
-    if (read) return [{ id: 'metni_sese', deger: read.text, ses: read.voice }];
+    if (read) return [{ id: 'metni_sese', deger: read.text, ses: read.voice, tarz: read.tarz }];
     if (!s || s.length > 160) return null;
     if (STOP.test(s)) return [{ id: 'durdur', deger: '' }];
     if (PAUSE.test(s)) return [{ id: 'duraklat', deger: '' }];
@@ -258,7 +258,7 @@
     videomu_oku: () => window.ACBOT.read(),
     kanal_bagla: async (v) => { if (!v) throw new Error(T('Kanalın adını yaz.')); window.ACSTUDIO.addChannel(true); setText('v_channel', v); return press('ch2_find'); },
     kanal_gec: (v) => window.ACCHANBAR.byName(v),
-    metni_sese: (v, j) => { openTab($('tts_go')); return window.ACTTS.say(v, j.ses); },
+    metni_sese: (v, j) => { openTab($('tts_go')); return window.ACTTS.say(v, j.ses, j.tarz); },
     sekme_ac: (v) => { const w = fold(v), t = [...document.querySelectorAll('.tab')].find((x) => { const n = fold(x.textContent); return n.includes(w) || w.includes(n.split(' ')[0]); }); if (!w || !t) throw new Error(T('Böyle bir sekme yok.')); t.click(); window.ACBOT.show(false); },
     duraklat: () => { if ($('all_pause').style.display === 'none') throw new Error(T('Duraklatılacak bir iş yok.')); return press('all_pause'); },
     durdur: () => { if (!A.isBusy() && !window.ACSTUDIO.isRunning()) throw new Error(T('Süren bir iş yok.')); ($('all_stop').offsetParent ? $('all_stop') : $('stop')).onclick(); }
@@ -269,7 +269,7 @@
   // Modelden ya da parse'tan gelen isler: bilinmeyenler atilir, ad ve risk eklenir
   function prepare(jobs, query) {
     const items = collect();
-    return trim(jobs || [], query).slice(0, 8).map((j) => ({ id: String(j.id || ''), deger: j.id === 'metni_sese' ? String(j.deger || '').trim() : clean(j.deger), ses: j.ses, it: items.find((x) => x.id === j.id) })).filter((j) => coreOf(j.id) || j.it)
+    return trim(jobs || [], query).slice(0, 8).map((j) => ({ id: String(j.id || ''), deger: j.id === 'metni_sese' ? String(j.deger || '').trim() : clean(j.deger), ses: j.ses, tarz: j.tarz, it: items.find((x) => x.id === j.id) })).filter((j) => coreOf(j.id) || j.it)
       .map((j) => Object.assign(j, { name: nameOf(j), risky: RISKY.test(j.id) }));
   }
   const newLines = (from) => ($('log').innerText || '').slice(from).split('\n').map(clean).filter((x) => /^(?:✔|⚠)/.test(x));

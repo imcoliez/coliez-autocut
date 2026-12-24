@@ -149,7 +149,7 @@ Type your channel's name and pick it from the list, or paste a channel or video 
 | **Fades** | Opens and closes the picture and audio smoothly |
 | **Repeated takes** | Finds sentences you said twice and keeps the last one |
 | **Vertical copy** | Makes a 9:16, 4:5 or 1:1 copy of the sequence |
-| **Text to speech** | Reads your Turkish text aloud in a ready-made female or male voice. Reads numbers, dates and abbreviations properly; listen to, fix or re-read any sentence, then save the file or put it on the timeline. The voice is synthetic and may be used commercially |
+| **Text to speech** | Reads your Turkish text aloud in a ready-made female or male voice, in an **Energetic** or a calm **Story** style. Reads numbers, dates and abbreviations properly; listen to, fix or re-read any part, then save the file or put it on the timeline. The voice is synthetic and may be used commercially |
 | **Camera by speaker** | Shows the camera of whoever is speaking |
 | **Transitions** | Adds a transition to every cut |
 | **Effects library** | Connects your own sounds, videos and images |

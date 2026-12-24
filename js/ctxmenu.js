@@ -50,6 +50,13 @@
       { t: 'Paneli yenile', off: busy, f: () => root.location.reload() },
     ];
   }
+  // Resimli satir: solda resim, ustte ad, altta kucuk bilgi (kanal listesi)
+  function rich(b, it) {
+    const t = document.createElement('span'), n = document.createElement('b'), s = document.createElement('small');
+    n.textContent = b.textContent; s.textContent = it.sub || ''; t.append(n, s); b.textContent = '';
+    b.append(it.pic, t);
+    if (it.on) { const k = document.createElement('i'); k.textContent = T('Etkin'); b.appendChild(k); }
+  }
   function open(x, y, items) {
     close();
     before = document.activeElement;
@@ -57,7 +64,8 @@
     menu.className = 'ctx'; menu.setAttribute('role', 'menu');
     items.forEach((it) => {
       const b = document.createElement('button');
-      b.type = 'button'; b.textContent = it.raw ? it.t : T(it.t); b.disabled = !!it.off; b.className = it.del ? 'del' : ''; b.setAttribute('role', 'menuitem');
+      b.type = 'button'; b.textContent = it.raw ? it.t : T(it.t);
+      if (it.pic) rich(b, it); b.disabled = !!it.off; b.className = it.del ? 'del' : it.pic ? 'rich' + (it.on ? ' on' : '') : ''; b.setAttribute('role', 'menuitem');
       b.onmousedown = (e) => e.preventDefault();   // yazi kutusundaki secim kaybolmaz
       b.onclick = () => { close(); it.f(); };
       menu.appendChild(b);

@@ -1,7 +1,7 @@
 // Metni sese cevir: hazir kadin / erkek sesi (scripts/tts.py). Yazi cumlelere bolunur, her cumle ayri okunur ve listede duzeltilebilir.
 (function (root) {
   'use strict';
-  const MAX_CHARS = 20000, LONG = 230, SHORT = 14, GAP = 0.32, GAP_PARA = 0.75;
+  const MAX_CHARS = 20000, LONG = 230, SHORT = 14, CHUNK = 300, GAP = 0.32, GAP_PARA = 0.75, STORY = 1.5;   // STORY: hikaye tarzinda sessizlikler bu kat uzun
   // Nokta cumle bitirmez: "Dr. Ali", "vb. seyler", "3. Bölüm", "A. Kaya"
   const ABBR = /(?:^|[\s("'])(?:dr|prof|doç|av|sn|vb|vs|vd|örn|bkz|yy|no|tel|cad|sok|mah|st|mr|mrs|\p{L}|\d{1,2})\.$/iu;
   // Uzun cumle nefes yerinden (virgul, noktali virgul, sonra bosluk) bolunur
@@ -14,8 +14,10 @@
     if (at < 0) at = LONG;
     return [s.slice(0, at).trim()].concat(cutLong(s.slice(at).trim()));
   }
+  // Ayni paragrafin cumleleri birlikte okunur: tek tek okununca ton her cumlede bastan baslayip ziplar, yapay duyulur
+  const gather = (list) => list.reduce((l, s) => { const last = l[l.length - 1]; if (last && last.length + s.length < CHUNK) l[l.length - 1] = last + ' ' + s; else l.push(s); return l; }, []);
   // yazi -> [{t, gap}]; gap: cumleden sonraki sessizlik (sn)
-  function split(text) {
+  function split(text, story) {
     const out = [];
     for (const para of String(text || '').slice(0, MAX_CHARS).split(/\n+/)) {
       const own = [];
@@ -26,8 +28,8 @@
       }
       if (cur) own.push(cur);
       const joined = own.reduce((l, s) => { const last = l[l.length - 1]; if (last && (last.length < SHORT || s.length < SHORT) && last.length + s.length < LONG) l[l.length - 1] = last + ' ' + s; else l.push(s); return l; }, []);
-      const list = [].concat(...joined.map(cutLong)).filter((s) => /[\p{L}\d]/u.test(s));
-      list.forEach((t, i) => out.push({ t, gap: i === list.length - 1 ? GAP_PARA : GAP }));
+      const list = gather([].concat(...joined.map(cutLong))).filter((s) => /[\p{L}\d]/u.test(s));
+      list.forEach((t, i) => out.push({ t, gap: (i === list.length - 1 ? GAP_PARA : GAP) * (story ? STORY : 1) }));
     }
     return out;
   }
@@ -35,10 +37,12 @@
   const nameFor = (text) => (String(text).replace(/[^\p{L}\d\s]+/gu, ' ').trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 48).trim() || 'Seslendirme');
   // "bunu kadın sesiyle oku: ..." -> {voice, text}
   function command(text) {
-    const m = /^(?:(?:aga|hadi|şunu|bunu|metni|yazıyı|şu metni|bu metni|şu yazıyı|bu yazıyı)\s+)*(?:(kadın|erkek)\s+ses(?:iyle|i ile|ine|e)\s+)?(?:sese\s+(?:çevir|dönüştür)|seslendir|oku)(?:sene|ir misin)?(?:\s*[:\n]\s*([\s\S]*))?$/i.exec(String(text).trim());
+    let tarz = null;
+    const told = String(text).trim().replace(/^([^:\n]*?)\s*(hik[aâ]ye|masal|tempolu|hızlı)(?:\s+(?:gibi|tarzında|tarzıyla|modunda|anlatır gibi|bir şekilde|şekilde))?(?=\s)/iu, (a, on, k) => { tarz = /^(?:hik|mas)/i.test(k) ? '_hikaye' : ''; return on; }).trim();
+    const m = /^(?:(?:aga|hadi|şunu|bunu|metni|yazıyı|şu metni|bu metni|şu yazıyı|bu yazıyı)\s+)*(?:(kadın|erkek)\s+ses(?:iyle|i ile|ine|e)\s+)?(?:sese\s+(?:çevir|dönüştür)|seslendir|oku)(?:sene|ir misin)?(?:\s*[:\n]\s*([\s\S]*))?$/i.exec(told);
     if (!m) return null;
     const body = (m[2] || '').trim();
-    return body || m[1] || /ses/i.test(m[0]) ? { voice: m[1] ? (/^k/i.test(m[1]) ? 'kadin' : 'erkek') : '', text: body } : null;
+    return body || m[1] || /ses/i.test(m[0]) ? { voice: m[1] ? (/^k/i.test(m[1]) ? 'kadin' : 'erkek') : '', text: body, tarz } : null;
   }
   const api = { split, nameFor, command, MAX_CHARS };
   root.ACTTSCORE = api;
@@ -55,12 +59,16 @@
 
   // ---------- secilen ses ve yazi hatirlanir ----------
   const voice = () => ($('tts_seg').querySelector('.on') || {}).dataset.voice || 'kadin';
+  const style = () => ($('tts_style').querySelector('.on') || {}).dataset.style || '';
+  const pickStyle = (v) => $('tts_style').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.style === v));
+  const sound = () => voice() + style();
   const pickVoice = (v) => $('tts_seg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.voice === v));
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ text: $('tts_text').value, voice: voice() })); } catch (e) { /* yer yok */ } };
-  try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; $('tts_text').value = String(o.text || ''); if (o.voice === 'erkek') pickVoice('erkek'); } catch (e) { /* ilk acilis */ }
-  const count = () => { const n = split($('tts_text').value).length; $('tts_n').textContent = n ? `${n} ${T('cümle')}` : ''; };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ text: $('tts_text').value, voice: voice(), style: style() })); } catch (e) { /* yer yok */ } };
+  try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; $('tts_text').value = String(o.text || ''); if (o.voice === 'erkek') pickVoice('erkek'); if (o.style) pickStyle(o.style); } catch (e) { /* ilk acilis */ }
+  const count = () => { const n = split($('tts_text').value).length; $('tts_n').textContent = n ? `${n} ${T('parça okunacak')}` : ''; };
   $('tts_text').addEventListener('input', () => { save(); count(); });
   $('tts_seg').querySelectorAll('button').forEach((b) => { b.onclick = () => { pickVoice(b.dataset.voice); save(); }; });
+  $('tts_style').querySelectorAll('button').forEach((b) => { b.onclick = () => { pickStyle(b.dataset.style); save(); }; });
 
   // ---------- dinleme ----------
   function stopPlay() { if (audio) { audio.pause(); audio = null; } }
@@ -74,7 +82,7 @@
     me.onended = () => { if (audio === me) audio = null; };
     me.play().catch((e) => log('⚠ ' + T('Çalınamadı') + ': ' + e.message));
   }
-  $('tts_try').onclick = () => play(path.join(A.extDir(), 'sounds', `ses_${voice()}.wav`));
+  $('tts_try').onclick = () => play(path.join(A.extDir(), 'sounds', `ses_${sound()}.wav`));
 
   // ---------- okutma ----------
   const file = (i) => path.join(cur.dir, `c${i}.wav`);
@@ -116,17 +124,17 @@
   const total = () => cur.list.reduce((n, s) => n + (s.sec ? s.sec + s.gap : 0), 0);
   function needModel() { if (!ready()) throw new Error(T('Ses modeli kurulu değil. Kurulumu çalıştır, gerisi kendiliğinden iner.')); }
   const doubt = () => cur.list.filter((s) => s.miss > 0).length;
-  const summary = () => `${T('Ses hazır')}: ${A.ytTime(total())}` + (doubt() ? ` · ${doubt()} ${T('cümleyi dinleyip kontrol et (sarı olanlar)')}` : '');
+  const summary = () => `${T('Ses hazır')}: ${A.ytTime(total())}` + (doubt() ? ` · ${doubt()} ${T('parçayı dinleyip kontrol et (sarı olanlar)')}` : '');
 
   $('tts_go').onclick = () => A.sourceJob(async () => {
     needModel();
-    const text = $('tts_text').value.trim(), list = split(text);
+    const text = $('tts_text').value.trim(), list = split(text, !!style());
     if (!list.length) throw new Error(T('Önce okunacak yazıyı yaz.'));
     if (text.length > MAX_CHARS) log('ℹ ' + T('Yazı çok uzun: ilk 20.000 harf okunur, kalanını ayrı çevir.'));
     stopPlay();
     const id = 's' + Date.now().toString(36), dir = path.join(base(), 'work', id);
     fs.mkdirSync(dir, { recursive: true });
-    cur = { id, dir, voice: voice(), name: nameFor(text), list: list.map((s) => Object.assign({ seed: 1, sec: 0, miss: 0, v: 0 }, s)), whole: '' };
+    cur = { id, dir, voice: sound(), name: nameFor(text), list: list.map((s) => Object.assign({ seed: 1, sec: 0, miss: 0, v: 0 }, s)), whole: '' };
     draw();
     await read(cur.list.map((s, i) => i));
     if (!cur.list.some((s) => s.sec)) throw new Error(T('Yazı okunamadı. Bir kez daha dene.'));
@@ -140,7 +148,7 @@
     Object.assign(cur.list[i], { seed: cur.list[i].seed + 7, read: false });
     await read([i]);
     return summary();
-  }, 'tts_stat', null, T('Cümle yeniden okunuyor'), true);
+  }, 'tts_stat', null, T('Parça yeniden okunuyor'), true);
 
   const act = (fn, title) => A.sourceJob(async () => { if (!cur) throw new Error(T('Önce yazıyı sese çevir.')); return fn(); }, 'tts_stat', null, title, true);
   // Timeline'daki dosyanin ustune yazilmaz: her kayit ayri ad alir
@@ -165,12 +173,12 @@
     const s = cur.list[i], box = $('tts_list'), old = box.children[i], r = doc.createElement('div');
     r.className = 'trow' + (s.miss > 0 ? ' doubt' : '');
     const b = (text, title, fn, off) => { const e = doc.createElement('button'); e.textContent = text; e.title = title; e.disabled = !!off; e.onclick = fn; return e; };
-    const inp = doc.createElement('input');
-    inp.type = 'text'; inp.value = s.t; inp.title = s.miss > 0 ? T('Tam anlaşılmadı: dinle, gerekirse sözcüğü okunduğu gibi yaz') : s.t;
+    const inp = doc.createElement('textarea');
+    inp.rows = 2; inp.value = s.t; inp.title = s.miss > 0 ? T('Tam anlaşılmadı: dinle, gerekirse sözcüğü okunduğu gibi yaz') : s.t;
     inp.oninput = () => { s.t = inp.value; };
-    r.appendChild(b(T('Dinle'), T('Cümleyi dinle'), () => play(file(i), s.v), !s.sec));
+    r.appendChild(b(T('Dinle'), T('Parçayı dinle'), () => play(file(i), s.v), !s.sec));
     r.appendChild(inp);
-    r.appendChild(b(T('Yeniden oku'), T('Değiştirdiğin ya da beğenmediğin cümleyi yeniden okutur'), () => again(i), !s.sec));
+    r.appendChild(b(T('Yeniden oku'), T('Değiştirdiğin ya da beğenmediğin parçayı yeniden okutur'), () => again(i), !s.sec));
     if (old) box.replaceChild(r, old); else box.appendChild(r);
   }
   function draw() {
@@ -182,8 +190,9 @@
   root.ACTTS = {
     ready,
     // sohbetten: yazi verilmisse hemen okunur, yoksa arac acilir
-    say(text, v) {
+    say(text, v, tarz) {
       if (v) pickVoice(v);
+      if (tarz != null) pickStyle(tarz);
       $('tl_tts').open = true;
       if (!text) { $('tts_text').focus(); if (!$('tts_text').value.trim()) return null; } else { $('tts_text').value = text; count(); }
       save();

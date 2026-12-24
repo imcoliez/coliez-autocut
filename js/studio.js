@@ -238,7 +238,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
 
   // Bagli kanal: kart bilgisi (coliez_channel_info) varsa kayitli adres
   const channelArg = () => (chInfo() ? C.normalizeChannel(localStorage.getItem('coliez_channel') || chInfo().kulp || '') : '');
-  window.ACSTUDIO = { run, stop, warm, hold, chatting: (on) => { if (host) host.setIdle(on ? window.ACWARM.IDLE_CHAT_MS : 0); }, cool: () => { if (host && !proc && !talk) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, hasModel, creator, subSettings, makePanel, channelArg,
+  window.ACSTUDIO = { fmtSubs: (n) => fmtSubs(n), run, stop, warm, hold, chatting: (on) => { if (host) host.setIdle(on ? window.ACWARM.IDLE_CHAT_MS : 0); }, cool: () => { if (host && !proc && !talk) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, hasModel, creator, subSettings, makePanel, channelArg,
     hasChannel: () => !!channelArg(), channelName: () => { const c = chInfo(); return c ? (c.ad || c.kulp || '') : ''; } };
 
   // ---------- Kanalim: ara, sec, bagla (yalnizca herkese acik bilgi) ----------

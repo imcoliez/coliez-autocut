@@ -91,7 +91,8 @@
   .trow .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
   .trow .tx b{color:var(--fg);font-weight:500}
   .trow .sc{flex:none;font-weight:700;color:var(--ok)}
-  .trow.doubt input[type=text]{border-color:#d9a441}
+  .trow.doubt input[type=text],.trow.doubt textarea{border-color:#d9a441}
+  #tts_list textarea{flex:1;min-width:0;margin:0;padding:6px 8px;font-size:13px;line-height:1.4;resize:vertical}
   .trow button{flex:none;width:auto;margin:0;font-weight:500}
   .tlist.lib .trow .tx{color:var(--fg)}
   .subprev{height:96px;margin-top:6px}
@@ -542,7 +543,8 @@
   h1 .iconbtn{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:9px;color:var(--fg-2)}
   h1 .iconbtn:hover:not(:disabled){background:var(--surface-2);color:#fff}
   h1 .badge{height:24px;border-radius:7px;font-size:12px}
-  @media (max-width:330px){#updcheck{display:none}}
+  @media (max-width:540px){h1{gap:7px}h1 small{display:none}h1 .powersel{padding:0 20px 0 6px;background-position:right 5px center}}
+  @media (max-width:330px){#updcheck,h1 .badge{display:none!important}h1{gap:4px}h1 .logo{width:36px}}
   @media (max-width:430px){.botbtn{font-size:0!important;gap:0!important;padding:0 8px!important}}
   @media (max-width:400px){
     h1 small{display:none}
@@ -678,6 +680,15 @@
   .ctx{position:fixed;z-index:400;min-width:190px;max-width:min(320px,calc(100vw - 12px));max-height:calc(100vh - 12px);overflow-y:auto;padding:5px;background:var(--surface-2);border:1px solid var(--line-2);border-radius:9px;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:rise .1s ease-out}
   .ctx button{display:block;width:100%;height:32px;margin:0;padding:0 11px;background:none;border:0;border-radius:6px;color:var(--fg);font-size:14px;font-weight:400;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ctx button:hover:not(:disabled),.ctx button:focus{color:#fff;background:var(--accent);outline:0}.ctx button:disabled{opacity:.4}.ctx .del{color:#ff8a92}
+  .ctx .rich{display:flex;align-items:center;gap:11px;height:52px;padding:0 10px;margin-bottom:2px}
+  .ctx .rich .chface{width:36px;height:36px;font-size:15px}
+  .ctx .rich .plus{background:none;border:1px dashed var(--line-2);color:var(--fg);font-size:19px;font-weight:400}
+  .ctx .rich>span:nth-child(2){flex:1;min-width:0}
+  .ctx .rich b,.ctx .rich small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35}
+  .ctx .rich b{font-weight:600}.ctx .rich small{color:var(--muted);font-size:12.5px}.ctx .rich:hover:not(:disabled) small{color:#dbe6ff}
+  .ctx .rich.on{background:var(--bg)}.ctx .rich.on:disabled{opacity:1}
+  .ctx .rich.on .chface{box-shadow:0 0 0 2px var(--accent)}
+  .ctx .rich i{flex:none;font-style:normal;font-size:12px;color:var(--fg);background:var(--accent);border-radius:20px;padding:2px 9px}
   .botmenu{display:flex;flex-direction:column;margin:2px 0 6px 8px;padding:4px;background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px}
   .botmenu button{width:100%;height:32px;margin:0;padding:0 8px;background:none;border:0;border-radius:5px;color:var(--fg-2);font-weight:400;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .botmenu button:hover{color:#fff;background:var(--accent-tint)}
@@ -1353,6 +1364,7 @@
     <details class="tool" id="tl_tts"><summary>Metni sese çevir</summary>
       <div class="hint">Yazını hazır bir kadın ya da erkek sesiyle Türkçe okur; hepsi bilgisayarında, ücretsiz. Sayıları, tarihleri ve kısaltmaları kendisi okunuşuna çevirir.</div>
       <div class="seg" id="tts_seg"><button class="on" data-voice="kadin">Kadın sesi</button><button data-voice="erkek">Erkek sesi</button></div>
+      <div class="seg" id="tts_style"><button class="on" data-style="" title="Canlı ve hızlı: tanıtım, liste, haber videoları">Tempolu</button><button data-style="_hikaye" title="Sakin, masal anlatır gibi: hikâye, gizem, belgesel">Hikâye</button></div>
       <textarea id="tts_text" rows="7" maxlength="20000" placeholder="Okunacak yazı" title="Okunacak yazı"></textarea>
       <div class="two"><button id="tts_go">Sese çevir</button><button id="tts_try" class="sec">Sesi dinle</button></div>
       <div class="hint" id="tts_n"></div>

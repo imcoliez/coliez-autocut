@@ -11,6 +11,10 @@ test('kanal listesi, ustteki resim ve gecis', async (t) => {
   win.ACCHANBAR.draw();
   const rows = $('ch2_all').children;
   assert.equal(rows.length, 2);
+  let menu = null; win.ACCTX = { open: (x, y, l) => { menu = l; } };   // menude tik yerine kanalin resmi, adi ve abonesi
+  $('chan_now').onclick({ currentTarget: { getBoundingClientRect: () => ({ left: 0, bottom: 0 }) } });
+  assert.deepEqual(Array.from(menu, (m) => [m.t, !!m.pic, !!m.on]), [['Bir', true, true], ['İkinci', true, false], ['Kanal ekle', true, false]]);
+  assert.match(menu[1].sub, /@iki/);
   win.document.body.classList.add('allrun');
   assert.throws(() => win.ACCHANBAR.go(id), /iş bitince/);
   win.document.body.classList.remove('allrun');

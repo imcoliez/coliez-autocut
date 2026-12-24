@@ -34,16 +34,18 @@ except Exception:  # noqa: BLE001
     pass
 
 MODEL, MMPROJ = 'voxcpm2-q8.gguf', 'voxcpm2-ses.gguf'
-VOICES = ('kadin', 'erkek')
+VOICES = ('kadin', 'erkek', 'kadin_hikaye', 'erkek_hikaye')   # duz: tempolu, _hikaye: masal anlatir gibi sakin
 # Tempo ornek sesten gelir. Cumlenin basina '(hizli oku)' gibi tarif YAZILMAZ: 'acaba'yi 'akaba' okutuyor (denendi). Ses sonradan da hizlandirilmaz, bogukluk yapiyor.
 RATE = 48000
 NEED = 4300                  # MiB: kartta bu kadar yer yoksa islemcide okunur (rahat calismak icin ~6,2 GB ister; azinda suren bellege tasar, yine islemciden hizlidir)
+ROOMY = 6700                 # MiB: bundan az bos yer varsa dil modeli islemcide, yalnizca ses kismi kartta (hiz ayni, kartta 1,1 GB az; kart tasinca 3 kat yavasliyordu)
 LISTEN_ROOM = 1900           # MiB: dinleme modeli de karta sigar
 FREE_WAIT = 6.0              # sn: yazi modelinin kapanip yerini bosaltmasi
 OPEN_SEC, OPEN_CPU_SEC = 180, 420
 ASK_SEC, ASK_CPU_SEC = 180, 1500
-EXTRA = 3                    # tutmayan cumle bu kadar kez daha okunur
+EXTRA = 2                    # tutmayan cumle bu kadar kez daha okunur
 CHAR_MIN, CHAR_MAX = 6.0, 27.0   # sn'de harf: bunun disindaki okuma yarim kalmis ya da uzamistir
+TONE_OFF, TONE_SEC = 3.0, 2.0  # yarim ses: tonu otekilerden bu kadar kayan parca yeniden okunur (yapay duyulan yerler bunlardi)
 LEVEL, PEAK = 0.1, 0.84      # butun cumleler ayni ses yuksekliginde (RMS), tepe siniri
 QUIET_DB = -46.0             # bastaki / sondaki sessizlik siniri (en gur yere gore)
 PAD_SEC, FADE_SEC = 0.06, 0.012
@@ -154,6 +156,28 @@ def odd_length(text, sec):
     return sec < n / CHAR_MAX or sec > n / CHAR_MIN + 1.5
 
 
+def tone(x):
+    """Sesin orta yuksekligi (100 Hz'e gore yarim ses); kisa ya da sessizse None"""
+    y = x[:len(x) // 4 * 4].reshape(-1, 4).mean(1)      # 12 kHz
+    win, lo, hi, got = 600, 34, 171, []
+    for i in range(0, len(y) - win, 240):
+        s = y[i:i + win] - y[i:i + win].mean()
+        if float((s ** 2).mean()) < 1e-3:
+            continue
+        r = np.correlate(s, s, 'full')[win - 1:]
+        k = lo + int(np.argmax(r[lo:hi]))
+        if r[k] > 0.55 * r[0]:
+            got.append(12 * np.log2(12000 / k / 100))
+    return float(np.median(got)) if len(x) >= TONE_SEC * RATE and len(got) > 20 else None
+
+
+def usual_tone(work):
+    """Isteki butun parcalarin orta tonu; uc parcadan azsa bilinmez"""
+    got = [tone(read_wav(os.path.join(work, f))[0]) for f in os.listdir(work) if re.fullmatch(r'c\d+\.wav', f)]
+    got = [t for t in got if t is not None]
+    return float(np.median(got)) if len(got) > 2 else None
+
+
 def join(items, out, base):
     parts = []
     for it in items:
@@ -175,7 +199,7 @@ class Reader:
     """llama-server + VoxCPM2. Ekran kartinda acilamaz ya da okurken cokerse islemcide surer."""
 
     def __init__(self, exe, root):
-        self.exe, self.root, self.proc, self.cpu = exe, root, None, False
+        self.exe, self.root, self.proc, self.cpu, self.free = exe, root, None, False, 0
         if not self._room():
             self._open(True)
             return
@@ -195,12 +219,15 @@ class Reader:
         if not dev:
             return False
         if len(dev) > 1:       # hangi kartin sayaci oldugu bilinemez: surucunun dedigine bakilir
+            self.free = max(d[1] for d in dev)
             return max(d[0] for d in dev) >= NEED
         until = time.monotonic() + FREE_WAIT
         while True:
             used = vram.used_mib()
             if used is None:
-                return dev[0][1] >= NEED
+                self.free = dev[0][1]
+                return self.free >= NEED
+            self.free = dev[0][0] - used
             if dev[0][0] - used >= NEED:
                 return True
             if time.monotonic() > until:
@@ -212,7 +239,7 @@ class Reader:
         self.cpu, self.port = cpu, llm.free_port()
         exe = llm.cpu_server(self.exe) if cpu else self.exe
         cmd = [exe, '-m', os.path.join(self.root, MODEL), '-mm', os.path.join(self.root, MMPROJ), '--host', '127.0.0.1', '--port', str(self.port),
-               '-c', '2048', '-b', '256', '-ub', '128', '-np', '1', '--no-webui', '-ngl', '0' if cpu else '99'] + (['--no-mmproj-offload'] if cpu else [])
+               '-c', '2048', '-b', '256', '-ub', '128', '-np', '1', '--no-webui', '-ngl', '0' if cpu or self.free < ROOMY else '99'] + (['--no-mmproj-offload'] if cpu else [])
         self.proc, self._job = start(cmd, env=dict(os.environ, GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM='1'), stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         end = time.monotonic() + (OPEN_CPU_SEC if cpu else OPEN_SEC)
@@ -292,8 +319,8 @@ class Listener:
 
 def run(items, voice, work, reader, listener):
     """Once hepsi okunur, okuyucu kapanir, sonra dinlenir (ikisi birden karta sigmaz; kartta dinlemek islemciden ~8 kat hizli).
-    Tutmayan cumleler baska tohumlarla birkac kez okunur, en iyisi kalir."""
-    total, best = len(items), {}
+    Yanlis okunan ya da tonu kayan parcalar baska tohumlarla birkac kez okunur, en iyisi kalir."""
+    total, best, drift, usual = len(items), {}, {}, None
     file = lambda i: os.path.join(work, 'c%d.wav' % i)  # noqa: E731
     paused = lambda: os.path.exists(os.path.join(work, 'ara'))  # noqa: E731
 
@@ -304,6 +331,10 @@ def run(items, voice, work, reader, listener):
     def judge(it, x):
         m = ear.misses(it['s'], x)
         return max(m, 1) if m == 0 and odd_length(it['s'], len(x) / RATE) else m
+
+    def off(x):
+        t = None if usual is None else tone(x)
+        return 0.0 if t is None or abs(t - usual) <= TONE_OFF else abs(t - usual)
 
     def told(it, x):
         progress(asama='dinlendi', i=it['i'], sn=round(len(x) / RATE, 2), fark=best[it['i']], sira=len(best), toplam=total)
@@ -326,7 +357,9 @@ def run(items, voice, work, reader, listener):
             x = read_wav(file(it['i']))[0]
             best[it['i']] = judge(it, x)
             told(it, x)
-    bad = [it for it in items if best[it['i']] > 0]
+    usual = usual_tone(work)
+    drift = {it['i']: off(read_wav(file(it['i']))[0]) for it in items}
+    bad = [it for it in items if best[it['i']] > 0 or (drift[it['i']] and best[it['i']] == 0)]
     if not bad:
         return best
     progress(asama='ses_duzelt', kalan=len(bad))
@@ -339,12 +372,12 @@ def run(items, voice, work, reader, listener):
     with listener() as ear:
         for it, tries in again:
             for x in tries:
-                m = judge(it, x)
-                if 0 <= m < best[it['i']]:
-                    best[it['i']] = m
+                m, o = judge(it, x), off(x)
+                if m >= 0 and (m, o) < (best[it['i']], drift[it['i']]):
+                    best[it['i']], drift[it['i']] = m, o
                     write_wav(file(it['i']), x)
                     told(it, x)
-                if m == 0:
+                if m == 0 and not o:
                     break
     return best
 
