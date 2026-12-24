@@ -415,6 +415,31 @@ def test_editor_pass_removes_meaningless_lines():
     assert json.loads(vm.spell_check(Llm([1, 2, 3, 4, 5, 6, 7]), json.dumps(raw), chosen))['aciklama'] == raw['aciklama']      # cogunu silmek isteyen cevap sayilmaz
 
 
+def test_garbled_words_never_reach_the_description():
+    raw = json.dumps({'basliklar': ['Tankı patlattık', 'Avlantıyoruz'], 'aciklama': 'Önce karakoldan tankı aldık. Çok tünlü olaylar oldu. Sonunda köprüden atlayıp kaçtık.', 'etiketler': ['tank'], 'turler': [], 'soru': ''}, ensure_ascii=False)
+    got, good = vm.drop_shaky(raw, {'tünlü': -4.0, 'avlantıyoruz': -3.1, 'kaçtık': -0.2, 'tankı': -5.0}, {'tankı', 'aldık'})
+    d = json.loads(got)
+    assert d['aciklama'] == 'Önce karakoldan tankı aldık. Sonunda köprüden atlayıp kaçtık.' and d['basliklar'] == ['Tankı patlattık'] and not good
+
+
+def test_best_draft_is_concrete_and_does_not_repeat_itself():
+    j = lambda t: (json.dumps({'basliklar': ['Tankı patlattık'], 'aciklama': t}, ensure_ascii=False), True)  # noqa: E731
+    dull = j('Pusu kurup aksiyon dolu bir maceraya atılıyoruz. Pusu kurup pusu kuruyoruz. Sonra pusu kuruyoruz.')
+    real = j('Arkadaşımla tankı çalıyoruz. Polisler gelince köprüden atlıyoruz. Sonunda motoru vuruyoruz.')
+    events = 'Tankı çaldık. Polisler geldi, köprüden atladık. Motoru vurduk. Pusu kurduk.'
+    assert max([dull, real], key=lambda x: vm.draft_score(x, set(), events)) is real
+    assert vm.draft_score(('bozuk', False), set(), '') < vm.draft_score(dull, set(), events)
+
+
+def test_shouted_channel_titles_are_shown_to_the_model_in_normal_letters():
+    assert vm.calm('IŞINLANAN ADAMI VURMAK!') == 'Işınlanan adamı vurmak!' and vm.calm('Samet geldi (yine)') == 'Samet geldi (yine)'
+
+
+def test_no_echo_in_a_sentence_and_no_capital_inside_a_word():
+    assert vm.echoes('Barışı reddedince pusu kurup RPG ile pusu kuruyorum.') and not vm.echoes("Samet kaçıyor, ben Samet'i vuruyorum.")
+    assert not vm.near('Tundra Adlarını Kovalıyor', 'Tundra Adlarını KovalıYor') and vm.near('Haydut Saldısı', 'Haydut Saldırısı')
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):

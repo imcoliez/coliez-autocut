@@ -44,6 +44,8 @@ TAGS_MAX, EVENT_TAGS, KIND_TAGS = 18, 6, 3
 HASHTAGS_MIN, HASHTAGS_MAX = 4, 7
 FUNNY_MIN = 2               # bu kadar komik an varsa 'komik oyun anları' etiketi dogrudur
 TEMP = 0.5
+DRAFTS = 3                  # ayni istek bu kadar kez yazdirilir, en iyisi secilir (draft_score)
+WORD_SURE = -2.5            # videoda gecmeyen bir kelimeyi model bundan az eminlikle yazdiysa uydurma / bozuk sayilir (moments.py TITLE_SURE)
 TREND_WAIT = 3.0            # sn: yazma bittiginde arama sozleri hala gelmediyse en cok bu kadar beklenir
 
 DEFAULT_TEMPLATE = """{ACIKLAMA}
@@ -704,9 +706,72 @@ def clean_speech(text):
     return ' '.join(re.sub(r'\[[^\]]*\]|>>', ' ', str(text or '')).split())
 
 
+def ask_words(llm, *args, **kw):
+    """(metin, {kelime: eminlik}); eminligi vermeyen sunucuda bos sozluk"""
+    return llm.chat_words(*args, **kw) if hasattr(llm, 'chat_words') else (llm.chat(*args, **kw), {})
+
+
+def shaky(text, sure, known):
+    """Modelin emin olmadan yazdigi, videoda da gecmeyen kelime var mi: bozuk yazimlar ("tünlü") boyle yakalanir"""
+    return any(sure.get(w, 0) < WORD_SURE for w in re.findall(r'[^\W\d_]+', low_tr(str(text or ''))) if len(w) > 2 and w not in known)
+
+
+def echoes(sentence):
+    """Ayni cumlede ayni sozu tekrarliyor mu ("pusu kurup RPG ile pusu kuruyorum"); ozel adlar sayilmaz"""
+    ws = [w[:4] for w in re.findall(r'\b[a-zçğıöşü]{4,}', sentence)]
+    return any(ws.count(w) > 1 for w in ws)
+
+
+def drop_shaky(raw, sure, known):
+    """Bozuk kelimeli baslik, etiket ve cumleler yazilmaz; aciklamada en az iki cumle kalamiyorsa cumleler oldugu gibi durur"""
+    try:
+        d = json.loads(raw)
+        ok = lambda t: not shaky(t, sure, known)  # noqa: E731
+        for k in ('basliklar', 'etiketler', 'turler'):
+            d[k] = [t for t in d.get(k) or [] if ok(t)]
+        said = SENTENCE_END.split(str(d.get('aciklama') or ''))
+        good = [x for x in said if ok(x) and not echoes(x)]
+        d['aciklama'] = ' '.join(good if sum(len(x.split()) > 3 for x in good) > 1 else said)
+        if not ok(d.get('soru')):
+            d['soru'] = ''
+        return json.dumps(d, ensure_ascii=False), len(good) == len(said) and len(d['basliklar']) > 1
+    except (ValueError, TypeError, AttributeError):
+        return raw, False
+
+
+def calm(title):
+    """Tamami buyuk harfli kanal basligi normal harfle ornek verilir: model buyuk harfle yazarken Turkce harfleri bozuyor ("KIYIÇI")"""
+    letters = [c for c in title if c.isalpha()]
+    if sum(c.isupper() for c in letters) * 2 < len(letters):
+        return title
+    t = low_tr(title)
+    return upper_tr(t[:1]) + t[1:]
+
+
+HOLLOW = re.compile(r'aksiyon dolu|macera|heyecan|gizemli|mücadele|unutulmaz|dolu dolu|nefes kes')
+
+
+def draft_score(draft, known, events):
+    """Yazilanlardan en iyisi: somut (videoda gecen sozlerle), kendini tekrarlamayan, bos sozsuz, olaylari 3 cumlede anlatan"""
+    raw, good = draft
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return -100.0
+    text = str(d.get('aciklama') or '')
+    stems = [w[:5] for w in re.findall(r'[^\W\d_]{4,}', low_tr(text))]
+    said = {w[:5] for w in known} | {w[:5] for w in re.findall(r'[^\W\d_]{4,}', low_tr(events))}
+    facts = len({w for w in stems if w in said})
+    again = sum(max(0, stems.count(w) - 1) for w in set(stems))
+    shouted = sum(sum(c.isupper() for c in t) * 2 > len(t) for t in map(str, d.get('basliklar') or []))
+    return (2.0 if good else 0.0) + 0.3 * min(facts, 25) - 1.5 * again - 3.0 * len(HOLLOW.findall(low_tr(text))) \
+        - 2.0 * abs(3 - sum(len(x.split()) > 3 for x in SENTENCE_END.split(text.strip()))) - 0.5 * shouted + 0.3 * len(d.get('basliklar') or [])
+
+
 def find_moments(llm, segs, game, creator, step=lambda i, n: None):
     """Videodaki anlar: [{t, olay, ad, tur}]. Bolum adi konusmanin kendisini goren istemde yazilir: somut ve kisinin sozleriyle olur."""
     parts, speech = text_tools.chunks(text_tools.timeline(segs, MOMENT_WINDOW)), ' '.join(x['t'] for x in segs)
+    known = set(re.findall(r'[^\W\d_]+', low_tr(speech)))
     who = ' Videoyu çeken ve "ben" diyen kişi %s.' % creator if creator else ''
 
     start = '\nVideonun açılışı (kişileri buradan tanı, buradan olay yazma): %s' % speech[:START_CHARS]
@@ -716,7 +781,8 @@ def find_moments(llm, segs, game, creator, step=lambda i, n: None):
         ts = [text_tools.parse_mmss(m.group(1)) for m in (re.match(r'\[([\d:]+)\]', ln) for ln in parts[i]) if m]
         n = max(3, min(MOMENT_MAX, round((ts[-1] - ts[0]) / MOMENT_EVERY) + 1)) if ts else 3
         prompt = text_tools.fill(MOMENT_PROMPT, {'WHO': who, 'GAME': text_tools.game_line(game), 'N': n, 'ADDRESS': text_tools.ADDRESS_NOTE, 'START': start if i else '', 'TEXT': '\n'.join(parts[i])})
-        return parse_moments(llm.chat(prompt, 0.2, 2600, moment_schema(parts[i], n), repeat=1.0))
+        raw, sure = ask_words(llm, prompt, 0.2, 2600, moment_schema(parts[i], n), repeat=1.0)
+        return [dict(e, ad='' if shaky(e.get('ad'), sure, known) else e.get('ad')) for e in parse_moments(raw)]
     out = []
     for got in text_tools.each(llm, one, range(len(parts))):
         for e in got:
@@ -774,7 +840,7 @@ def near(a, b):
     from text_tools import lev
     x, y = a.split(), b.split()
     fold = lambda w: low_tr(w).translate(str.maketrans('çğıöşü', 'cgiosu'))  # noqa: E731
-    return bool(x) and len(x) == len(y) and all(fold(p)[:1] == fold(q)[:1] and lev(low_tr(p), low_tr(q)) <= 3 for p, q in zip(x, y))
+    return bool(x) and len(x) == len(y) and all(fold(p)[:1] == fold(q)[:1] and not re.search(r'[a-zçğıöşü][A-ZÇĞİÖŞÜ]', q) and lev(low_tr(p), low_tr(q)) <= 3 for p, q in zip(x, y))
 
 
 def spell_check(llm, raw, chosen=()):
@@ -1085,11 +1151,13 @@ def main():
         name = text_tools.creator_name(a.channel)
         prompt = text_tools.fill(META_PROMPT, {
             'CHANNEL': (' "%s"' % name) if name else '', 'GAME': text_tools.game_line(a.game), 'ADDRESS': text_tools.ADDRESS_NOTE, 'EVENTS': evs, 'OPENING': speech[:OPENING_CHARS],
-            'TITLES': '\n'.join(event_titles(titles)[:15]) or '(yok: sade ve net yaz)',
+            'TITLES': '\n'.join(calm(t) for t in event_titles(titles)[:15]) or '(yok: sade ve net yaz)',
             'COVER': ('Kapak yazısı: "%s" (başlık bununla aynı olaydan olsun).\n' % a.cover) if a.cover else '',
             'N': TITLE_OPTIONS + 1, 'FIRST': first_line_start(a.channel, shown_name(a.game, aliases, speech))})
         progress(asama='yaziliyor')
-        raw = llm.chat(prompt, TEMP, 1500, META_SCHEMA, repeat=1.0)
+        known = set(re.findall(r'[^\W\d_]+', low_tr(speech)))
+        drafts = text_tools.each(llm, lambda i: drop_shaky(*ask_words(llm, prompt, TEMP, 1500, META_SCHEMA, seed=i, repeat=1.0), known), range(DRAFTS))
+        raw = max(drafts, key=lambda x: draft_score(x, known, ' '.join(e['olay'] for e in strong)))[0]
         took['yazma'] = round(time.time() - t0, 1)
         progress(asama='son_okuma')
         evidence = ' '.join([speech] + [e['olay'] for e in events])
