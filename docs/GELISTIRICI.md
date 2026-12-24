@@ -40,6 +40,7 @@ js/
   remind.js              Kesimden sonra eksik Shorts / kapak hatırlatması (çıktı klasörüne bakar)
   moments.js             En iyi anları yerel modelle bulur (fragman, Shorts ve kapak aynı listeyi kullanır)
   subcheck.js            Altyazı denetimi: yanlış duyulan kelimeler (model önerir, ses doğrular)
+  subtrust.js            Altyazıya girecek sözün son kapısı: söylenmeyen (özellikle dinî) söz yazılmaz, İngilizce İngilizce kalır
   studio.js, studio-core.js   Kanal bağlama, abone paneli ayarları, Python süreçleri
   calls.js, subpanel.js  Konuşmadaki abone / beğeni / yorum çağrılarını bulma ve panel animasyonu
   meta.js                Başlık, açıklama, bölümler, etiketler
