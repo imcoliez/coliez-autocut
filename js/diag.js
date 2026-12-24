@@ -21,7 +21,7 @@
   console.error = (...a) => { keep('console', a.map(String).join(' ')); origErr(...a); };
 
   const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
-  const LONG_KEYS = /dict|curses|insults|learn|history|logocands|cands|channel|coliez_sub|_tpl/i;   // kanal ve sablon: kisiyi tanitir
+  const LONG_KEYS = /dict|curses|insults|learn|history|logocands|cands|channel|coliez_sub|_tpl|coliez_bot/i;   // kanal ve sablon: kisiyi tanitir
   const WAIT_MS = 15000, PROC_MS = 20000;   // Premiere ya da bir arac takiliyken de rapor cikar
   const within = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('cevap vermedi')), WAIT_MS))]);
   function settingsDump() {

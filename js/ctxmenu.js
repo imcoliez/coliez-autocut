@@ -66,6 +66,7 @@
     const p = place(x, y, menu.offsetWidth, menu.offsetHeight, root.innerWidth, root.innerHeight);
     menu.style.left = p.x + 'px'; menu.style.top = p.y + 'px';
   }
+  root.ACCTX = { open };
   document.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (menu && menu.contains(e.target)) return;

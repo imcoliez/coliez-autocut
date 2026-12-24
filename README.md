@@ -223,6 +223,8 @@ Kanalını bağlayınca abone, toplam izlenme ve video sayın, son videon ve son
 
 Kanalını bağlamak için adını yazıp listeden seçmen ya da kanalının ya da kendi videolarından birinin bağlantısını yapıştırman yeterli. Bilgiler kendiliğinden yenilenir. Giriş yapılmaz, yalnızca herkese açık bilgi okunur.
 
+Birden fazla kanalın varsa hepsini bağlayabilirsin. Üstteki kanal resmine basınca ya da Chat Coliez'e "diğer kanala geç" yazınca kanal değişir. Her kanalın sohbetleri, açıklama şablonu, etiketleri, kapak tarzı, Shorts ve kesim ayarları ayrı durur.
+
 <br clear="both">
 
 ### Diğer araçlar

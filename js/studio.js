@@ -14,7 +14,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   // ---------- yollar ----------
   const LA = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   const RT = path.join(LA, 'ColiezAutoCut', 'runtime');
-  const DATA = path.join(LA, 'ColiezAutoCut', 'kanal');   // kanal resmi, arama sonuclari
+  const CH = window.ACCHANNELS, DATA = CH ? CH.dir() : path.join(LA, 'ColiezAutoCut', 'kanal');   // kanal resmi, arama sonuclari
   const PANELS = path.join(LA, 'ColiezAutoCut', 'panel'); // timeline'da kullanilan abone panelleri: silinmez
   const ptr = (name) => {
     try { const p = fs.readFileSync(path.join(RT, name), 'utf8').replace(/^\uFEFF/, '').trim(); return p && fs.existsSync(p) ? p : ''; }
@@ -236,7 +236,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
   } catch (e) { /* yok say */ }
 
   // Bagli kanal: kart bilgisi (coliez_channel_info) varsa kayitli adres
-  const channelArg = () => (chInfo() ? C.normalizeChannel($('v_channel').value) : '');
+  const channelArg = () => (chInfo() ? C.normalizeChannel(localStorage.getItem('coliez_channel') || chInfo().kulp || '') : '');
   window.ACSTUDIO = { run, stop, warm, hold, chatting: (on) => { if (host) host.setIdle(on ? window.ACWARM.IDLE_CHAT_MS : 0); }, cool: () => { if (host && !proc && !talk) host.close(); }, isRunning: () => !!proc || !!net, channelDir: DATA, channelInfo: () => chInfo(), P, needLlm, hasModel, creator, subSettings, makePanel, channelArg,
     hasChannel: () => !!channelArg(), channelName: () => { const c = chInfo(); return c ? (c.ad || c.kulp || '') : ''; } };
 
@@ -261,22 +261,40 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     el.querySelector('b').textContent = c.ad || c.kulp || c.id;
     el.querySelector('small').textContent = [c.kulp, fmtSubs(c.abone)].filter(Boolean).join(' · ');
   }
+  let adding = false;   // baska bir kanal eklenirken bagli kanalin karti acik kalir
+  function addChannel(on) {
+    adding = on !== false && !!chInfo();
+    $('v_channel').value = ''; $('ch2_list').innerHTML = ''; $('ch2_stat').textContent = '';
+    showChannel();
+    if (adding) $('v_channel').focus();
+  }
   function showChannel() {
     const c = chInfo();
     $('ch2_card').style.display = c ? 'flex' : 'none';
-    $('ch2_form').style.display = c ? 'none' : '';
+    $('ch2_form').style.display = c && !adding ? 'none' : '';
+    $('ch2_change').textContent = T(adding ? 'Vazgeç' : 'Kanal ekle');
+    $('ch2_box').style.display = CH && CH.list().length ? '' : 'none';
+    if (window.ACCHANBAR) window.ACCHANBAR.draw();
     if (c) card(c, $('ch2_card'));
     $('ch2_last').textContent = c && c.son ? `${T('Son video')}: ${c.son}` : '';
   }
+  // resim gecici arama klasorunden kanalin kalici klasorune: abone paneli de kullanir
+  function keepPicture(c, dir) {
+    if (!c.resim || !fs.existsSync(c.resim)) return c;
+    const keep = path.join(dir, 'avatar.jpg');
+    try { fs.mkdirSync(dir, { recursive: true }); if (path.resolve(c.resim) !== path.resolve(keep)) fs.copyFileSync(c.resim, keep); return Object.assign({}, c, { resim: keep }); } catch (e) { return Object.assign({}, c, { resim: '' }); }
+  }
+  // Ikinci, ucuncu kanal: kendi bos sohbeti ve sablonuyla kaydedilir, sonra ona gecilir. Zaten bagliysa yalnizca gecilir
+  function bindMore(c, ch) {
+    const old = CH.find(c);
+    if (old && old.on) { addChannel(false); $('ch2_stat').textContent = T('Zaten bu kanaldasın.'); return; }
+    window.ACCHANBAR.go(old ? old.id : CH.add(c, ch, (dir) => Object.assign({}, keepPicture(c, dir), { t: 0 })));
+  }
   function bind(c) {
-    // resim gecici arama klasorunden kalici yere: abone paneli de kullanir
-    if (c.resim && fs.existsSync(c.resim)) {
-      fs.mkdirSync(DATA, { recursive: true });
-      const keep = path.join(DATA, 'avatar.jpg');
-      try { if (path.resolve(c.resim) !== path.resolve(keep)) fs.copyFileSync(c.resim, keep); c = Object.assign({}, c, { resim: keep }); } catch (e) { /* resimsiz devam */ }
-    }
     const ch = c.kulp || ('https://www.youtube.com/channel/' + c.id);
-    $('v_channel').value = ch;
+    if (CH && chInfo()) { try { bindMore(c, ch); } catch (e) { fail('ch2_stat', e); } return; }
+    c = keepPicture(c, DATA);
+    $('v_channel').value = '';
     let changed = false;
     try {
       changed = localStorage.getItem('coliez_channel') !== ch;
@@ -297,7 +315,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     if (window.ACSTATS) window.ACSTATS.refresh(true);
     if (c.son === undefined) refresh(true);
   }
-  const fetchChannel = (ch, statId) => run(P.mainPy(), [P.script('channel_info.py'), '--channel', ch, '--ytdlp', P.ytdlp(), '--out', DATA], statId, null);
+  const fetchChannel = (ch, statId, dir) => run(P.mainPy(), [P.script('channel_info.py'), '--channel', ch, '--ytdlp', P.ytdlp(), '--out', dir || DATA], statId, null);
   // Ad, resim, abone sayisi ve son video gunde bir (resim dosyasi kayipsa hemen) sessizce yenilenir; internet yoksa kayitli bilgi kalir
   async function refresh(force) {
     const c = chInfo(), ch = channelArg();
@@ -324,7 +342,7 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     try {
       const direct = /^@|^https?:\/\//i.test(q) ? C.normalizeChannel(q) : '';
       if (direct) {
-        const r = await fetchChannel(direct, 'ch2_stat');
+        const r = await fetchChannel(direct, 'ch2_stat', CHDIR);
         if (!r || !r.ad) throw new Error(T('Kanal bulunamadı. Kanal ya da video linkini yapıştır.'));
         bind({ id: r.id || '', ad: r.ad, kulp: r.kulp || (r.id ? '' : direct), abone: r.abone, resim: r.resim || '', son: r.son || '' });
       } else {
@@ -347,16 +365,13 @@ const EXPLORER = (process.env.SystemRoot || process.env.windir || 'C:\\Windows')
     $('ch2_find').disabled = false;
   };
   $('v_channel').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('ch2_find').click(); });
-  $('ch2_change').onclick = () => {
-    try { localStorage.removeItem('coliez_channel_info'); } catch (e) { /* yok say */ }
-    $('ch2_card').style.display = 'none'; $('ch2_form').style.display = ''; $('v_channel').focus();
-    if (window.ACSTATS) window.ACSTATS.show();
-  };
+  $('ch2_change').onclick = () => addChannel(!adding);
+  window.ACSTUDIO.addChannel = addChannel;
 
   try {
-    $('v_channel').value = localStorage.getItem('coliez_channel') || '';
+    const was = localStorage.getItem('coliez_channel') || '';
     // eski surumden kalan kanal: kart bilgisi yoksa adiyla goster
-    if ($('v_channel').value && !chInfo()) localStorage.setItem('coliez_channel_info', JSON.stringify({ id: '', ad: $('s_name').value || $('v_channel').value, kulp: $('v_channel').value, abone: null, resim: $('s_avatar').value || '' }));
+    if (was && !chInfo()) localStorage.setItem('coliez_channel_info', JSON.stringify({ id: '', ad: $('s_name').value || was, kulp: was, abone: null, resim: $('s_avatar').value || '' }));
   } catch (e) { /* yok say */ }
   showChannel();
   setTimeout(() => refresh(false), 8000);

@@ -471,6 +471,18 @@
   details.tool>summary::before{order:2;margin-left:auto}
   details.tool[open]>summary .ic,details.tool>summary:hover .ic{color:var(--info)}
   /* kanal */
+  .chnow{flex:none;width:26px;height:26px;min-height:0;padding:0;margin:0;border-radius:50%;background:none;border:1px solid var(--line-2)}
+  .chnow:hover:not(:disabled){background:none;border-color:var(--accent-hi)}
+  .chface{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;overflow:hidden;background:var(--accent);color:#fff;font-weight:600;font-size:12px}
+  .chface img{width:100%;height:100%;object-fit:cover}
+  .chrow{display:flex;align-items:center;gap:8px;margin-top:6px}
+  .chrow .chgo{flex:1;min-width:0;display:flex;align-items:center;gap:10px;margin:0;padding:6px 10px;text-align:left;background:var(--bg);color:var(--fg);border:1px solid var(--line)}
+  .chrow .chgo:hover:not(:disabled){background:var(--surface-2);border-color:var(--accent)}
+  .chrow .chgo:disabled{opacity:1;cursor:default}
+  .chrow.on .chgo{border-color:var(--accent)}
+  .chrow .chgo span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chrow .chgo small{color:var(--muted);font-weight:400}
+  .chrow .sec{flex:none;width:auto;margin:0}
   [data-pane=chan] #ch2_card{padding:12px;gap:12px}
   [data-pane=chan] #ch2_card img{width:52px;height:52px}
   [data-pane=chan] #ch2_card b{font-size:16px}
@@ -775,6 +787,7 @@
 <script defer src="js/dsp.js"></script>
 <script defer src="js/speech.js"></script>
 <script defer src="js/i18n.js"></script>
+<script defer src="js/channels.js"></script>
 <script defer src="js/hosttext.js"></script>
 <script defer src="js/power.js"></script>
 <script defer src="js/warm.js"></script>
@@ -828,11 +841,12 @@
 <script defer src="js/mascotfps.js"></script>
 <script defer src="js/botnudge.js"></script>
 <script defer src="js/ctxmenu.js"></script>
+<script defer src="js/chanbar.js"></script>
 <script defer src="js/cleanup.js"></script>
 <script defer src="js/diag.js"></script>
 </head>
 <body>
-  <h1><img class="logo" src="img/logo.svg" alt="">Coliez Studio <small>v2.0.0</small><select id="powermode" class="powersel" title="Nazik: PC rahat kalır, iş yavaş biter. Tam güç: iş en hızlı biter."><option value="nazik">Nazik</option><option value="tam">Tam güç</option></select><span id="badge_ff" class="badge">ffmpeg…</span><button id="bot_open" class="botbtn" title="Sor, fikir al, araştır"><svg class="mk" width="18" height="18"><use href="#maskot"/></svg>Chat Coliez</button><button id="updcheck" class="iconbtn" title="Güncellemeleri denetle"><svg width="16" height="16"><use href="#i-renew"/></svg></button></h1>
+  <h1><img class="logo" src="img/logo.svg" alt="">Coliez Studio <small>v2.0.0</small><select id="powermode" class="powersel" title="Nazik: PC rahat kalır, iş yavaş biter. Tam güç: iş en hızlı biter."><option value="nazik">Nazik</option><option value="tam">Tam güç</option></select><span id="badge_ff" class="badge">ffmpeg…</span><button id="chan_now" class="chnow" style="display:none"></button><button id="bot_open" class="botbtn" title="Sor, fikir al, araştır"><svg class="mk" width="18" height="18"><use href="#maskot"/></svg>Chat Coliez</button><button id="updcheck" class="iconbtn" title="Güncellemeleri denetle"><svg width="16" height="16"><use href="#i-renew"/></svg></button></h1>
   <div id="updbar" class="updbar" style="display:none"><div id="updtext"></div>
     <div class="mini"><button id="updnow">Şimdi güncelle</button><button id="updlater" class="sec">Sonra</button></div></div>
 
@@ -850,7 +864,7 @@
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-pic" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M2.5 3h11v10h-11zM2.5 10.5l3-3 2.5 2.5 2-2 3.5 3.5M10.6 5.8h.01"/></symbol><symbol id="i-phone" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M4.5 1.8h7v12.4h-7zM7 6l2.6 1.7L7 9.4z"/></symbol><symbol id="i-cut" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M5.6 5.4L13 12.5M5.6 10.6L13 3.5M5.8 4.2a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM5.8 11.8a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0z"/></symbol><symbol id="i-read" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M8 4.2C6.500 3 4.300 2.700 2 3v9.300c2.300-.3 4.500 0 6 1.200 1.500-1.200 3.700-1.500 6-1.200V3c-2.300-.3-4.500 0-6 1.200zM8 4.200v9.300"/></symbol><symbol id="i-title" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M3 5V3h10v2M8 3v10M6 13h4"/></symbol><symbol id="i-chart" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M2.500 13.500h11M4.500 11V8M8 11V4.500M11.500 11V6.500"/></symbol><symbol id="i-search" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M7 11.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM10.300 10.300l3.200 3.200"/></symbol><symbol id="i-side" viewBox="0 0 16 16"><path d="M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM6.5 2.5v11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-renew" viewBox="0 0 16 16"><path d="M13.2 8.3a5.2 5.2 0 1 1-1.5-4M12 1.900v2.700H9.300" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.8 4.5h10.4M6.2 4.2V2.8h3.6v1.4M4 4.7l.6 8.5h6.8l.6-8.5M6.7 7v4M9.3 7v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-dots" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></g></symbol><symbol id="i-new" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mic" viewBox="0 0 16 16"><path d="M8 2a2 2 0 0 1 2 2v3.5a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7V14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-copy" viewBox="0 0 16 16"><path d="M5.5 5.5h7v8h-7zM3.5 10.5v-8h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-ok" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-bad" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
   <div id="bot_peek" role="status"></div>
   <div id="bot" style="display:none">
-    <div class="bothead"><button id="bot_menu" class="iconbtn" title="Sohbetleri aç / kapat"><svg width="16" height="16"><use href="#i-side"/></svg></button><svg class="mk" width="30" height="30"><use href="#maskot"/></svg><div class="botname"><b>Chat Coliez</b><small id="bot_state">Sormaya hazır</small></div><button id="bot_new" class="iconbtn" title="Yeni sohbet"><svg width="16" height="16"><use href="#i-new"/></svg></button><button id="bot_close" class="iconbtn" title="Kapat"><svg width="14" height="14"><use href="#i-bad"/></svg></button></div>
+    <div class="bothead"><button id="bot_menu" class="iconbtn" title="Sohbetleri aç / kapat"><svg width="16" height="16"><use href="#i-side"/></svg></button><svg class="mk" width="30" height="30"><use href="#maskot"/></svg><div class="botname"><b>Chat Coliez</b><small id="bot_state">Sormaya hazır</small></div><button id="bot_chan" class="chnow" style="display:none"></button><button id="bot_new" class="iconbtn" title="Yeni sohbet"><svg width="16" height="16"><use href="#i-new"/></svg></button><button id="bot_close" class="iconbtn" title="Kapat"><svg width="14" height="14"><use href="#i-bad"/></svg></button></div>
     <div class="botbody">
       <aside class="botside"><div class="botlisthead"><b>Sohbetler</b><button id="bot_wipe" title="Bütün sohbetleri sil"><svg width="14" height="14"><use href="#i-trash"/></svg>Hepsini sil</button></div><div id="bot_chats"></div>
         <details class="sub"><summary>Hakkında bildiklerim ve gizlilik</summary><div id="bot_me"></div>
@@ -1277,13 +1291,17 @@
   <div class="tabpane" data-pane="chan">
     <div class="hero"><div class="herot"><b>Kanalım</b></div>
       <div class="hint">Kanal adını ya da linkini yaz, listeden seç. Giriş gerekmez. İnternete bağlıyken çalışır.</div>
-      <div id="ch2_card" class="chcard" style="display:none"><img id="ch2_img" alt=""><div><b id="ch2_name"></b><small id="ch2_meta"></small><small id="ch2_last" class="chlast"></small></div><button id="ch2_change" class="sec tiny">Değiştir</button></div>
+      <div id="ch2_card" class="chcard" style="display:none"><img id="ch2_img" alt=""><div><b id="ch2_name"></b><small id="ch2_meta"></small><small id="ch2_last" class="chlast"></small></div><button id="ch2_change" class="sec tiny">Kanal ekle</button></div>
       <div id="ch2_form">
         <div class="row"><label>Kanal</label><input id="v_channel" type="text" placeholder="Kanal adı, @ad ya da link"></div>
         <button id="ch2_find" class="sec">Bul</button>
         <div id="ch2_list" class="chlist"></div>
       </div>
       <div id="ch2_stat" class="jobstat"></div>
+      <details id="ch2_box" class="sub"><summary>Kanallarım</summary>
+        <div class="hint">Her kanalın sohbetleri, açıklama şablonu, etiketleri, kapak tarzı ve ayarları ayrı durur.</div>
+        <div id="ch2_all"></div>
+      </details>
       <div id="cs_box"></div>
       <div id="cs_stat" class="jobstat"></div>
     </div>

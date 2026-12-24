@@ -11,7 +11,7 @@
   const path = require('path');
 
   const LA = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  const CHANNEL_DIR = path.join(LA, 'ColiezAutoCut', 'kanal');
+  const CHANNEL_DIR = window.ACCHANNELS ? window.ACCHANNELS.dir() : path.join(LA, 'ColiezAutoCut', 'kanal');   // her kanalin kendi klasoru
   const TITLES = path.join(CHANNEL_DIR, 'basliklar.json');
   const SEARCHES = path.join(CHANNEL_DIR, 'aramalar.json');   // oyunun YouTube'da aranan sozleri (scripts/trends.py)
   // bagli kanalin kulpu (@ad): etiketlere ve hashtag'lere girer; kanal yoksa bos

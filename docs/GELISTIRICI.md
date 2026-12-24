@@ -40,6 +40,8 @@ js/
   remind.js              Kesimden sonra eksik Shorts / kapak hatırlatması (çıktı klasörüne bakar)
   moments.js             En iyi anları yerel modelle bulur (fragman, Shorts ve kapak aynı listeyi kullanır)
   subcheck.js            Altyazı denetimi: yanlış duyulan kelimeler (model önerir, ses doğrular)
+  channels.js            Birden fazla kanal: kanala ait kayıtlar (KEYS) ayrı saklanır, geçiş panel açılırken yapılır; kanala ait yeni bir ayar eklersen KEYS'e yaz
+  chanbar.js             Kanal listesi ve üstteki kanal resmi
   subtrust.js            Altyazıya girecek sözün son kapısı: söylenmeyen (özellikle dinî) söz yazılmaz, İngilizce İngilizce kalır
   studio.js, studio-core.js   Kanal bağlama, abone paneli ayarları, Python süreçleri
   calls.js, subpanel.js  Konuşmadaki abone / beğeni / yorum çağrılarını bulma ve panel animasyonu
