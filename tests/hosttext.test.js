@@ -28,3 +28,7 @@ test('reply: only error answers change', () => {
   assert.equal(H.reply('{"clips":[]}', 'tr'), '{"clips":[]}');
   assert.equal(H.reply('ERR|Error: tuhaf', 'en'), 'ERR|Error: tuhaf');
 });
+test('a thrown host error is shown as a plain sentence, without "Error:"', () => {
+  const r = JSON.parse(require('../js/hosttext.js').reply('{"error":"Error: Aktif sequence yok."}', 'tr')).error;
+  assert.ok(/^Açık bir sequence yok/.test(r));
+});

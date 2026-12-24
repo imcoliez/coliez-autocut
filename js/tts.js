@@ -153,7 +153,7 @@
   $('tts_save').onclick = () => act(async () => { const f = await store(); log(`✔ ${T('Ses kaydedildi')}: ${f}`); return `${T('Ses kaydedildi')}: ${path.basename(f)}`; }, T('Ses kaydediliyor'));
   $('tts_put').onclick = () => act(async () => {
     const info = JSON.parse(String(await A.evalJSX('toolSeqInfo()')));
-    if (info.error) throw new Error(T(String(info.error).replace(/^Error:\s*/, '')));
+    if (info.error) throw new Error(T(info.error));
     const f = await store(), r = String(await A.evalJSXTimeout('toolPlace(' + JSON.stringify({ seqId: info.seqId, path: f, kind: 'audio', dur: total() }) + ')', 600000)).split('|');
     if (r[0] !== 'OK') throw new Error(T(r.slice(1).join('|')));
     log(`✔ ${T('Ses timeline\'a eklendi')}: ${r[1]}`);
