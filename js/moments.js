@@ -55,7 +55,7 @@
     if (!st) return null;
     const llama = st.P.llama(), model = st.P.llm(), py = st.P.mainPy();
     if (!llama || !model || !py) return null;
-    const lines = X.momentLines(o.words, o.loud);
+    const lines = X.momentLines(window.ACTRUST ? window.ACTRUST.trusted(o.words, null) : o.words, o.loud);
     if (!lines.length) return null;
     const dir = path.join(A.outDir(), 'anlar');
     const inp = path.join(dir, 'istek.json'), out = path.join(dir, 'anlar.json');

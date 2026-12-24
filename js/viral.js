@@ -349,14 +349,14 @@
     lists.forEach((l, li) => {
       for (const w of hearWindows(l.pieces)) {
         const first = l.words.filter((x) => inside(w, x));
-        if (first.some((x) => x.p !== undefined && x.p < DOUBT_P)) { wins.push(w); groups.push({ li, first }); }   // hepsi net duyulmussa yeniden dinlenmez
+        if (first.some((x) => (x.p !== undefined && x.p < DOUBT_P) || window.ACTRUST.sacred(x.text))) { wins.push(Object.assign(w, { soft: window.ACTRUST.softRuns(first) })); groups.push({ li, first }); }   // hepsi net duyulmussa yeniden dinlenmez
       }
     });
     if (!wins.length) return null;
     if (speechCard() && window.ACSTUDIO && window.ACSTUDIO.cool) window.ACSTUDIO.cool();   // dinleme kartta 10 kat hizli: bosta bekleyen yazi modeli yer acar
     const res = await A.relisten(wins, label);
     if (!res) return null;
-    groups.forEach((g, i) => { g.second = (res[i] || []).filter((x) => x.e > wins[i].a - 0.3 && x.s < wins[i].b + 0.3); });
+    groups.forEach((g, i) => { g.second = (res[i] || []).filter((x) => x.e > wins[i].a - 0.3 && x.s < wins[i].b + 0.3); g.second.en = (res[i] || []).en; });
     const fixed = await C.second(groups, wins[0].media, label, isTr(res.lang || vr.lang));
     return lists.map((l, li) => {
       const gone = new Set(), add = [];
@@ -387,7 +387,7 @@
       flags = (w) => bad.has(w);
     } else {
       const first = firstWords(it);
-      ws = first.map((o) => o.x);
+      ws = isTr(vrState.lang) ? window.ACTRUST.trusted(first.map((o) => o.x), null) : first.map((o) => o.x);   // ikinci dinleyis yok: yalnizca guvenilen sozler
       // isaret kelimenin kendisine baglidir: asagida dolgu sozleri ayiklaninca siralar kayar
       const bad = new Set(first.filter((o) => vrState.flags.has(o.w)).map((o) => o.x));
       flags = (w) => bad.has(w);
@@ -740,7 +740,8 @@
     const dirty = (t) => S.findProfane(t.split(/\s+/).map((x, i) => ({ text: x, s: i, e: i + 1 })), rules).some(Boolean);
     const list = items.map((it) => {
       const { ws, flags } = clipWords(it);
-      const own = (it.titles || []).filter((t) => !dirty(t)), said = C.bestSentence(ws, (w) => flags(w) || X.isSlang(w.text));
+      const holy = window.ACTRUST.sacred, own = (it.titles || []).filter((t) => !dirty(t) && (!holy(t) || ws.some((w) => holy(w.text)))),   // soylenmemis dini soz ada girmez
+         said = C.bestSentence(ws, (w) => flags(w) || X.isSlang(w.text));
       return { span: spanOf(it), cands: own.concat(said, own.length || said.length ? [] : [momentLine(vrState, it.s, it.e, 50)]).map((t) => C.titleOf(t, tr)).filter(Boolean) };
     });
     const names = C.nameAll(list, readBook(dir), (f) => fs.existsSync(path.join(dir, f)), dir);

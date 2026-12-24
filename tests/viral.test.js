@@ -30,7 +30,7 @@ function panel(t, opt) {
   const U = { bindPrefs() {}, showVal() {}, jsx: async () => [], seqInfo: async () => ({ seqId: 'S', name: 'v', end: opt.end || 200, fps: 30 }), el, btn: (label, fn) => { btns.push({ label, fn }); return mk(); }, timeCell: el, focusName: String,
     timelineLevels: async () => new Array((opt.end || 200) * 100).fill(-30), percentile: () => -20 };
   const win = Object.assign({ ACF: A, ACTOOLS: X, ACTOOLS_UI: U, ACMOMENTS: { find: async () => opt.moments.map((m) => Object.assign({ hit: m.s, hitEnd: m.s + 1, event: 'olay' }, m)) },
-    ACSHORTSCORE: require('../js/shortscore.js') }, opt.win);
+    ACSHORTSCORE: require('../js/shortscore.js'), ACTRUST: require('../js/subtrust.js') }, opt.win);
   const sb = { window: win, document: { createElement: el, createTextNode: () => ({}) }, localStorage: { getItem: () => null, setItem() {} }, Event: function () {}, require, process, console, setTimeout, Date };
   vm.createContext(sb); vm.runInContext(SRC, sb);
   return { $, U, A, st, runs, logs, btns, dir, win, find: () => U.findVr({ clips: opt.clips, info: { seqId: 'S' } }) };

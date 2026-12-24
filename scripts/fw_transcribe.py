@@ -448,6 +448,24 @@ def main_language(langs):
     return max(total, key=total.get) if total else None
 
 
+EN_SURE, EN_READ, EN_PAD, EN_SLOW_MAX = 0.9, 0.7, 0.15, 6
+
+
+def english(model, audio, lo, spans):
+    """Emin olunmayan araliklar gercekten Ingilizce mi: once dil sese sorulur, sonra Ingilizce dinlenir; ikisi de netse
+    yazilir. Olculdu: Ingilizce sozde dil 0.99+, Turkce sozde ya dil ya da okunan kelimeler esigin altinda kaliyor."""
+    out = []
+    for a, b in spans:
+        x = audio[max(0, int((a - EN_PAD - lo) * SR)):int((b + EN_PAD - lo) * SR)]
+        if len(x) < SR // 2 or dict(model.detect_language(x)[2]).get("en", 0) < EN_SURE:
+            continue
+        segs, _ = model.transcribe(x, language="en", beam_size=1, temperature=0.0, word_timestamps=True, condition_on_previous_text=False)
+        ws = [w for s in segs for w in words_of(s, max(lo, a - EN_PAD))]
+        if len(ws) >= 2 and sum(w["p"] for w in ws) / len(ws) >= EN_READ:
+            out.append({"a": a, "b": b, "words": ws})
+    return out
+
+
 def run_refine(items, model_name, lang):
     # Her pencere ayri, kisa baglamla yeniden dinlenir: kelime zamani cok daha isabetli olur.
     # Pencereler birbirinden bagimsiz: 3'ten fazlaysa paralel taninir.
@@ -457,6 +475,7 @@ def run_refine(items, model_name, lang):
     workers = 3 if len(items) >= 3 and physical_cores() >= 4 else 1
     model = make_model(model_name, workers)
     release = gpu_encoder.attach(model, CARD) if CARD and model_name in (gpu_encoder.MODEL, "turbo") and model.model.device == "cpu" else None
+    fast = bool(release) or on_gpu()   # islemcide her soru saniyeler surer: sayisi sinirli
     lock = threading.Lock()
     count = [0]
 
@@ -469,11 +488,13 @@ def run_refine(items, model_name, lang):
             condition_on_previous_text=False, vad_filter=False,
         )
         ws = pad_tails([w for seg in segments for w in words_of(seg, it["lo"])], TAIL_PAD.get(model_name, 0))
+        spans = [s for s in it.get("soft") or [] if s[1] > s[0]] if lang in ("tr", "auto") and getattr(info, "language", "tr") == "tr" else []
+        en = english(model, audio, it["lo"], spans if fast else spans[:max(1, EN_SLOW_MAX // len(items))])
         with lock:
             count[0] += 1
             langs.append((getattr(info, "language", None), len(audio) / SR))
             print(f"P {count[0]}", flush=True)
-        return {"lo": it["lo"], "words": ws}
+        return {"lo": it["lo"], "words": ws, "en": en}
 
     try:
         with ThreadPoolExecutor(max_workers=workers) as ex:

@@ -3,7 +3,8 @@
 // duzeltilmis metni kullanir. Kelime zamanlari degismez. Model yoksa ya da hata verirse dokum oldugu gibi kalir.
 (function () {
   'use strict';
-  const VERSION = 2;          // denetim kurallari degisirse eski dokumler yeniden denetlenir
+  const R = typeof window !== 'undefined' && window.ACTRUST ? window.ACTRUST : require('./subtrust.js');
+  const VERSION = 3;          // denetim kurallari degisirse eski dokumler yeniden denetlenir
 
   // segs + fixes -> yeni segs. n > 1: kelimeler tek kelimede birlesir (sonuncunun bitis zamani korunur)
   function applyFixes(segs, fixes) {
@@ -65,7 +66,7 @@
   const broken = (word) => FOREIGN.test(String(word).replace(/[\u0400-\u04FF]/g, (c) => LOOKALIKE[c] || c));
   function foreignFixes(segs) {
     const out = [];
-    segs.forEach((s, seg) => (s.words || []).forEach((w, k) => { const to = latinOnly(w.w); if (to !== String(w.w)) out.push({ seg, k, n: 1, to, from: w.w, broken: broken(w.w) }); }));
+    segs.forEach((s, seg) => (s.words || []).forEach((w, k) => { const to = R.spelled(latinOnly(w.w)); if (to !== String(w.w)) out.push({ seg, k, n: 1, to, from: w.w, broken: broken(w.w) }); }));
     return out;
   }
 
@@ -200,6 +201,7 @@
     const loop = stuck(a, d.b);
     if (d.n > BLOCK_MAX && !loop) return false;
     if (a.every((w) => (w.p === undefined ? 1 : w.p) >= SURE) || a.some((w) => w.fixed) || /[\d*]/.test(ta + tb) || bad(ta) || bad(tb)) return false;
+    if (R.sacred(tb) && !R.sacred(ta)) return false;   // dini soz ikinci dinleyisten hic eklenmez
     if (FOREIGN.test(tb) || d.b.some((w) => CREDIT.test(w.w))) return false;
     return loop || mid(a) < GARBAGE || likeness(street(ta), street(tb)) >= ALIKE;
   }
@@ -325,7 +327,16 @@
     const took = asks.filter(({ gi, d }, i) => takeSecond(groups[gi].first, d, picks ? picks[i] : ''));
     A.log(`✔ ${label}: ${T('Altyazı yapay zekâyla denetlendi')}: ${took.length} ${T('kelime düzeltildi')}` +
       (took.length ? ' (' + took.slice(0, 8).map(({ gi, d }) => `${groups[gi].first.slice(d.i, d.i + d.n).map((w) => w.text).join(' ')} → ${d.b.map((w) => w.w).join(' ')}`).join(', ') + (took.length > 8 ? '...' : '') + ')' : ''));
-    return groups.map((g, gi) => mergeSecond(g.first, took.filter((x) => x.gi === gi).map((x) => x.d).concat(drop[gi])));
+    let lost = 0, eng = 0;
+    const res = groups.map((g, gi) => {
+      const merged = mergeSecond(g.first, took.filter((x) => x.gi === gi).map((x) => x.d).concat(drop[gi]));
+      if (!tr) return merged;
+      const both = R.putEnglish(merged, g.second.en, bad), ok = R.trusted(both, g.second);
+      eng += both.filter((w) => w.sure).length; lost += both.length - ok.length;
+      return ok;
+    });
+    if (lost || eng) A.log(`ℹ ${label}: ${lost} ${T('emin olunmayan söz yazılmadı')}` + (eng ? `, ${eng} ${T('İngilizce söz İngilizce yazıldı')}` : ''));
+    return res;
   }
   // Kurallar Turkce icin: baska dildeki dokume dokunulmaz
   const wants = (tr, lang) => enabled() && tr.chk !== VERSION && A.S.resolveLang(lang, tr.lang) === 'tr';

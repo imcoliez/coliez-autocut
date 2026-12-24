@@ -323,7 +323,7 @@
           // adsiz ortak 'Video' klasorune yazip baska videonun altyazisini ezmesin (meta.js ile ayni koruma)
           if (!raw) throw new Error(T('Sequence adı okunamadı. Videonun sequence\'ini açıp tekrar dene.'));
           const tw = await A.timelineWords(f.clips, [], true, T('Altyazı'));
-          let words = tw.words;
+          let words = A.trustedWords ? A.trustedWords(tw.words) : tw.words;
           if (!words.length) return false;
           if (review && window.ACEDITWORDS) {
             const r = await window.ACEDITWORDS([{ words }], { okText: T('Kaydet') });

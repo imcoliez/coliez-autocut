@@ -2094,7 +2094,7 @@
         const w = wins[i], wav = path.join(tmp, `w${i}.wav`);
         $('info').textContent = `${label}: ${T('ses hazırlanıyor...')} ${i + 1}/${wins.length}`;
         await extractWav(w.media, w.stream, w.lo, w.hi - w.lo, wav);
-        items.push({ wav, lo: w.lo });
+        items.push({ wav, lo: w.lo, soft: w.soft || [] });
       }
       const list = path.join(tmp, 'list.json'), out = path.join(tmp, 'out.json');
       fs.writeFileSync(list, JSON.stringify(items));
@@ -2112,7 +2112,7 @@
         return null;
       }
       const js = JSON.parse(fs.readFileSync(out, 'utf8')), res = js.windows || [];
-      const arr = wins.map((w, i) => (res[i] && res[i].words) || []);
+      const arr = wins.map((w, i) => Object.assign((res[i] && res[i].words) || [], { en: (res[i] && res[i].en) || [] }));
       arr.lang = js.lang || ''; // tanınan dil (altyazi yazim kurallari)
       return arr;
     } finally {
@@ -2170,9 +2170,12 @@
   // Kufurler her zaman; hakaretler sadece "Hakaretleri de sansurle" acikken
   const curseRules = () => S.parseRules(loadCurses() + ($('censinsult').checked ? '\n' + loadInsults() : ''));
 
+  // Uydurma sozler (ozellikle dini) altyaziya girmez (js/subtrust.js); sansur ve kesim butun dokumu kullanmaya devam eder
+  const trustedWords = (words) => (window.ACTRUST && S.resolveLang($('sublang').value, detectedLang()) === 'tr' ? window.ACTRUST.trusted(words, null) : words);
   // edit: kullanici satirlari eklemeden once duzenler (sadece 'Sadece altyazi uret'te)
   async function generateSubtitles(clips, cuts, ripple, seqId, wordsIn, fps, edit) {
     let words = wordsIn || (await timelineWords(clips, cuts, ripple, T('Altyazı'))).words;
+    words = trustedWords(words);
     if (!words.length) { log('⚠ Konuşma bulunamadı, altyazı üretilmedi.'); return false; }
     if (edit && window.ACEDITWORDS) {
       const r = await window.ACEDITWORDS([{ words }], { okText: T("Timeline'a ekle") });
@@ -2503,6 +2506,7 @@
   }
   $('subexport').onclick = () => sourceJob(async (f) => {
     const tw = await timelineWords(f.clips, [], true, T('Altyazı'));
+    tw.words = trustedWords(tw.words);
     if (!tw.words.length) { log('⚠ Konuşma bulunamadı, altyazı üretilmedi.'); return false; }
     const lines = S.buildLines(tw.words, { maxChars: 110, maxDur: 15, gap: 1.2, lang: $('sublang').value, detected: tw.lang });
     const end = lines[lines.length - 1].e;
@@ -3191,7 +3195,7 @@
   // Araclar sekmesi (js/tools.js) bu yardimcilari kullanir
   window.ACF = {
     $, T, log, fmt, ytTime, copyText, exportDir, outDir, stamp, num, tick, fileUrlOf, ffmpegPath, runProc, probeMedia,
-    evalJSX, evalJSXTimeout, fetchClips, timelineWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
+    evalJSX, evalJSXTimeout, fetchClips, timelineWords, trustedWords, sourceJob, analyzeMedia, playMedia, curseRules, mediaGroups, setProgress,
     ensureSeq, holdSeq, checkCutLength, generateSubtitles, styledSubtitles, relisten, scoreTexts, transcriptModel, detectedLang, D, S, WIN,
     VERSION, detectEngine, extDir, runOneClick, playDone, desktopDir, videoDir, videoFound, rootDir, runPs, closeModal: () => $('mclose').onclick(),
     stopAudio: () => { if (audioEl) audioEl.pause(); }, clearWordCache: () => protCache.clear(),

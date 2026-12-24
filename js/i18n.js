@@ -228,6 +228,7 @@
     "Çağrıların hepsinde panel zaten var.": "Every call already has a panel.",
     "En iyi anlar seçiliyor (yerel yapay zekâ)": "Picking the best moments (local AI)",
     "Yapay zekâ anları seçemedi; ses ve kelimelere göre seçildi, Shorts sayısı az olabilir": "The AI couldn't pick moments; chosen by sound and words, there may be fewer Shorts",
+    "emin olunmayan söz yazılmadı": "uncertain words left out", "İngilizce söz İngilizce yazıldı": "English words written in English",
     "Shorts başlıkları": "Shorts titles", "Shorts başlıkları kaydedilemedi": "Could not save the Shorts titles",
     "Yapay zekâ anları seçemedi, ses ve kelimelere göre seçiliyor: ": "The AI couldn't pick moments; using sound and words instead: ",
     "Anlar karşılaştırılıp puanlanıyor": "Comparing and scoring the moments",

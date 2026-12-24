@@ -138,6 +138,8 @@ def accept(words, k, n, new, bad=()):
         return None
     if set(b.split()) < set(a.split()):
         return None  # kelime silinmez
+    if SACRED.search(b) and not SACRED.search(a):
+        return None
     if ct.has_swear(a, bad) or ct.has_swear(b, bad) or foreign(new):
         return None
     if tt.street(a) == tt.street(b):
@@ -156,6 +158,9 @@ def accept(words, k, n, new, bad=()):
     tail = re.search(r'[^\w*]*$', old[-1]).group(0)
     return head + new + tail
 
+
+# Dini soz oneriyle eklenmez ('can' -> 'cami'): js/subtrust.js SACRED ile ayni kokler
+SACRED = re.compile(r'\b(v?allah|valla|billah|in[sş]allah|ma[sş]allah|bismillah|tövbe|yarab|rabb[iı]|resul|peygamber|cami(?!a)|mescit|ezan|namaz|imam|abdest|oruç|cennet|cehennem|şeytan|kilise|papaz|muhammed|tanrı|günah|kafir|gavur)')
 
 SURE_MIN = -2.0   # llm.chat_words: gercek kelimeler olcumde neredeyse hep bunun ustunde
 TAIL_MAX = 2      # duyulmayan ek: kelimenin sonuna bundan cok harf uydurulmaz ('aldanmış' -> 'aldanmışıran')
