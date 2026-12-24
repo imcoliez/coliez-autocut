@@ -22,5 +22,6 @@
     };
   }
   const api = { make, REST_MS };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ACBELL = api;
+  root.ACBELL = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

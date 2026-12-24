@@ -59,3 +59,12 @@ test('an episode number typed for one video never reaches the covers or titles o
   assert.match(read('thumb.js'), /ACMETA\.ownEpisode\(vr\.name\)/);
   assert.doesNotMatch(read('bot.js'), /m_episode/);
 });
+
+test('yanlis duyulmus hece tekrari Shorts adi olmaz, eski kayittan da geri gelmez', () => {
+  const C = require('../js/shortscore.js'), span = { media: 'a.mp4', a: 10, b: 40 };
+  assert.equal(C.titleOf('Nın nın nın nın nın nın nınri', true), '');
+  assert.equal(C.titleOf('kaç kaç kaç', true), 'KAÇ KAÇ KAÇ!');
+  const old = [Object.assign({ file: 'NIN NIN NIN NIN! #shorts.mp4', title: 'NIN NIN NIN NIN!' }, span)];
+  assert.equal(C.nameAll([{ span, cands: ['BU NE BÖYLE!'] }], old, () => false, '')[0].title, 'BU NE BÖYLE!');
+  assert.equal(C.nameAll([{ span, cands: ['BU NE BÖYLE!'] }], old, (f) => f === old[0].file, '')[0].title, 'BU NE BÖYLE!');
+});

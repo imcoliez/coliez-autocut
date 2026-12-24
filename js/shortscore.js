@@ -51,10 +51,16 @@
   // ---------- Shorts basligi = dosya adi ("BURASI ÇOK BÜYÜK LAN! #shorts.mp4") ----------
   const TITLE_MAX = 55, TITLE_MIN = 12, PATH_MAX = 240, PATH_TAIL = 32, SAME_SPAN = 0.5;
   const upper = (t, tr) => (tr === false ? String(t).toUpperCase() : String(t).toLocaleUpperCase('tr'));
+  // Mirildanma / gurultu yanlis duyulunca ayni hece tekrarlanir ("nın nın nın nın"): baslik olmaz. "KAÇ KAÇ KAÇ!" gecerli kalir
+  const BABBLE = 4;
+  function babble(text) {
+    const n = new Map();
+    return (String(text).toLocaleLowerCase('tr').match(/[\p{L}\p{N}]+/gu) || []).some((w) => { n.set(w, (n.get(w) || 0) + 1); return n.get(w) >= BABBLE; });
+  }
   // Gosterilen baslik: buyuk harf, sonda tek ! ya da ?
   function titleOf(text, tr) {
     const s = String(text || '').replace(/#\S*/g, ' ').replace(/[\u0000-\u001f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[\s.,;:…-]+$/, '');
-    if (!/\p{L}/u.test(s)) return '';
+    if (!/\p{L}/u.test(s) || babble(s)) return '';
     return upper(/[!?]$/.test(s) ? s.replace(/[!?]+$/, (m) => (m.includes('?') ? '?' : '!')) : s + (/(^|\s)m[ıiuü](y[ıiuü][mz]|s[ıiu]n|yd[ıiuü]|ym[ıiuü]ş)?$/i.test(s) ? '?' : '!'), tr);
   }
   // Windows'ta gecerli dosya adi (uzantisiz). n: ayni baslikli baska Shorts varsa sira
@@ -96,7 +102,7 @@
   function nameAll(items, old, has, dir) {
     const taken = new Set(), key = (s) => s.toUpperCase(), res = items.map(() => null);
     items.forEach((it, i) => {
-      const o = old.find((x) => sameSpan(x, it.span) && !taken.has(key(x.file)) && has(x.file));
+      const o = old.find((x) => !babble(x.title) && sameSpan(x, it.span) && !taken.has(key(x.file)) && has(x.file));
       if (o) { taken.add(key(o.file)); res[i] = { title: o.title, base: o.file.replace(/\.mp4$/i, '') }; }
     });
     items.forEach((it, i) => {

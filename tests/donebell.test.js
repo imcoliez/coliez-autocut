@@ -25,3 +25,10 @@ test('panel zili mesgul bayragina, durum satirina ve kapak cizimine bagli', () =
   assert.ok(/bell\.tick\(busy/.test(main) && /bell\.result\(ok\)/.test(main) && /bell\.begin\(/.test(main));
   assert.ok(/A\.playDone\(!!n\)/.test(read('js/paint.js')));
 });
+
+test('Premiere icinde module de window da var: hicbir panel dosyasi yalnizca birine yazmaz', () => {
+  const dir = path.join(__dirname, '..', 'js');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) assert.ok(!/module\.exports\s*=\s*[^;]+;\s*else\b/.test(read('js/' + f)), f);
+  const w = {}; new Function('window', 'module', read('js/donebell.js'))(w, { exports: {} });
+  assert.equal(typeof w.ACBELL.make, 'function');
+});
