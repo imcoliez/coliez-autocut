@@ -113,6 +113,16 @@ class Run(unittest.TestCase):
         self.assertEqual((best, len(seeds)), ({0: 0, 1: 0}, 1))
 
 
+class LongVowels(unittest.TestCase):
+    def test_long_a_words_are_stretched_with_their_suffixes(self):
+        self.assertEqual(tts.stretch('Arıza var. Normal bir arızadan farklı, arızalı.'), 'Aarıza var. Normal bir aarızadan farklı, aarızalı.')
+        self.assertEqual(tts.stretch('Hazır mısın? Bazı hatıralar lazım, razıyım; ailesi yani tarihi sahilde.'), 'Haazır mısın? Baazı haatıralar laazım, raazıyım; aailesi yaani taarihi saahilde.')
+
+    def test_other_words_stay(self):
+        for s in ('ışık kapı kırmızı sanıyordum', 'hala hazine kadar sabah yanık yanımda valiz', 'baz tanıdık katılmak kanıt yanı başında', 'pazarı yazı kazı tarım arı'):
+            self.assertEqual(tts.stretch(s), s)
+
+
 class Tone(unittest.TestCase):
     def wave(self, hz, sec=3):
         t = np.arange(tts.RATE * sec) / tts.RATE

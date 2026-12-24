@@ -81,6 +81,17 @@ def spoken(text):
     return t if t[-1] in '.!?…' else t + '.'
 
 
+# Ilk a'si uzun okunan sozcukler: model kisa okuyup sozcugu bozuyordu ("arıza"). Yalnizca modele giden yazida uzatilir, denetim asil yaziyla yapilir.
+# Ek alabilirler. Iki okunuslu yazilislar (hala, adet, vakıf, alem) bilerek yok.
+LONG_A = re.compile(r'\b(?:%s)' % '|'.join('%s(?=%s)' % (''.join('[%s%s]' % (c, c.upper()) for c in w[:w.index('a') + 1]), w[w.index('a') + 1:]) for w in (
+    'arıza akıbet aşık aile aniden badem bazı cahil cazip cazibe daima facia galip hazır hatıra kanun katil lazım layık mavi nadir razı '
+    'sade sadık sahil sahip sakin şahit şair tamir tane tarih taze vali(?!z) yani\\b zalim').split()))      # re.I yok: 'ı' ile 'i'yi bir sayiyor (katılmak / katil)
+
+
+def stretch(text):
+    return LONG_A.sub(lambda m: m.group() + 'a', text)
+
+
 def words_of(text):
     return trnorm.normalize_for_eval(text).split()
 
@@ -364,7 +375,7 @@ def run(items, voice, work, reader, listener):
     paused = lambda: os.path.exists(os.path.join(work, 'ara'))  # noqa: E731
 
     def read(it, seed):
-        x = tidy(mouth.say(it['s'], voice, seed))
+        x = tidy(mouth.say(stretch(it['s']), voice, seed))
         return x if len(x) else np.zeros(RATE // 2, np.float32)
 
     def judge(it, x):
